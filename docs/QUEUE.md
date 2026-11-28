@@ -39,6 +39,9 @@ merged branches deleted, leaving `main` plus one spare detached checkout.
 
 ## Shipped recently
 
+- **Marksman pays for its reach** (`d13f9cb`) — the Gun's branch-A fire interval now stretches by
+  the same factor as its range (x1.6 / x1.9 / x2.2 at tiers 3-5): tier-5 DPS 19.5 -> 8.86 with
+  reach and per-shot damage untouched.
 - **No-Build tile** (`7e515a4`) — a third `TileKind` that is walkable and unbuildable: a 0.14-alpha
   shadow hatch in the tile pass, a fourth editor paint tool, tile value `3` in the share codec, and a
   darkened floor on thumbnails.
