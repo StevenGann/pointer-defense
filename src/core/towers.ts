@@ -830,9 +830,16 @@ interface BranchEffect {
   readonly auraPointerRange?: number;
 }
 
+/** Marksman reach multiplier at tier 3; tiers 4 and 5 re-apply it at 1.5x and 2x strength. */
+const MARKSMAN_RANGE_MUL = 1.6;
+/** The rate the Marksman pays for that reach — deliberately the same number as MARKSMAN_RANGE_MUL. */
+const MARKSMAN_INTERVAL_MUL = MARKSMAN_RANGE_MUL;
+
 const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch, BranchEffect>>>>> = {
   gun: {
-    A: { rangeMul: 1.6, damageMul: 1.8 },
+    // Marksman buys reach with rate: the interval multiplier mirrors the range multiplier
+    // one for one, so a tower that covers 60% more ground takes 60% longer between shots.
+    A: { rangeMul: MARKSMAN_RANGE_MUL, damageMul: 1.8, intervalMul: MARKSMAN_INTERVAL_MUL },
     B: { intervalMul: 0.5, damageAdd: -1 },
   },
   cannon: {

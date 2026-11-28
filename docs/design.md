@@ -354,7 +354,7 @@ caps here.
 
 | Tower | Branch A | Branch B |
 |---|---|---|
-| Gun | **Marksman** — +60 % range, +80 % damage to its current target | **Repeater** — double fire rate, −1 damage |
+| Gun | **Marksman** — +60 % range, +80 % damage to its current target, and the fire interval stretches by the same 60 % (reach is bought with rate) | **Repeater** — double fire rate, −1 damage |
 | Cannon | **Mortar** — +1 splash, +50 % damage, −25 % fire rate | **Minesweeper** — stops firing and lays mines on the path |
 | Taser | **Arc** — chains to 3 targets | **Overload** — +150 % damage to shielded enemies |
 | Frost | **Deep Freeze** — 60 % slow for 2.5 s | **Shard** — no slow; damage ×4, splash 0.6 |

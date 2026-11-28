@@ -177,7 +177,7 @@ export const help = {
   // Towers: cost line (1), branch note (2), branch bullets (3..5), role (last).
   'help.tower-gun.1': 'Cost {cost} · unlocks wave {unlock}.',
   'help.tower-gun.2': 'Choose a branch at tier {branchTier}.',
-  'help.tower-gun.3': '- **{name}** — {cost}: longer reach, harder hits.',
+  'help.tower-gun.3': '- **{name}** — {cost}: longer reach, harder hits, slower fire.',
   'help.tower-gun.4': '- **{name}** — {cost}: fires twice as fast.',
   'help.tower-gun.5': 'The cheap single-target backbone. Put it on a long stretch of route so it shoots for the longest time.',
 

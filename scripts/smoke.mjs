@@ -11173,7 +11173,8 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
 }
 
 // 2. effectiveStats at tiers 1-5 is unchanged: freeze the T5 damage and interval of the six named
-//    branches as literal expectations (the damage ladder only starts past tier 5).
+//    branches as literal expectations (the damage ladder only starts past tier 5). The Marksman
+//    interval now mirrors its range (30 ticks x 2.2 at tier 5), so its freeze reflects that.
 {
   const atT5 = (kind, branch) => {
     const t = createTower(1, kind, 0, 0);
@@ -11183,7 +11184,7 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
   };
   const close = (a, b) => Math.abs(a - b) < 1e-6;
   const cases = [
-    ['gun', 'A', 9.75, 30],
+    ['gun', 'A', 9.75, 66],
     ['gun', 'B', 1.75, 3.75],
     ['cannon', 'A', 12.5, 159.36],
     ['taser', 'B', 1.25, 7],
@@ -15605,6 +15606,49 @@ const pageText = (id) => pageById(id).body.join('\n');
     check(mapGridMetrics({ x: 0, y: 0, w: 640, h }, 12, 0).rowsVisible >= 1,
       `ui scale floor: rowsVisible is at least 1 for a ${h} px client height`);
   }
+}
+
+// --- Marksman rate coupling (balance/marksman-rate) -------------------------------------------
+// The Marksman buys reach with rate: its fire-interval multiplier mirrors its range multiplier one
+// for one. Gun base is range 2.6, damage 3, fireInterval 30 ticks at TICK_HZ 60; tier >= 2 applies
+// damage x1.25 and range x1.02; branch strength is 1 / 1.5 / 2 at tiers 3 / 4 / 5.
+{
+  const near = (a, b, tol = 1e-9) => Math.abs(a - b) < tol;
+  const gun = (tier, branch) => {
+    const t = createTower(0, 'gun', 5, 5);
+    t.tier = tier;
+    t.branch = branch;
+    return effectiveStats(t);
+  };
+
+  const t3 = gun(3, 'A');
+  check(near(t3.damage, 6.75) && near(t3.range, 4.2432) && near(t3.fireInterval, 48),
+    'Marksman tier 3: damage 6.75, range 4.2432, fireInterval 48');
+
+  const t4 = gun(4, 'A');
+  check(near(t4.damage, 8.25) && near(t4.range, 5.0388) && near(t4.fireInterval, 57),
+    'Marksman tier 4: damage 8.25, range 5.0388, fireInterval 57');
+
+  const t5 = gun(5, 'A');
+  check(near(t5.damage, 9.75) && near(t5.range, 5.8344) && near(t5.fireInterval, 66),
+    'Marksman tier 5: damage 9.75, range 5.8344, fireInterval 66');
+
+  // The coupling itself: at tiers 3, 4 and 5 the fire interval stretches by exactly the factor the
+  // range does, so fireInterval/30 must equal range/(2.6 * 1.02).
+  for (const [tier, st] of [[3, t3], [4, t4], [5, t5]]) {
+    check(near(st.fireInterval / 30, st.range / (2.6 * 1.02)),
+      `Marksman coupling at tier ${tier}: fireInterval/30 mirrors range/(2.6×1.02)`);
+  }
+
+  // Unchanged cases: an unbranched gun follows the pre-existing ×1.09-per-tier damage ladder (no
+  // interval change), and the Repeater is untouched by the Marksman change.
+  const unbranched5 = gun(5, null);
+  check(near(unbranched5.damage, 4.85635875) && near(unbranched5.fireInterval, 30),
+    'tier-5 unbranched gun: damage 4.856 (the ×1.09 ladder), fireInterval 30');
+
+  const repeater3 = gun(3, 'B');
+  check(near(repeater3.damage, 2.75) && near(repeater3.fireInterval, 15),
+    'tier-3 Repeater: damage 2.75, fireInterval 15');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);
