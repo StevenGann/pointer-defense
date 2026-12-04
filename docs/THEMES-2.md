@@ -48,7 +48,6 @@ export interface ThemeMetrics {
 
 export interface Theme {
   id: ThemeId;
-  labelKey: string;
   colors: Palette;
   /** CSS font stack for every Text in the game. */
   font: string;
@@ -164,7 +163,7 @@ Switch on `CHROME` after the body is drawn:
 - **bevel** — unchanged.
 - **box** — frame from `boxFrame`, no title fill. The title is drawn in the top-left in `PAL.text`,
   with a single `PAL.light` rule across the bar under it. Controls are three 8×8 glyphs drawn with
-  lines, right-aligned with 4 px between them: `_` a 5 px horizontal line (minimise), `□` a 5×5
+  lines inside the theme's 10×10 hit rects, right-aligned with 4 px between them: `_` a 5 px horizontal line (minimise), `□` a 5×5
   rectangle outline (maximise), `×` two diagonals (close). No boxes around them.
 - **rule** — a 1 px `PAL.dark` frame round the window. The title bar is `PAL.highlight` with a 1 px
   `PAL.dark` line every 2 px across the full width; the title sits on a `PAL.face` plate (text width
@@ -222,7 +221,7 @@ Above the summary line, in the existing style:
 4. `computeTitleControls` for `macos7` puts the close box in the left half of the title bar and has
    no minimise; for `win95` the close box is in the right half.
 5. **No module-level capture of a theme value.** Read every file under `src/`, and fail on a line
-   matching `^(export )?(const|let) [A-Z_]+ *= *(PAL\.|FONT|TITLE_H|MENU_H|STATUS_H|WINDOW_MARGIN|CONTROL_BOX_[WH]|TAB_H|LIST_SCROLL_W|LIST_HEADER_H)`. This is the phase-1 bug turned into a test; the rule is worth more than the instances it catches.
+   matching `^(export )?(const|let) [A-Z_]+ *= *(PAL\.|FONT\b|TITLE_H\b|MENU_H\b|STATUS_H\b|WINDOW_MARGIN\b|CONTROL_BOX_[WH]\b|TAB_H\b|LIST_SCROLL_W\b|LIST_HEADER_H\b)`. The word boundaries matter: `FONT_SIZE` is a fixed type scale, not a theme value, and an unanchored `FONT` prefix flags every use of it. This is the phase-1 bug turned into a test; the rule is worth more than the instances it catches.
 6. A theme switch, mid-run, leaves the tick count and the RNG seed unchanged (keep the phase-1
    assertion).
 
@@ -236,6 +235,27 @@ Above the summary line, in the existing style:
 - `npm run build` and `npm run smoke` pass; deploy verified by bundle hash and by a string only 2a
   emits.
 - Five screenshots, same run, same moment, plus one of Windows 95 against phase 1.
+
+## What shipped
+
+Two defects were found in review of the first implementation and fixed before it landed. Both are
+worth recording because both passed the gate and both were invisible until looked at:
+
+- **System 7 drew white title text on its own white pinstriped bar.** The four secondary windows
+  call `drawWindowChrome`, which under `rule` paints a `PAL.highlight` bar with dark pinstripes, and
+  then each set its own title text to `PAL.titleInverse` — white under macOS 7. `drawWindowChrome`
+  now returns `titleTextColor` with the geometry (the style's answer, not the caller's assumption),
+  and the callers take it. The other windows that draw a flat `PAL.title` bar are unaffected,
+  because under `rule` that bar is black and white text on it is correct.
+- **The shared checkbox quietly changed Windows 95.** The HUD had always drawn the `check` art
+  tinted to the text colour inside a sunken bevel; the shared primitive only had a `Graphics`, so it
+  substituted a 1 px vector tick, and Restore's "owned" box — a solid accent fill — became a tick as
+  well. `CheckboxOptions` carries `check`, `filled` and an optional `mark: Sprite`, and the HUD's
+  sprite pool supplies the mark. The vector tick survives only as the fallback for a missing
+  texture.
+
+The lesson from phase 1 repeated in a different shape: a shared primitive that cannot express what
+its callers used to do will silently redefine one of them.
 
 ## Files
 

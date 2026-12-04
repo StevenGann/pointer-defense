@@ -13,15 +13,7 @@ not count, and the one after it is taken instead.
 
 ## Doing
 
-### 1. Themes, phase 2a — the chrome vocabulary
-
-- **Why:** five recolours of a Windows 95 window still read as Windows 95. A theme has to carry a
-  shape language and a typeface, not just a palette.
-- **Spec:** `docs/THEMES-2.md`.
-- **Done when:** each theme draws its own chrome — bevel, rule or box-drawing — with its own font and
-  metrics; Windows 95 is pixel-unchanged; switching mid-run re-lays out the window before drawing it;
-  smoke fails on any module-level capture of a theme value; build and smoke pass; the deploy is
-  verified by bundle hash and a string only 2a emits.
+Nothing. Themes 2a shipped; phase 2b and the translation review are both blocked on people.
 
 ## Next
 
@@ -56,6 +48,11 @@ Nothing outstanding. The branch and worktree sweep ran on 2026-11-21: 59 stale w
 merged branches deleted, leaving `main` plus one spare detached checkout.
 
 ## Shipped recently
+
+- **Themes, phase 2a** (`6a6f4de`) — each theme now draws its own chrome: bevel for 95/XP/7, box
+  drawing for DOS, one-pixel rules and a pinstriped title bar for System 7. Fonts and the nine chrome
+  metrics are theme-mutable, one shared checkbox replaces three, and smoke fails on any module-level
+  capture of a theme value. `docs/THEMES-2.md`.
 
 - **Themes, phase 1** (`HEAD`) — five palettes (Windows 95, XP, 7, MS-DOS, System 7) selected from
   Cheats -> Themes, applied instantly and free, mid-run safe, persisted as `Profile.theme`. `PAL` is
