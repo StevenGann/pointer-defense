@@ -1,4 +1,4 @@
-import { FONT_SIZE, LIST_SCROLL_W, type Rect } from './chrome.ts';
+import { CHROME, FONT_SIZE, LIST_SCROLL_W, type Rect } from './chrome.ts';
 import { isRtl } from './direction.ts';
 import { LEVELS, type Level } from '../core/levels.ts';
 
@@ -101,8 +101,12 @@ export function mapGridMetrics(client: Rect, count: number, firstRowRaw: number)
   const firstRow = clampMapScroll(firstRowRaw, scrollMax);
   const overflow = scrollMax > 0;
 
+  // Luna's list draws a 1 px #7F9DB9 border inside the view, so the scrollbar sits one pixel in from
+  // the edge to keep its own gutter and leave that border visible (docs/THEMES-3.md). The bevel
+  // styles draw no field border here, so their scrollbar stays flush against the view edge.
+  const scrollGutter = CHROME === 'luna' ? 1 : 0;
   const scrollbar: Rect = overflow
-    ? { x: isRtl() ? view.x : view.x + view.w - LIST_SCROLL_W, y: view.y, w: LIST_SCROLL_W, h: view.h }
+    ? { x: isRtl() ? view.x + scrollGutter : view.x + view.w - LIST_SCROLL_W - scrollGutter, y: view.y, w: LIST_SCROLL_W, h: view.h }
     : { x: view.x, y: view.y, w: 0, h: 0 };
 
   // The thumb is proportional to the visible fraction with the list scrollbar's 14 px minimum, and its

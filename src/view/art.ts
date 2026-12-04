@@ -333,6 +333,7 @@ export function setArtDpr(dpr: number): void {
   if (next === currentDpr) return;
   currentDpr = next;
   frameCache.clear();
+  faviconCache.clear();
   scheduleArtInvalidate();
 }
 
@@ -415,6 +416,65 @@ export function getArtFrames(name: string, logicalPx: number): readonly Texture[
   });
   frameCache.set(key, frames);
   return frames;
+}
+
+// --- Favicon ------------------------------------------------------------------------------------
+// The game's own icon lives at the public root (`public/favicon.svg`), outside `public/art/`, so the
+// manifest and the `art/` URL prefix above cannot reach it. It is loaded on demand into its own DPR
+// cache with the same rasterise-on-first-use pattern, and `getFaviconTexture` returns null until the
+// SVG has decoded so the caller can fall back to the procedural icon.
+
+let faviconImage: HTMLImageElement | null = null;
+let faviconRequested = false;
+const faviconCache = new Map<number, Texture>();
+
+function faviconUrl(): string {
+  const base = import.meta.env?.BASE_URL ?? '/';
+  return `${base}favicon.svg`;
+}
+
+/** The favicon rasterised at a logical pixel size, or null while it loads (or if it is missing). */
+export function getFaviconTexture(logicalPx: number): Texture | null {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  if (faviconImage === null) {
+    if (!faviconRequested) {
+      faviconRequested = true;
+      fetch(faviconUrl())
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.text();
+        })
+        .then((svg) => {
+          const image = new Image();
+          image.src = svgDataUrl(svg);
+          return image.decode().then(() => image);
+        })
+        .then((image) => {
+          faviconImage = image;
+          scheduleArtInvalidate();
+        })
+        .catch((err) => {
+          console.warn(`[art] failed to load favicon.svg (${err instanceof Error ? err.message : String(err)})`);
+        });
+    }
+    return null;
+  }
+
+  const pixelSize = rasterPixelSize(logicalPx, currentDpr);
+  const cached = faviconCache.get(pixelSize);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = pixelSize;
+  canvas.height = pixelSize;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(faviconImage, 0, 0, pixelSize, pixelSize);
+  }
+  const tex = Texture.from(canvas);
+  faviconCache.set(pixelSize, tex);
+  return tex;
 }
 
 /**
@@ -502,6 +562,9 @@ export function resetArt(): void {
   svgFrames.clear();
   frameCache.clear();
   injectedFrames.clear();
+  faviconImage = null;
+  faviconRequested = false;
+  faviconCache.clear();
   applyManifest(fallbackManifest());
   resetQueue();
 }

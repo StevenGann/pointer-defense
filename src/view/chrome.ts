@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import type { Renderer } from 'pixi.js';
 import { COLS, ROWS } from '../core/grid.ts';
 import { cheatsEnabled } from '../core/cheats.ts';
-import { getArtTexture } from './art.ts';
+import { getArtTexture, getFaviconTexture } from './art.ts';
 import { t } from '../i18n/index.ts';
 import { isRtl, mirrorX } from './direction.ts';
 import type { Skin } from './skin.ts';
@@ -398,11 +398,15 @@ export function computeLayout(vw: number, vh: number): Layout {
   };
   const title: Rect = { x: win.x + inset, y: win.y + inset, w: win.w - inset * 2, h: TITLE_H };
   const menu: Rect = { x: win.x + inset, y: win.y + inset + TITLE_H, w: win.w - inset * 2, h: MENU_H };
+  // The client area ends at the top of the status bar. The bevel/box/rule chrome keeps a one-inset
+  // gap there because its frame fills that band with the face colour, so the client's bottom edge
+  // must stop short of it. Luna's frame paints only the five outer strips and nothing in between, so
+  // its client has no such gap and butts directly against the status bar (docs/THEMES-3.md).
   const client: Rect = {
     x: win.x + inset,
     y: win.y + inset + TITLE_H + MENU_H,
     w: win.w - inset * 2,
-    h: win.h - inset * 2 - TITLE_H - MENU_H - inset - STATUS_H,
+    h: win.h - inset * 2 - TITLE_H - MENU_H - STATUS_H - (CHROME === 'luna' ? 0 : inset),
   };
   const status: Rect = { x: win.x + inset, y: win.y + win.h - inset - STATUS_H, w: win.w - inset * 2, h: STATUS_H };
 
@@ -771,11 +775,26 @@ export class ChromeView {
       SKIN.caption(g, caption, this.titleText.text, true);
       const iconX = isRtl() ? caption.x + caption.w - 6 - 16 : caption.x + 6;
       const iconY = caption.y + Math.floor((TITLE_H - 16) / 2);
-      const arrowTex = getArtTexture('arrow-left', 16);
-      if (arrowTex !== null) {
+      // The caption icon is the game's own favicon when the loader can reach it; the white arrow is
+      // the fallback (docs/THEMES-3.md). The favicon fills its 32x32 viewBox, so it sits flush at
+      // iconX/iconY, while the arrow glyph is inset within its box and needs the extra offset.
+      const faviconTex = getFaviconTexture(16);
+      const arrowTex = faviconTex === null ? getArtTexture('arrow-left', 16) : null;
+      if (faviconTex !== null) {
+        this.arrowIcon.texture = faviconTex;
+        this.arrowIcon.width = 16;
+        this.arrowIcon.height = 16;
+        this.arrowIcon.anchor.set(0, 0);
+        this.arrowIcon.position.set(iconX, iconY);
+        this.arrowIcon.rotation = 0;
+        this.arrowIcon.alpha = 1;
+        this.arrowIcon.tint = 0xffffff;
+        this.arrowIcon.visible = true;
+      } else if (arrowTex !== null) {
         this.arrowIcon.texture = arrowTex;
         this.arrowIcon.width = 16;
         this.arrowIcon.height = 16;
+        this.arrowIcon.anchor.set(0.5, 0.5);
         this.arrowIcon.position.set(iconX + 6, iconY + 7.5);
         this.arrowIcon.rotation = 0;
         this.arrowIcon.alpha = 1;
