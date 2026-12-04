@@ -508,25 +508,32 @@ export function menuItems(): readonly MenuItem[] {
   ];
 }
 
-/** Hit rectangles for the menu words, left-padded 8px, left at x+6 (right edge first in RTL). */
+/**
+ * Hit rectangles for the menu words. On the bevel/box/rule styles a word is its text, left-padded
+ * 8px, left at x+6 (right edge first in RTL). Luna draws a native menu band (docs/THEMES-3.md):
+ * each word carries ~7px of horizontal padding inside its rect, the first rect starts flush at the
+ * window's content inset, and there are no separators between words.
+ */
 export function menuWordRects(menu: Rect): Rect[] {
   const out: Rect[] = [];
   const items = menuItems();
+  const luna = CHROME === 'luna';
+  const pad = luna ? 7 : 0;
   if (isRtl()) {
-    let x = menu.x + menu.w - 6;
+    let x = menu.x + menu.w - (luna ? 0 : 6);
     for (const item of items) {
-      const width = textWidth(item.label, FONT_SIZE.body);
+      const width = textWidth(item.label, FONT_SIZE.body) + pad * 2;
       x -= width;
       out.push({ x, y: menu.y, w: width, h: menu.h });
-      x -= 8;
+      x -= luna ? 0 : 8;
     }
     return out;
   }
-  let x = menu.x + 6;
+  let x = menu.x + (luna ? 0 : 6);
   for (const item of items) {
-    const width = textWidth(item.label, FONT_SIZE.body);
+    const width = textWidth(item.label, FONT_SIZE.body) + pad * 2;
     out.push({ x, y: menu.y, w: width, h: menu.h });
-    x += width + 8;
+    x += width + (luna ? 0 : 8);
   }
   return out;
 }
@@ -750,7 +757,7 @@ export class ChromeView {
     }
   }
 
-  draw(l: Layout, hoverMenu: number, hoverTitle: 'help' | 'min' | 'max' | 'close' | null = null): void {
+  draw(l: Layout, hoverMenu: number, hoverTitle: 'help' | 'min' | 'max' | 'close' | null = null, gallery = false): void {
     const g = this.frame;
     g.clear();
 
@@ -836,28 +843,54 @@ export class ChromeView {
     }
 
     // Menu bar.
-    g.rect(l.menu.x, l.menu.y, l.menu.w, l.menu.h).fill(PAL.face);
+    SKIN.menuBar(g, l.menu);
     this.syncMenuTexts();
     const rects = menuWordRects(l.menu);
+    const lunaMenu = CHROME === 'luna';
     for (let i = 0; i < rects.length; i++) {
       const r = rects[i];
       const hovered = i === hoverMenu;
-      if (hovered) g.rect(r.x - 3, r.y, r.w + 6, r.h).fill(selColor());
-      this.menuTexts[i].style.fill = hovered ? PAL.titleInverse : PAL.text;
-      this.menuTexts[i].position.set(r.x, r.y + Math.floor(r.h / 2));
+      if (hovered) {
+        if (lunaMenu) SKIN.menuItem(g, r, 'hot');
+        else SKIN.menuItem(g, { x: r.x - 3, y: r.y, w: r.w + 6, h: r.h }, 'hot');
+      }
+      this.menuTexts[i].style.fill = hovered ? SKIN.textColor('inverse') : PAL.text;
+      this.menuTexts[i].position.set(r.x + (lunaMenu ? 7 : 0), r.y + Math.floor(r.h / 2));
     }
 
-    // Client area: flat build and info panels flanking the sunken board well.
-    g.rect(l.leftPanel.x, l.leftPanel.y, l.leftPanel.w, l.leftPanel.h).fill(PAL.face);
-    frame(g, l.boardCol, frameKind('board-well'), PAL.face);
-    g.rect(l.rightPanel.x, l.rightPanel.y, l.rightPanel.w, l.rightPanel.h).fill(PAL.face);
-    vline(g, l.leftPanel.x + l.leftPanel.w + 0.5, l.client.y, l.client.y + l.client.h, PAL.shadow);
-    vline(g, l.rightPanel.x - 0.5, l.client.y, l.client.y + l.client.h, PAL.shadow);
+    // Client area: flat build and info panels flanking the sunken board well. The map gallery paints
+    // its own Luna list on a flat face client (docs/THEMES-3.md), so the run screen's three columns
+    // are skipped there.
+    if (gallery && CHROME === 'luna') {
+      g.rect(l.client.x, l.client.y, l.client.w, l.client.h).fill(PAL.face);
+    } else {
+      g.rect(l.leftPanel.x, l.leftPanel.y, l.leftPanel.w, l.leftPanel.h).fill(PAL.face);
+      frame(g, l.boardCol, frameKind('board-well'), PAL.face);
+      g.rect(l.rightPanel.x, l.rightPanel.y, l.rightPanel.w, l.rightPanel.h).fill(PAL.face);
+      vline(g, l.leftPanel.x + l.leftPanel.w + 0.5, l.client.y, l.client.y + l.client.h, PAL.shadow);
+      vline(g, l.rightPanel.x - 0.5, l.client.y, l.client.y + l.client.h, PAL.shadow);
+    }
 
     // Status panes (sunken, 2px separators).
-    frame(g, l.statusPanes.left, frameKind('status-pane'), PAL.face);
-    frame(g, l.statusPanes.middle, frameKind('status-pane'), PAL.face);
-    frame(g, l.statusPanes.speed, frameKind('status-pane'), PAL.face);
+    if (CHROME === 'luna') {
+      // Luna: a face-coloured band with an etched top rule and etched pane separators, no blue
+      // (docs/THEMES-3.md). The panes keep their 2px gaps, so the separator fills the gap.
+      SKIN.panel(g, l.status);
+      g.rect(l.status.x, l.status.y, l.status.w, 1).fill(PAL.shadow);
+      g.rect(l.status.x, l.status.y + 1, l.status.w, 1).fill(PAL.highlight);
+      const panes = [l.statusPanes.left, l.statusPanes.middle, l.statusPanes.speed].sort((a, b) => a.x - b.x);
+      for (let i = 0; i < panes.length - 1; i++) {
+        const sepX = panes[i].x + panes[i].w;
+        if (panes[i + 1].x - sepX >= 2) {
+          g.rect(sepX, l.status.y + 2, 1, l.status.h - 4).fill(PAL.shadow);
+          g.rect(sepX + 1, l.status.y + 2, 1, l.status.h - 4).fill(PAL.highlight);
+        }
+      }
+    } else {
+      frame(g, l.statusPanes.left, frameKind('status-pane'), PAL.face);
+      frame(g, l.statusPanes.middle, frameKind('status-pane'), PAL.face);
+      frame(g, l.statusPanes.speed, frameKind('status-pane'), PAL.face);
+    }
   }
 }
 

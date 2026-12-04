@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text, Texture, TextureSource } from 'pixi.js';
-import { SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
+import { CHROME, dottedLine, SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { levelName } from '../i18n/names.ts';
 import { isRtl } from './direction.ts';
@@ -116,6 +116,7 @@ function makeText(text: string, fill: number, bold = false, size: number = FONT_
 
 export class MapsScreenView {
   readonly root = new Container();
+  private readonly listGfx = new Graphics();
   private readonly cardsLayer = new Container();
   private readonly cardGfx = new Graphics();
   private readonly scrollGfx = new Graphics();
@@ -150,18 +151,23 @@ export class MapsScreenView {
       this.cardsLayer.addChild(history);
     }
     this.cardsLayer.mask = this.mask;
-    this.root.addChild(this.cardsLayer, this.scrollGfx);
+    this.root.addChild(this.listGfx, this.cardsLayer, this.scrollGfx);
   }
 
   draw(l: Layout, focus: number, hover: number | null, best: ReadonlyMap<string, number>, scroll: number): void {
     const g = this.cardGfx;
     g.clear();
     this.scrollGfx.clear();
+    this.listGfx.clear();
 
     this.titleText.text = t('shell.maps.title');
     this.titleText.position.set(l.client.x + Math.floor(l.client.w / 2), l.client.y + 14);
 
     const m = mapGridMetrics(l.client, LEVELS.length, scroll);
+
+    // Luna paints its own list: a single 1px #7F9DB9 field on white, below the static heading, with
+    // no per-card panel behind the items (docs/THEMES-3.md). The bevel styles keep the board well.
+    if (CHROME === 'luna') SKIN.field(this.listGfx, m.view);
 
     const key = l.client.x + ',' + l.client.y + ',' + l.client.w + ',' + l.client.h;
     if (key !== this.maskKey) {
@@ -184,10 +190,22 @@ export class MapsScreenView {
       const y = this.cardYs[i];
       const rect: Rect = { x, y, w: MAP_CARD_W, h: MAP_CARD_H };
       const hovered = hover === i;
-      SKIN.surface(g, rect, 'raised', hovered ? 'hot' : undefined);
+      const selected = i === focus;
+      const lunaSelected = CHROME === 'luna' && selected;
 
-      if (i === focus) {
-        SKIN.focusRing(g, rect);
+      if (CHROME !== 'luna') {
+        SKIN.surface(g, rect, 'raised', hovered ? 'hot' : undefined);
+        if (selected) SKIN.focusRing(g, rect);
+      } else if (selected) {
+        // Selection is the label row alone: a #316AC5 fill with white text and a dotted focus
+        // marquee inset 2px, leaving the thumbnail un-tinted (docs/THEMES-3.md).
+        const labelRow: Rect = { x: rect.x, y: rect.y + CARD_PAD + THUMB_H + 3, w: rect.w, h: 34 };
+        SKIN.selection(g, labelRow);
+        const mq: Rect = { x: labelRow.x + 2, y: labelRow.y + 2, w: labelRow.w - 4, h: labelRow.h - 4 };
+        dottedLine(g, mq.x, mq.y, mq.x + mq.w, mq.y, 0xffffff);
+        dottedLine(g, mq.x + mq.w, mq.y, mq.x + mq.w, mq.y + mq.h, 0xffffff);
+        dottedLine(g, mq.x + mq.w, mq.y + mq.h, mq.x, mq.y + mq.h, 0xffffff);
+        dottedLine(g, mq.x, mq.y + mq.h, mq.x, mq.y, 0xffffff);
       }
 
       const spr = this.thumbSprites[i];
@@ -197,10 +215,12 @@ export class MapsScreenView {
       spr.position.set(rect.x + Math.floor((rect.w - THUMB_W) / 2), rect.y + CARD_PAD);
 
       this.nameTexts[i].text = levelName(level.id);
+      this.nameTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.text;
       this.nameTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + CARD_PAD + THUMB_H + 11);
 
       const wave = best.get(level.id);
       this.historyTexts[i].text = wave === undefined ? t('shell.maps.best.none') : t('shell.maps.best', { n: wave });
+      this.historyTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.shadow;
       this.historyTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + CARD_PAD + THUMB_H + 27);
     }
 

@@ -2484,7 +2484,7 @@ app.ticker.add((ticker) => {
     root.position.set(0, 0);
   }
 
-  chrome.draw(layout, running ? mouse.hover.menuItem : -1, running ? mouse.hover.titleControl : null);
+  chrome.draw(layout, running ? mouse.hover.menuItem : -1, running ? mouse.hover.titleControl : null, screen === 'maps');
   menuView.draw(layout, running ? menu : null, running ? mouse.hover.menuHover : null, running ? mouse.hover.menuKeyboard : null);
   recordsView.draw(recordsSession, profile, layout);
 
