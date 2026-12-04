@@ -186,6 +186,9 @@ export class MapsScreenView {
     // Luna's menu bar rides a little lower, so the heading drops 3 px to keep it from crowding the
     // menu band; the bevel styles keep their original 14 px offset (docs/THEMES-3.md).
     const titleDy = CHROME === 'luna' ? 17 : 14;
+    // Luna has no accent-coloured headings: #316AC5 on the face reads as a hyperlink. The heading is
+    // body text there and keeps the accent only in the bevel styles (docs/THEMES-3.md).
+    this.titleText.style.fill = CHROME === 'luna' ? SKIN.textColor('body') : PAL.accent;
     this.titleText.position.set(l.client.x + Math.floor(l.client.w / 2), l.client.y + titleDy);
 
     const m = mapGridMetrics(l.client, LEVELS.length, scroll);
