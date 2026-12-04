@@ -195,3 +195,37 @@ Concretely, what "plastic" means in the drawing code:
 
 If a screenshot of the result looks restrained next to a real XP window, it is wrong, and the fix is
 more contrast in the ramps rather than less.
+
+## From XP.css, the values worth stealing
+
+XP.css is a fork of 98.css: its title bar is still the black classic one and its buttons are 98
+buttons in XP colours. It is not a Luna reference for the caption. It is a very good reference for
+the *client area*, and these are the numbers taken from it verbatim.
+
+**The scrollbar** — the most visible thing still wrong in our XP theme:
+
+- 17 px wide, 17 px arrow buttons, `#dfdfdf` corner block.
+- Track `#f4f3ee` with a 1 px `#eeede5` edge down each side — light, not white with a dark bevel.
+- Thumb `#c8d6fb`, 1 px white border, **2 px corner radius**, `inset -3px 0 #bad1fc` and
+  `inset 1px 1px #b7caf5`, with a grip pattern of `#eef4fe` lines every two pixels down the middle.
+  A pale blue rounded thumb with a light grip is the single most recognisable Luna client-area
+  detail, and no bevel appears anywhere in it.
+
+**Borders and panels**
+
+- Group box, tab panel and field borders are `#919b9c`, not `#ACA899`. The warm grey is for
+  separators and shadow lines only.
+- A tab panel's surface is `linear-gradient(180deg, #fcfcfe, #f4f3ee)` — a two-stop vertical ramp,
+  lighter at the top, and it sits *inside* the border rather than under it.
+- A selected tab takes the face colour `#ECE9D8` and rides one pixel up and two pixels out of the
+  strip, which is what makes a tab look attached to its panel rather than pasted on it.
+
+**Controls**
+
+- A push button is 75 × 23 with 12 px of horizontal padding at default size — ours are sized by the
+  game's layout, so take the ratio, not the number.
+- Focus is a 1 px dotted rectangle inset 4 px inside a button, and inset 2 px inside a list row.
+- A radio is a 12 px ring with a 5 px dot; a checkbox well is 13 px square with the mark inset 1 px.
+
+If these disagree with anything earlier in this document, these win: they are measured off a
+working implementation rather than fitted by eye.
