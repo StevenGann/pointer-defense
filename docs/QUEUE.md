@@ -13,12 +13,29 @@ not count, and the one after it is taken instead.
 
 ## Doing
 
-Nothing. The two open items are shipped; the only unblocked work left is the native review, which is
-blocked on people.
+### 1. Themes, phase 1 — palettes and the switch
+
+- **Why:** the Windows 95 look is a fact of the code rather than a choice. Sydney wants an array of
+  themes, and later eras that change mechanics as well as colour.
+- **Spec:** `docs/THEMES.md`.
+- **Done when:** five themes selectable from Cheats → Themes and checked correctly; the switch is
+  instant, free, complete and mid-run safe; no raw `0xRRGGBB` literal remains in `src/view/*.ts`
+  outside the entity list in the spec; build and smoke pass; the deploy is verified by bundle hash
+  and by a string only the new code emits.
 
 ## Next
 
-### 0. Native review of the six machine-draft catalogues
+### 0. Themes, phase 2 — era chrome, and the art question
+
+- **Why:** phase 1 recolours the window but the window is still Windows 95 — bevels, Tahoma, and art
+  whose colour belongs to the file.
+- **Done when:** DOS has single-line box borders and a monospace face, System 7 has its one-pixel rule
+  and striped title bar, XP has corners where the bevels are; a scene-wide duotone filter for DOS is
+  measured against the frame budget and either adopted or dropped with the number that decided it;
+  the artist's view on recoloured art is settled before any asset changes.
+- **Blocked on:** Sydney's taste for the first three, the artist for the fourth.
+
+### 1. Native review of the six machine-draft catalogues
 
 - **Why:** every non-English catalogue is `draft: true`. Machine translation is worst exactly where
   this UI lives — buttons, jargon, and short labels with no context.
