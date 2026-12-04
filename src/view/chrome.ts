@@ -1,4 +1,5 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
+import type { Renderer } from 'pixi.js';
 import { COLS, ROWS } from '../core/grid.ts';
 import { cheatsEnabled } from '../core/cheats.ts';
 import { getArtTexture } from './art.ts';
@@ -315,7 +316,9 @@ import {
   lunaDisabledText,
   lunaHoverRing,
   lunaSkin,
+  rebuildLunaAtlas,
   selColor,
+  setLunaAtlasRenderer,
 } from './skins/luna.ts';
 
 /**
@@ -336,6 +339,12 @@ export function setTheme(id: ThemeId): void {
   CAPTION_SHADOW = THEMES[id].captionShadow ?? null;
   SKIN = id === 'winxp' ? lunaSkin : bevel95Skin;
   WINDOW_INSET = SKIN.inset;
+  rebuildLunaAtlas();
+}
+
+/** Register the app renderer so the Luna skin can bake its antialiased atlas (docs/THEMES-3.md). */
+export function setSkinRenderer(renderer: Renderer | null): void {
+  setLunaAtlasRenderer(renderer);
 }
 
 /** Assign the active theme's nine window measurements (docs/THEMES-2.md). */

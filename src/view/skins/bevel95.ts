@@ -528,7 +528,7 @@ function drawRuleScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStar
 export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; filled?: boolean; mark?: Sprite }): void {
   const check = opts.check === true;
   const filled = opts.filled === true;
-  const size = CHROME === 'rule' ? 11 : 12;
+  const size = CHROME === 'luna' ? 13 : CHROME === 'rule' ? 11 : 12;
   const box: Rect = {
     x: isRtl() ? r.x + r.w - size : r.x,
     y: r.y + Math.floor((r.h - size) / 2),

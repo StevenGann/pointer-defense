@@ -39,7 +39,7 @@ import { readRememberedMap, rememberMap } from './core/mapSave.ts';
 import { buyNode, effectsFor, treeNodeById } from './core/tree.ts';
 import { achievementName } from './core/achievements.ts';
 import { unlockAchievement } from './steam.ts';
-import { ChromeView, computeLayout, devicePointToLogical, FONT, PAL, pixelToWorld, pointInRect, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
+import { ChromeView, computeLayout, devicePointToLogical, FONT, PAL, pixelToWorld, pointInRect, setSkinRenderer, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
 import { paletteTooltipLines, TooltipView, towerTooltipLines } from './view/tooltip.ts';
@@ -125,6 +125,7 @@ await app.init({
   resolution: window.devicePixelRatio || 1,
   autoDensity: true,
 });
+setSkinRenderer(app.renderer);
 
 document.getElementById('app')!.appendChild(app.canvas);
 // Pixi writes `style.cursor` itself when it wires up events, so the rule has to be important; the

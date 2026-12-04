@@ -1,4 +1,5 @@
-import { Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Rectangle, Text, Texture } from 'pixi.js';
+import type { Renderer } from 'pixi.js';
 import type { Skin, State } from '../skin.ts';
 import {
   CAPTION,
@@ -40,6 +41,48 @@ const LUNA_SHADOW = 0xaca899;
 const LUNA_ACCENT = 0x316ac5;
 /** Luna's affirmative mark green. */
 const LUNA_TICK = 0x21a121;
+
+/**
+ * The antialiased atlas (docs/THEMES-3.md): Luna's caption buttons, scrollbar arrows and check marks
+ * are bitmap art in the original style, so our vector strokes alias. They are drawn once into a
+ * supersampled `RenderTexture` per theme switch and blitted from it; a `RenderTexture` needs a
+ * renderer, so the atlas is built lazily once one is registered (the headless smoke harness runs with
+ * no renderer and simply falls back to the vector path).
+ */
+let atlasRenderer: Renderer | null = null;
+const ATLAS_DEBUG_OFF = true; // RenderTexture atlas renders blank cells; see THEMES-3.md. Vector path is the truth until it is reworked with a 2D canvas.
+let atlas: Texture | null = null;
+const atlasCells = new Map<number, Texture>();
+
+/** Atlas cell keys: caption buttons 0–8, arrows 9–16, then the three marks. */
+const ATLAS_CHECK_TICK = 17;
+const ATLAS_CHECK_FILLED = 18;
+const ATLAS_RADIO_DOT = 19;
+
+/** Register the app renderer so `setTheme` can bake the atlas; pass null to drop it (never in the app). */
+export function setLunaAtlasRenderer(r: Renderer | null): void {
+  atlasRenderer = r;
+}
+
+function captionAtlasKey(kind: 'min' | 'max' | 'close', state: 'normal' | 'hot' | 'pressed'): number {
+  const k = kind === 'min' ? 0 : kind === 'max' ? 1 : 2;
+  const s = state === 'hot' ? 1 : state === 'pressed' ? 2 : 0;
+  return k * 3 + s;
+}
+
+function arrowAtlasKey(dir: 'up' | 'down' | 'left' | 'right', state: 'normal' | 'hot'): number {
+  const d = dir === 'up' ? 0 : dir === 'down' ? 1 : dir === 'left' ? 2 : 3;
+  const s = state === 'hot' ? 1 : 0;
+  return 9 + d * 2 + s;
+}
+
+function blitAtlasCell(g: Graphics, key: number, r: Rect): boolean {
+  if (ATLAS_DEBUG_OFF) return false;
+  const tex = atlasCells.get(key);
+  if (!tex) return false;
+  g.texture(tex, 0xffffff, r.x, r.y, r.w, r.h);
+  return true;
+}
 
 /** Linear mix of two packed RGB colours at `t` in [0,1]. */
 export function lunaMix(a: number, b: number, t: number): number {
@@ -127,47 +170,61 @@ export function selColor(): number {
   return CHROME === 'luna' ? PAL.accent : PAL.title;
 }
 
-/** The Luna caption-button face: a 3 px-rounded ramp, a 1 px border one step darker than the foot,
- *  and a 1 px specular light line along the top third of the left edge (docs/THEMES-3.md). */
-function lunaCaptionFace(g: Graphics, r: Rect, top: number, mid: number, bot: number): void {
-  g.roundRect(r.x, r.y, r.w, r.h, 3).fill(bot);
-  fillRamp(g, { x: r.x + 1, y: r.y, w: r.w - 2, h: r.h }, (t) => lunaRamp(top, mid, bot, t));
-  g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 3).stroke({ width: 1, color: lunaScale(bot, 0.85) });
+/**
+ * The measured Luna caption-button face (docs/THEMES-3.md): a 2 px-rounded rectangle filled with a
+ * two-stop vertical ramp, a 1 px border whose top edge is lighter than its foot, a short near-white
+ * streak and a pale top rim on the upper-left inner edge, and the lower-right inner edge one step
+ * darker than the ramp. The border is drawn *inside* the 21 × 21 rect it is handed.
+ */
+function lunaCaptionFace(
+  g: Graphics,
+  r: Rect,
+  top: number,
+  bot: number,
+  borderTop: number,
+  borderFoot: number,
+  streak: number,
+): void {
+  g.roundRect(r.x, r.y, r.w, r.h, 2).fill(bot);
+  fillRamp(g, { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, (t) => lunaMix(top, bot, t));
+  g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 2).stroke({ width: 1, color: borderFoot });
+  g.moveTo(r.x + 2, r.y + 0.5).lineTo(r.x + r.w - 2, r.y + 0.5).stroke({ width: 1, color: borderTop });
+  g.rect(r.x + 1, r.y + 1, r.w - 2, 1).fill(lunaMix(top, 0xffffff, 0.5));
   const spec = Math.max(1, Math.floor(r.h / 3));
-  g.rect(r.x + 1, r.y + 2, 1, spec).fill(0xffffff);
+  g.rect(r.x + 1, r.y + 2, 1, spec).fill(streak);
+  g.rect(r.x + r.w - 2, r.y + 1, 1, r.h - 2).fill(lunaScale(bot, 0.82));
+  g.rect(r.x + 1, r.y + r.h - 2, r.w - 2, 1).fill(lunaScale(bot, 0.82));
 }
 
-/** The white 9 px Luna caption glyph: a horizontal bar, a square, or an X (docs/THEMES-3.md). */
+/** The white Luna caption glyph (docs/THEMES-3.md): an 8 × 2 minimise bar one pixel below centre,
+ *  an 8 × 8 hollow maximise square, and a 9 × 9 close X with two-pixel strokes. */
 function lunaCaptionGlyph(g: Graphics, r: Rect, kind: 'min' | 'max' | 'close'): void {
   const cx = r.x + Math.floor(r.w / 2);
   const cy = r.y + Math.floor(r.h / 2);
   if (kind === 'min') {
-    g.rect(cx - 4, cy + 3, 9, 2).fill(0xffffff);
+    g.rect(cx - 4, cy + 1, 8, 2).fill(0xffffff);
   } else if (kind === 'max') {
-    g.rect(cx - 4, cy - 4, 9, 9).stroke({ width: 1, color: 0xffffff });
-    g.rect(cx - 4, cy - 4, 9, 2).fill(0xffffff);
+    g.rect(cx - 4, cy - 4, 8, 8).stroke({ width: 1, color: 0xffffff });
   } else {
-    g.moveTo(cx - 3, cy - 3).lineTo(cx + 3, cy + 3).stroke({ width: 2, color: 0xffffff });
-    g.moveTo(cx + 3, cy - 3).lineTo(cx - 3, cy + 3).stroke({ width: 2, color: 0xffffff });
+    g.moveTo(cx - 4, cy - 4).lineTo(cx + 4, cy + 4).stroke({ width: 2, color: 0xffffff });
+    g.moveTo(cx + 4, cy - 4).lineTo(cx - 4, cy + 4).stroke({ width: 2, color: 0xffffff });
   }
 }
 
-/** One Luna caption button (21 × 21): the blue/red ramp, lightened ~12% when hot (docs/THEMES-3.md). */
+/** One Luna caption button (21 × 21): the measured blue/red ramp, lightened ~12% when hot, darkened
+ *  when pressed (docs/THEMES-3.md). */
 function drawLunaCaptionButton(g: Graphics, r: Rect, kind: 'min' | 'max' | 'close', state: State): void {
   const close = kind === 'close';
-  let top = close ? 0xe0a18c : 0x93bdea;
-  let mid = close ? 0xc5452b : 0x2b62c4;
-  let bot = close ? 0x9c2b15 : 0x123e8c;
+  let top = close ? 0xdd9680 : 0x82aee3;
+  let bot = close ? 0xa12f18 : 0x113a81;
   if (state === 'hot') {
     top = lunaScale(top, 1.12);
-    mid = lunaScale(mid, 1.12);
     bot = lunaScale(bot, 1.12);
   } else if (state === 'pressed') {
-    top = close ? 0x8e2413 : 0x1b3e7a;
-    bot = close ? 0x6b1a0d : 0x0f2a5c;
-    mid = lunaMix(top, bot, 0.5);
+    top = lunaScale(top, 0.55);
+    bot = lunaScale(bot, 0.55);
   }
-  lunaCaptionFace(g, r, top, mid, bot);
+  lunaCaptionFace(g, r, top, bot, close ? 0x9e4632 : 0x004e9d, close ? 0x7a2822 : 0x0e377f, close ? 0xffd8cc : 0xe8f4ff);
   lunaCaptionGlyph(g, r, kind);
 }
 
@@ -210,13 +267,13 @@ export function applyCaptionStyle(text: Text, geom: WindowChromeGeom): void {
   }
 }
 
-/** Luna: three 21 × 21 caption buttons, 3 px gaps, 4 px from the right edge (docs/THEMES-3.md). */
+/** Luna: three 21 × 21 caption buttons, 2 px gaps, 4 px from the right edge (docs/THEMES-3.md). */
 export function computeLunaTitleControls(title: Rect): TitleControls {
   const by = title.y + Math.floor((title.h - CONTROL_BOX_H) / 2);
   const right = title.x + title.w - 4;
   const close: Rect = { x: right - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
-  const maximize: Rect = { x: close.x - 3 - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
-  const minimize: Rect = { x: maximize.x - 3 - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
+  const maximize: Rect = { x: close.x - 2 - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
+  const minimize: Rect = { x: maximize.x - 2 - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
   if (!isRtl()) return { minimize, maximize, close };
   return {
     minimize: mirrorX(minimize, title),
@@ -256,7 +313,7 @@ export function drawLunaWindowChrome(g: Graphics, rect: Rect, _opts: WindowChrom
   ];
   for (const [r, kind] of boxes) {
     if (!r) continue;
-    drawLunaCaptionButton(g, r, kind, 'normal');
+    lunaSkin.captionButton(g, r, kind, 'normal');
   }
 
   return geom;
@@ -343,6 +400,95 @@ function drawLunaCursor(kind: 'default' | 'point' | 'help', g: Graphics, x: numb
   }
 }
 
+/** A Luna scrollbar arrow: the push-button face with a dark triangle glyph (docs/THEMES-3.md). */
+function drawLunaArrowButton(g: Graphics, r: Rect, dir: 'up' | 'down' | 'left' | 'right', state: State): void {
+  lunaSkin.push(g, r, state);
+  const cx = r.x + Math.floor(r.w / 2);
+  const cy = r.y + Math.floor(r.h / 2);
+  const color = PAL.text;
+  if (dir === 'up') g.poly([cx, cy - 3, cx - 4, cy + 2, cx + 4, cy + 2]).fill(color);
+  else if (dir === 'down') g.poly([cx, cy + 3, cx - 4, cy - 2, cx + 4, cy - 2]).fill(color);
+  else if (dir === 'left') g.poly([cx - 3, cy, cx + 2, cy - 4, cx + 2, cy + 4]).fill(color);
+  else g.poly([cx + 3, cy, cx - 2, cy - 4, cx - 2, cy + 4]).fill(color);
+}
+
+/** The green check tick, drawn into a 13 × 13 well (docs/THEMES-3.md). */
+function drawLunaTick(g: Graphics, r: Rect): void {
+  g.moveTo(r.x + 2, r.y + 6).lineTo(r.x + 5, r.y + 9).lineTo(r.x + 10, r.y + 3).stroke({ width: 2, color: LUNA_TICK });
+}
+
+/** The green filled checkbox mark (the restore tree's "owned" state), 13 × 13. */
+function drawLunaFilled(g: Graphics, r: Rect): void {
+  g.rect(r.x + 3, r.y + 3, r.w - 6, r.h - 6).fill(LUNA_TICK);
+}
+
+/**
+ * Bake the antialiased atlas (docs/THEMES-3.md). Destroyed and rebuilt on every theme switch; a no-op
+ * when no renderer has been registered (the headless smoke harness) or the active chrome is not Luna.
+ */
+export function rebuildLunaAtlas(): void {
+  for (const tex of atlasCells.values()) tex.destroy(false);
+  atlasCells.clear();
+  if (atlas) {
+    atlas.destroy(true);
+    atlas = null;
+  }
+  if (!atlasRenderer || CHROME !== 'luna') return;
+  const renderer = atlasRenderer;
+  const CAP = 21;
+  const ARR = 17;
+  const CHK = 13;
+  const RAD = 12;
+
+  const cells: { key: number; x: number; y: number; w: number; h: number; draw: (g: Graphics) => void }[] = [];
+  let y = 0;
+  let x = 0;
+  for (const kind of ['min', 'max', 'close'] as const) {
+    for (const state of ['normal', 'hot', 'pressed'] as const) {
+      cells.push({ key: captionAtlasKey(kind, state), x, y, w: CAP, h: CAP, draw: (g) => drawLunaCaptionButton(g, { x: 0, y: 0, w: CAP, h: CAP }, kind, state) });
+      x += CAP;
+    }
+  }
+  const atlasW = x;
+  y += CAP;
+  x = 0;
+  for (const dir of ['up', 'down', 'left', 'right'] as const) {
+    for (const state of ['normal', 'hot'] as const) {
+      cells.push({ key: arrowAtlasKey(dir, state), x, y, w: ARR, h: ARR, draw: (g) => drawLunaArrowButton(g, { x: 0, y: 0, w: ARR, h: ARR }, dir, state) });
+      x += ARR;
+    }
+  }
+  y += ARR;
+  x = 0;
+  cells.push({ key: ATLAS_CHECK_TICK, x, y, w: CHK, h: CHK, draw: (g) => drawLunaTick(g, { x: 0, y: 0, w: CHK, h: CHK }) });
+  x += CHK;
+  cells.push({ key: ATLAS_CHECK_FILLED, x, y, w: CHK, h: CHK, draw: (g) => drawLunaFilled(g, { x: 0, y: 0, w: CHK, h: CHK }) });
+  x += CHK;
+  cells.push({ key: ATLAS_RADIO_DOT, x, y, w: RAD, h: RAD, draw: (g) => g.circle(RAD / 2, RAD / 2, 2.5).fill(LUNA_TICK) });
+  x += RAD;
+  const atlasH = y + Math.max(CHK, RAD);
+
+  const container = new Container();
+  for (const c of cells) {
+    const g = new Graphics();
+    g.position.set(c.x, c.y);
+    c.draw(g);
+    container.addChild(g);
+  }
+  const tex = renderer.generateTexture({
+    target: container,
+    frame: new Rectangle(0, 0, Math.max(atlasW, x), atlasH),
+    resolution: 4,
+    antialias: true,
+    textureSourceOptions: { scaleMode: 'linear' },
+  });
+  container.destroy({ children: true, texture: false });
+  atlas = tex;
+  for (const c of cells) {
+    atlasCells.set(c.key, new Texture({ source: tex.source, frame: new Rectangle(c.x, c.y, c.w, c.h) }));
+  }
+}
+
 export const lunaSkin: Skin = {
   id: 'winxp',
   inset: 5,
@@ -355,6 +501,8 @@ export const lunaSkin: Skin = {
     lunaCaption(g, r);
   },
   captionButton(g, r, kind, state) {
+    const s = state === 'hot' ? 'hot' : state === 'pressed' ? 'pressed' : 'normal';
+    if (blitAtlasCell(g, captionAtlasKey(kind, s), r)) return;
     drawLunaCaptionButton(g, r, kind, state);
   },
 
@@ -425,11 +573,11 @@ export const lunaSkin: Skin = {
     lunaDiagonal(g, r, 0xdcdcd7, 0xffffff);
     g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: LUNA_FIELD_BORDER });
     if (opts.filled) {
-      g.rect(r.x + 3, r.y + 3, r.w - 6, r.h - 6).fill(LUNA_ACCENT);
+      if (!blitAtlasCell(g, ATLAS_CHECK_FILLED, r)) drawLunaFilled(g, r);
       return;
     }
     if (opts.check) {
-      g.moveTo(r.x + 2, r.y + 6).lineTo(r.x + 5, r.y + 9).lineTo(r.x + 10, r.y + 3).stroke({ width: 2, color: LUNA_TICK });
+      if (!blitAtlasCell(g, ATLAS_CHECK_TICK, r)) drawLunaTick(g, r);
     }
   },
   radio(g, r, on, state) {
@@ -450,7 +598,9 @@ export const lunaSkin: Skin = {
       }
     }
     g.circle(cx, cy, radius).stroke({ width: 1, color: LUNA_FIELD_BORDER });
-    if (on) g.circle(cx, cy, 2.5).fill(LUNA_TICK);
+    if (on) {
+      if (!blitAtlasCell(g, ATLAS_RADIO_DOT, r)) g.circle(cx, cy, 2.5).fill(LUNA_TICK);
+    }
   },
   focusRing: drawLunaFocusRing,
   selection(g, r) {
@@ -458,28 +608,25 @@ export const lunaSkin: Skin = {
   },
 
   scrollTrack(g, r) {
-    g.rect(r.x, r.y, r.w, r.h).fill(PAL.face);
-    g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: LUNA_SHADOW });
+    g.rect(r.x, r.y, r.w, r.h).fill(0xf4f3ee);
+    g.rect(r.x, r.y, 1, r.h).fill(0xeeede5);
+    g.rect(r.x + r.w - 1, r.y, 1, r.h).fill(0xeeede5);
   },
   scrollThumb(g, r, state) {
     const hot = state === 'hot';
-    const top = hot ? 0xffffff : 0xfcfcfb;
-    const bot = hot ? 0xf3f3ef : 0xecebe6;
-    const mid = lunaMix(top, bot, 0.5);
-    g.roundRect(r.x, r.y, r.w, r.h, 3).fill(bot);
-    fillRamp(g, { x: r.x + 1, y: r.y, w: r.w - 2, h: r.h }, (t) => lunaRamp(top, mid, bot, t));
-    g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 3).stroke({ width: 1, color: LUNA_SHADOW });
-    if (hot) lunaHoverRing(g, r);
+    g.roundRect(r.x, r.y, r.w, r.h, 2).fill(hot ? 0xd5e0fc : 0xc8d6fb);
+    g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 2).stroke({ width: 1, color: 0xffffff });
+    g.rect(r.x + 1, r.y + 1, 1, r.h - 2).fill(0xb7caf5);
+    g.rect(r.x + r.w - 2, r.y + 1, 1, r.h - 2).fill(0xbad1fc);
+    const gx = r.x + Math.floor(r.w / 2) - 2;
+    for (let gy = r.y + 4; gy + 1 < r.y + r.h - 3; gy += 2) {
+      g.rect(gx, gy, 5, 1).fill(0xeef4fe);
+    }
   },
   scrollArrow(g, r, dir, state) {
-    lunaSkin.push(g, r, state);
-    const cx = r.x + Math.floor(r.w / 2);
-    const cy = r.y + Math.floor(r.h / 2);
-    const color = PAL.text;
-    if (dir === 'up') g.poly([cx, cy - 3, cx - 4, cy + 2, cx + 4, cy + 2]).fill(color);
-    else if (dir === 'down') g.poly([cx, cy + 3, cx - 4, cy - 2, cx + 4, cy - 2]).fill(color);
-    else if (dir === 'left') g.poly([cx - 3, cy, cx + 2, cy - 4, cx + 2, cy + 4]).fill(color);
-    else g.poly([cx + 3, cy, cx - 2, cy - 4, cx - 2, cy + 4]).fill(color);
+    const s = state === 'hot' ? 'hot' : 'normal';
+    if (blitAtlasCell(g, arrowAtlasKey(dir, s), r)) return;
+    drawLunaArrowButton(g, r, dir, state);
   },
 
   menuBar(g, r) {

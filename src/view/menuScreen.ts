@@ -5,6 +5,8 @@ import {
   applySkinCaptionStyle,
   CHROME,
   computeTitleControls,
+  CONTROL_BOX_H,
+  CONTROL_BOX_W,
   drawRuleTitlePlate,
   drawStatusBar,
   drawWindowChrome,
@@ -100,10 +102,10 @@ export function computeMenuWindow(l: Layout): MenuWindowLayout {
   const rule: Rect = { x: client.x + 10, y: client.y + 32, w: MENU_CLIENT_W - 20, h: 3 };
   const marquee: Rect = { x: client.x + 10, y: client.y + 40, w: MENU_CLIENT_W - 20, h: 18 };
   const close: Rect = mirrorIfRtl({
-    x: titleBar.x + titleBar.w - 2 - 16,
-    y: titleBar.y + Math.floor((TITLE_H - 14) / 2),
-    w: 16,
-    h: 14,
+    x: titleBar.x + titleBar.w - 2 - CONTROL_BOX_W,
+    y: titleBar.y + Math.floor((TITLE_H - CONTROL_BOX_H) / 2),
+    w: CONTROL_BOX_W,
+    h: CONTROL_BOX_H,
   }, titleBar);
   return { window, titleBar, menuBar, client, statusBar, wordmark, rule, marquee, close };
 }
