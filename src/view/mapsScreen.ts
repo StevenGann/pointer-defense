@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text, Texture, TextureSource } from 'pixi.js';
-import { bevel, dottedLine, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
+import { SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { levelName } from '../i18n/names.ts';
 import { isRtl } from './direction.ts';
@@ -184,13 +184,10 @@ export class MapsScreenView {
       const y = this.cardYs[i];
       const rect: Rect = { x, y, w: MAP_CARD_W, h: MAP_CARD_H };
       const hovered = hover === i;
-      bevel(g, rect, true, hovered ? PAL.highlight : PAL.face);
+      SKIN.surface(g, rect, 'raised', hovered ? 'hot' : undefined);
 
       if (i === focus) {
-        dottedLine(g, rect.x + 3, rect.y + 3, rect.x + rect.w - 3, rect.y + 3, PAL.dark);
-        dottedLine(g, rect.x + rect.w - 3, rect.y + 3, rect.x + rect.w - 3, rect.y + rect.h - 3, PAL.dark);
-        dottedLine(g, rect.x + rect.w - 3, rect.y + rect.h - 3, rect.x + 3, rect.y + rect.h - 3, PAL.dark);
-        dottedLine(g, rect.x + 3, rect.y + rect.h - 3, rect.x + 3, rect.y + 3, PAL.dark);
+        SKIN.focusRing(g, rect);
       }
 
       const spr = this.thumbSprites[i];
@@ -208,10 +205,8 @@ export class MapsScreenView {
     }
 
     if (m.overflow) {
-      bevel(this.scrollGfx, m.scrollbar, false, PAL.face);
-      bevel(this.scrollGfx, m.thumb, true, PAL.face);
-      const gy = m.thumb.y + Math.floor(m.thumb.h / 2) - 1;
-      this.scrollGfx.rect(m.thumb.x + 2, gy, m.thumb.w - 4, 2).fill(PAL.shadow);
+      SKIN.scrollTrack(this.scrollGfx, m.scrollbar);
+      SKIN.scrollThumb(this.scrollGfx, m.thumb, 'normal');
     }
   }
 }

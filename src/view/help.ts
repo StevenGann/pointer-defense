@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
+  SKIN,
   applyCaptionStyle,
-  bevel,
   CHROME,
   CODE_FONT,
   CONTROL_BOX_H,
@@ -15,7 +15,6 @@ import {
   FONT_SIZE,
   PAL,
   pointInRect,
-  selColor,
   TITLE_H,
   type Layout,
   type Rect,
@@ -1065,12 +1064,12 @@ export class HelpView {
     this.drawToolbarGlyph(g, 'options', hl.options, true);
 
     // Nav pane + splitter + page pane.
-    bevel(g, hl.treePanel, false, PAL.highlight);
+    SKIN.field(g, hl.treePanel);
     g.rect(hl.splitter.x, hl.splitter.y, hl.splitter.w, hl.splitter.h).fill(PAL.face);
     g.rect(hl.splitter.x, hl.splitter.y, 1, hl.splitter.h).fill(PAL.highlight);
     g.rect(hl.splitter.x + hl.splitter.w - 1, hl.splitter.y, 1, hl.splitter.h).fill(PAL.shadow);
     g.rect(hl.splitter.x + Math.floor(hl.splitter.w / 2) - 1, hl.splitter.y + Math.floor(hl.splitter.h / 2) - 8, 2, 16).fill(PAL.shadow);
-    bevel(g, hl.pagePanel, false, PAL.highlight);
+    SKIN.field(g, hl.pagePanel);
 
     // Nav pane content.
     if (session.navTab === 'contents') this.drawContents(g, hl, rows, session, hover);
@@ -1099,8 +1098,8 @@ export class HelpView {
     this.pageMask.clear();
     this.pageMask.rect(hl.pageText.x, hl.pageText.y, hl.pageText.w, hl.pageText.h).fill(0xffffff);
     if (scroll.maxScroll > 0) {
-      g.rect(scroll.scrollbar.x, scroll.scrollbar.y, scroll.scrollbar.w, scroll.scrollbar.h).fill(PAL.shadow);
-      bevel(g, scroll.thumb, true, PAL.face);
+      SKIN.scrollTrack(g, scroll.scrollbar);
+      SKIN.scrollThumb(g, scroll.thumb, 'normal');
     }
     this.drawPage(hl, session, scroll.scroll, clock);
 
@@ -1167,10 +1166,10 @@ export class HelpView {
       for (let i = 0; i < menu.items.length; i++) {
         const item = menu.items[i];
         const hovered = pointInRect(item.rect, hoverX, hoverY) && item.enabled;
-        if (hovered) og.rect(item.rect.x, item.rect.y, item.rect.w, item.rect.h).fill(selColor());
+        if (hovered) SKIN.menuItem(og, item.rect, 'hot');
         const t = this.menuTextAt(i);
         t.text = item.label;
-        t.style.fill = item.enabled ? (hovered ? PAL.titleInverse : PAL.text) : PAL.shadow;
+        t.style.fill = item.enabled ? (hovered ? SKIN.textColor('inverse') : PAL.text) : PAL.shadow;
         t.position.set(item.rect.x + MENU_PAD_X, item.rect.y + Math.floor(MENU_ITEM_H / 2));
       }
       for (let i = menu.items.length; i < this.menuTexts.length; i++) this.menuTexts[i].text = '';
@@ -1181,10 +1180,10 @@ export class HelpView {
       for (let i = 0; i < menu.items.length; i++) {
         const item = menu.items[i];
         const hovered = pointInRect(item.rect, hoverX, hoverY);
-        if (hovered) og.rect(item.rect.x, item.rect.y, item.rect.w, item.rect.h).fill(selColor());
+        if (hovered) SKIN.menuItem(og, item.rect, 'hot');
         const t = this.menuTextAt(i);
         t.text = item.label;
-        t.style.fill = hovered ? PAL.titleInverse : PAL.text;
+        t.style.fill = hovered ? SKIN.textColor('inverse') : PAL.text;
         t.position.set(item.rect.x + MENU_PAD_X, item.rect.y + Math.floor(MENU_ITEM_H / 2));
       }
       for (let i = menu.items.length; i < this.menuTexts.length; i++) this.menuTexts[i].text = '';
@@ -1257,7 +1256,7 @@ export class HelpView {
       const selected = keyboardSelected || (session.treeSelected < 0 && openPage);
       const rowHovered = i === hoverRow;
 
-      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(selColor());
+      if (selected) SKIN.selection(g, { x: hl.treePanel.x + 2, y, w: hl.treePanel.w - 4, h: HELP_TREE_ROW_H });
       else if (rowHovered && (row.kind === 'chapter' || !row.locked)) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(PAL.highlight);
 
       if (row.kind === 'chapter') {
@@ -1271,7 +1270,7 @@ export class HelpView {
         g.moveTo(bxc - 2, byc).lineTo(bxc + 2, byc).stroke({ width: 1, color: PAL.dark });
         if (!row.expanded) g.moveTo(bxc, byc - 2).lineTo(bxc, byc + 2).stroke({ width: 1, color: PAL.dark });
         text.text = row.title;
-        text.style.fill = selected ? PAL.titleInverse : PAL.text;
+        text.style.fill = selected ? SKIN.textColor('inverse') : PAL.text;
         text.position.set(bx + 13, y + Math.floor(HELP_TREE_ROW_H / 2));
       } else {
         const px = hl.treePanel.x + 4 + HELP_TREE_INDENT;
@@ -1281,7 +1280,7 @@ export class HelpView {
         if (firstPageY < 0) firstPageY = y + 9;
         lastPageY = y + 9;
         text.text = treeRowLabel(row);
-        text.style.fill = row.locked ? PAL.shadow : selected ? PAL.titleInverse : PAL.text;
+        text.style.fill = row.locked ? PAL.shadow : selected ? SKIN.textColor('inverse') : PAL.text;
         text.position.set(px, y + Math.floor(HELP_TREE_ROW_H / 2));
       }
     }
@@ -1295,20 +1294,20 @@ export class HelpView {
       const y = hl.indexList.y + i * HELP_TREE_ROW_H;
       if (y + HELP_TREE_ROW_H > hl.navTabStrip.y) break;
       const selected = session.pageId === list[i].id;
-      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(selColor());
+      if (selected) SKIN.selection(g, { x: hl.treePanel.x + 2, y, w: hl.treePanel.w - 4, h: HELP_TREE_ROW_H });
       const t = this.treeTextAt(i);
       t.text = list[i].title;
-      t.style.fill = selected ? PAL.titleInverse : PAL.text;
+      t.style.fill = selected ? SKIN.textColor('inverse') : PAL.text;
       t.position.set(hl.treePanel.x + 8, y + Math.floor(HELP_TREE_ROW_H / 2));
     }
     for (let i = list.length; i < this.treeTexts.length; i++) this.treeTexts[i].text = '';
   }
 
   private drawSearch(g: Graphics, hl: HelpLayout, profile: Profile, session: HelpSession): void {
-    bevel(g, hl.searchField, false, PAL.highlight);
+    SKIN.field(g, hl.searchField);
     this.searchFieldText.text = session.searchText;
     this.searchFieldText.position.set(hl.searchField.x + 4, hl.searchField.y + Math.floor(hl.searchField.h / 2));
-    bevel(g, hl.searchButton, true, PAL.face);
+    SKIN.push(g, hl.searchButton, 'normal');
     const bt = this.navTextAt(20);
     bt.text = t('screen.help.nav.search');
     bt.style.fontWeight = 'normal';
@@ -1329,10 +1328,10 @@ export class HelpView {
     for (let i = 0; i < results.length; i++) {
       if (y + HELP_TREE_ROW_H > hl.navTabStrip.y) break;
       const selected = session.pageId === results[i].id;
-      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(selColor());
+      if (selected) SKIN.selection(g, { x: hl.treePanel.x + 2, y, w: hl.treePanel.w - 4, h: HELP_TREE_ROW_H });
       const t = this.treeTextAt(i);
       t.text = results[i].title;
-      t.style.fill = selected ? PAL.titleInverse : PAL.text;
+      t.style.fill = selected ? SKIN.textColor('inverse') : PAL.text;
       t.position.set(hl.treePanel.x + 8, y + Math.floor(HELP_TREE_ROW_H / 2));
       y += HELP_TREE_ROW_H;
     }

@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { bevel, FONT, FONT_SIZE, frame, frameKind, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { isRtl, mirrorIfRtl, textX } from './direction.ts';
 import type { EditorMapEntry } from '../core/editorstore.ts';
@@ -183,13 +183,15 @@ export class MapLibraryView {
 
     const d = computeMapLibrary(l, maps, mode, scroll);
     g.rect(l.client.x, l.client.y, l.client.w, l.client.h).fill({ color: PAL.dark, alpha: 0.4 });
-    bevel(g, d.rect, true, PAL.face);
-    g.rect(d.rect.x + 2, d.rect.y + 2, d.rect.w - 4, DLG_TITLE_H).fill(PAL.title);
+    SKIN.frame(g, d.rect, true);
+    const titleText = mode === 'open' ? t('dlg.mapLibrary.openTitle') : t('dlg.mapLibrary.replaceTitle');
+    SKIN.caption(g, { x: d.rect.x + 2, y: d.rect.y + 2, w: d.rect.w - 4, h: DLG_TITLE_H }, titleText, true);
 
-    this.title.text = mode === 'open' ? t('dlg.mapLibrary.openTitle') : t('dlg.mapLibrary.replaceTitle');
+    this.title.text = titleText;
+    applySkinCaptionStyle(this.title);
     this.title.position.set(d.rect.x + 6, d.rect.y + 2 + DLG_TITLE_H / 2);
 
-    frame(g, d.list, frameKind('map-list'), PAL.face);
+    SKIN.field(g, d.list);
 
     // Only fully-visible rows are drawn, like the achievements grid.
     let visible = 0;
@@ -200,16 +202,17 @@ export class MapLibraryView {
       if (visible >= MAX_ROWS) break;
       const selected = entry.id === selectedId;
       const rowHovered = hover?.type === 'row' && hover.id === entry.id;
-      bevel(g, r, !selected, selected || rowHovered ? PAL.highlight : PAL.face);
+      if (selected) SKIN.selection(g, r);
+      else SKIN.push(g, r, rowHovered ? 'hot' : 'normal');
       const nameT = this.nameTexts[visible];
       const metaT = this.metaTexts[visible];
       nameT.text = entry.name;
-      nameT.style.fill = selected ? PAL.titleInverse : PAL.text;
+      nameT.style.fill = selected ? SKIN.textColor('inverse') : PAL.text;
       const np = textX(r, 'start', 6);
       nameT.anchor.x = np.anchor;
       nameT.position.set(np.x, r.y + r.h / 2);
       metaT.text = t('dlg.mapLibrary.meta', { date: formatSavedAt(entry.savedAt), size: mapSizeText(entry.level) });
-      metaT.style.fill = selected ? PAL.titleInverse : PAL.shadow;
+      metaT.style.fill = selected ? SKIN.textColor('inverse') : PAL.shadow;
       const mp = textX(r, 'end', 6);
       metaT.anchor.x = mp.anchor;
       metaT.position.set(mp.x, r.y + r.h / 2);
@@ -221,8 +224,8 @@ export class MapLibraryView {
     }
 
     if (d.maxScroll > 0) {
-      g.rect(d.scrollbar.x, d.scrollbar.y, d.scrollbar.w, d.scrollbar.h).fill(PAL.shadow);
-      bevel(g, d.thumb, true, PAL.face);
+      SKIN.scrollTrack(g, d.scrollbar);
+      SKIN.scrollThumb(g, d.thumb, 'normal');
     }
 
     const primaryLabel = mode === 'open' ? t('dlg.mapLibrary.load') : t('dlg.mapLibrary.replace');
@@ -230,19 +233,19 @@ export class MapLibraryView {
     const delHover = hover?.type === 'delete';
     const cancelHover = hover?.type === 'cancel';
     const primaryEnabled = selectedId !== null;
-    bevel(g, d.primary, true, primaryHover ? PAL.highlight : PAL.face);
+    SKIN.push(g, d.primary, primaryHover ? 'hot' : 'normal');
     this.loadText.text = primaryLabel;
     this.loadText.style.fill = primaryEnabled ? PAL.text : PAL.shadow;
     this.loadText.position.set(d.primary.x + d.primary.w / 2, d.primary.y + d.primary.h / 2);
     if (d.del) {
-      bevel(g, d.del, true, delHover ? PAL.highlight : PAL.face);
+      SKIN.push(g, d.del, delHover ? 'hot' : 'normal');
       this.deleteText.text = t('dlg.mapLibrary.delete');
       this.deleteText.style.fill = selectedId !== null ? PAL.text : PAL.shadow;
       this.deleteText.position.set(d.del.x + d.del.w / 2, d.del.y + d.del.h / 2);
     } else {
       this.deleteText.text = '';
     }
-    bevel(g, d.cancel, true, cancelHover ? PAL.highlight : PAL.face);
+    SKIN.push(g, d.cancel, cancelHover ? 'hot' : 'normal');
     this.cancelText.text = t('dlg.mapLibrary.cancel');
     this.cancelText.style.fill = PAL.text;
     this.cancelText.position.set(d.cancel.x + d.cancel.w / 2, d.cancel.y + d.cancel.h / 2);
@@ -313,18 +316,19 @@ export class NameDialogView {
     const d = computeNameDialog(l);
 
     g.rect(l.client.x, l.client.y, l.client.w, l.client.h).fill({ color: PAL.dark, alpha: 0.4 });
-    bevel(g, d.rect, true, PAL.face);
-    g.rect(d.rect.x + 2, d.rect.y + 2, d.rect.w - 4, NAME_TITLE_H).fill(PAL.title);
+    SKIN.frame(g, d.rect, true);
+    SKIN.caption(g, { x: d.rect.x + 2, y: d.rect.y + 2, w: d.rect.w - 4, h: NAME_TITLE_H }, t('dlg.mapLibrary.saveTitle'), true);
 
     this.title.text = t('dlg.mapLibrary.saveTitle');
+    applySkinCaptionStyle(this.title);
     this.title.position.set(d.rect.x + 6, d.rect.y + 2 + NAME_TITLE_H / 2);
 
-    bevel(g, d.field, false, PAL.highlight);
+    SKIN.field(g, d.field);
     this.field.text = text;
     this.field.position.set(d.field.x + 4, d.field.y + d.field.h / 2);
 
-    bevel(g, d.ok, true, hover === 'ok' ? PAL.highlight : PAL.face);
-    bevel(g, d.cancel, true, hover === 'cancel' ? PAL.highlight : PAL.face);
+    SKIN.push(g, d.ok, hover === 'ok' ? 'hot' : 'normal');
+    SKIN.push(g, d.cancel, hover === 'cancel' ? 'hot' : 'normal');
     this.ok.text = t('dlg.mapLibrary.ok');
     this.ok.position.set(d.ok.x + d.ok.w / 2, d.ok.y + d.ok.h / 2);
     this.cancel.text = t('dlg.mapLibrary.cancel');

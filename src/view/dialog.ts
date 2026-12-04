@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { bevel, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { ACHIEVEMENTS } from '../core/achievements.ts';
 import { getArtTexture } from './art.ts';
@@ -118,10 +118,11 @@ export class DialogView {
     }
 
     const d = computeDialog(l, model);
-    bevel(g, d.rect, true, PAL.face);
-    g.rect(d.rect.x + 2, d.rect.y + 2, d.rect.w - 4, TITLE_H).fill(PAL.title);
+    SKIN.frame(g, d.rect, true);
+    SKIN.caption(g, { x: d.rect.x + 2, y: d.rect.y + 2, w: d.rect.w - 4, h: TITLE_H }, model.title, true);
 
     this.title.text = model.title;
+    applySkinCaptionStyle(this.title);
     this.title.position.set(d.rect.x + 6, d.rect.y + 2 + TITLE_H / 2);
 
     for (let i = 0; i < this.rows.length; i++) {
@@ -145,7 +146,7 @@ export class DialogView {
         t.text = '';
         continue;
       }
-      bevel(g, b.rect, true, PAL.face);
+      SKIN.push(g, b.rect, 'normal');
       t.text = model.buttons[i].label;
       t.style.fill = PAL.text;
       t.position.set(b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2);
@@ -474,9 +475,10 @@ export class AchievementGridView {
     }
 
     const al = computeAchievementGrid(model, l.client);
-    bevel(g, al.window, true, PAL.face);
-    g.rect(al.title.x, al.title.y, al.title.w, al.title.h).fill(PAL.title);
+    SKIN.frame(g, al.window, true);
+    SKIN.caption(g, al.title, t('dlg.achievements.title'), true);
     this.titleText.text = t('dlg.achievements.title');
+    applySkinCaptionStyle(this.titleText);
     this.titleText.position.set(al.title.x + 6, al.title.y + ACH_TITLE_H / 2);
 
     this.summaryText.text = t('dlg.achievements.summary', { earned: model.earnedCount, total: model.total, shadow: model.shadowCount });
@@ -490,14 +492,14 @@ export class AchievementGridView {
     for (let i = 0; i < filters.length; i++) {
       const f = filters[i];
       // Every tab is a button; the active one is pressed in, the way a Win95 control shows state.
-      bevel(g, f.rect, model.filter !== f.value, PAL.face);
+      SKIN.push(g, f.rect, model.filter === f.value ? 'selected' : 'normal');
       const t = this.filterTexts[i];
       t.style.fill = model.filter === f.value ? PAL.text : PAL.shadow;
       t.position.set(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2);
       t.visible = true;
     }
 
-    bevel(g, al.grid, false, PAL.face);
+    SKIN.surface(g, al.grid, 'sunken');
 
     let visible = 0;
     for (let i = 0; i < model.entries.length; i++) {
@@ -511,7 +513,7 @@ export class AchievementGridView {
       const spr = this.iconSprites[visible];
       if (!spr) break;
       const raised = e.earned || model.selectedId === e.id;
-      bevel(g, r, raised, PAL.face);
+      SKIN.surface(g, r, raised ? 'raised' : 'sunken');
       const tex = getArtTexture(e.id, ACH_ICON) ?? getArtTexture('_placeholder', ACH_ICON);
       if (tex !== null) {
         spr.texture = tex;
@@ -528,11 +530,11 @@ export class AchievementGridView {
     for (let i = visible; i < this.iconSprites.length; i++) this.iconSprites[i].visible = false;
 
     if (al.maxScroll > 0) {
-      g.rect(al.scrollbar.x, al.scrollbar.y, al.scrollbar.w, al.scrollbar.h).fill(PAL.shadow);
-      bevel(g, al.thumb, true, PAL.face);
+      SKIN.scrollTrack(g, al.scrollbar);
+      SKIN.scrollThumb(g, al.thumb, 'normal');
     }
 
-    bevel(g, al.close, true, PAL.face);
+    SKIN.push(g, al.close, 'normal');
     this.closeText.position.set(al.close.x + al.close.w / 2, al.close.y + al.close.h / 2);
     this.closeText.visible = true;
 

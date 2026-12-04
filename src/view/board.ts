@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { artNameForBranch, artNameForTowerBase, artNameForTowerTurret, artSpriteSize, enemyArtNames, frameTexture, frameTextureFor, getArtFrames, getArtTexture, hasArt } from './art.ts';
 import { lifetimeFrame } from './anim.ts';
-import { bevel, FONT, FONT_SIZE, PAL, selColor, type BoardGeometry, type Layout } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, FONT, FONT_SIZE, PAL, selColor, type BoardGeometry, type Layout } from './chrome.ts';
 import {
   enemyAt,
   canPlace,
@@ -882,6 +882,7 @@ export class BoardView {
       const r = popupWindowRect(e, board);
       const titleH = popupTitleH(r);
       title.text = t('screen.board.popupTitle');
+      applySkinCaptionStyle(title);
       title.position.set(r.x + 5, r.y + 2 + Math.floor(titleH / 2));
       message.text = t('screen.board.popupMessage');
       message.style.wordWrapWidth = Math.max(20, r.w - 8);
@@ -2337,15 +2338,11 @@ function drawPopupWindow(
   hoverClose: boolean,
 ): void {
   const r = popupWindowRect(e, board);
-  bevel(g, r, true, PAL.face);
+  SKIN.frame(g, r, true);
   const titleH = popupTitleH(r);
-  g.rect(r.x + 2, r.y + 2, r.w - 4, titleH).fill(PAL.title);
+  SKIN.caption(g, { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: titleH }, '', true);
   const close = popupCloseRect(e, board);
-  bevel(g, close, true, hoverClose ? PAL.highlight : PAL.face);
-  const cx = close.x + Math.floor(close.w / 2);
-  const cy = close.y + Math.floor(close.h / 2);
-  g.moveTo(cx - 4, cy - 4).lineTo(cx + 4, cy + 4).stroke({ width: 1, color: PAL.text });
-  g.moveTo(cx + 4, cy - 4).lineTo(cx - 4, cy + 4).stroke({ width: 1, color: PAL.text });
+  SKIN.captionButton(g, close, 'close', hoverClose ? 'hot' : 'normal');
 }
 
 function drawEnemy(

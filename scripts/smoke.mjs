@@ -157,7 +157,7 @@ import {
 import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
-import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION } from '../src/view/chrome.ts';
+import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
@@ -225,7 +225,7 @@ import {
 import { Container, Graphics, Texture } from 'pixi.js';
 import { readdirSync, existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { animFrame, currentAnimFrame, DEFAULT_ANIM, entityOffset } from '../src/view/anim.ts';
 import { scanArt } from './art-manifest.mjs';
@@ -15841,6 +15841,72 @@ const pageText = (id) => pageById(id).body.join('\n');
   const btnSig = JSON.stringify(btnG.context.instructions.map((i) => [i.action, i.data.style.color]));
   check(btnSig.includes('15476'), 'themes 3: a luna button carries the #003C74 border');
   setTheme('win95');
+}
+
+// --- Themes, phase 4 (docs/THEMES-4.md) -----------------------------------------------------------
+{
+  // 1. Every Skin member is implemented by every skin (a runtime table, not a type check alone).
+  const SKIN_MEMBERS = ['frame', 'caption', 'captionButton', 'surface', 'push', 'field', 'panel', 'group', 'header', 'tab', 'separator', 'checkbox', 'radio', 'focusRing', 'selection', 'scrollTrack', 'scrollThumb', 'scrollArrow', 'menuBar', 'menuItem', 'font', 'textColor', 'shadow', 'cursor'];
+  let skinsComplete = true;
+  for (const skin of [bevel95Skin, lunaSkin]) {
+    if (typeof skin.id !== 'string' || typeof skin.inset !== 'number') skinsComplete = false;
+    for (const m of SKIN_MEMBERS) {
+      if (typeof skin[m] !== 'function') skinsComplete = false;
+    }
+  }
+  check(skinsComplete, 'themes 4: every skin implements every Skin member (runtime table)');
+
+  // 2. setTheme swaps the skin object and the layout inset together (docs/THEMES-4.md §Layout).
+  setTheme('winxp');
+  check(SKIN.id === 'winxp' && WINDOW_INSET === 5, `themes 4: setTheme("winxp") swaps the skin and inset 5 (${SKIN.id}/${WINDOW_INSET})`);
+  setTheme('win95');
+  check(SKIN.id === 'win95' && WINDOW_INSET === 2, `themes 4: setTheme("win95") restores the 95 skin and inset 2 (${SKIN.id}/${WINDOW_INSET})`);
+
+  // 3. Source scan: no file under src/view/ outside src/view/skins/ may contain roundRect, bevel(,
+  //    fillRoundedRect, or a raw border-colour literal (docs/THEMES-4.md "Smoke assertions"). The
+  //    exemptions are explicit and carry a reason; the regex is never weakened silently.
+  const viewRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'view');
+  const skinsDir = join(viewRoot, 'skins');
+  // Why the one file is still exempt: board.ts draws the enemy body shapes itself, and the breacher's
+  // rounded-rectangle body is a game entity — every era draws it the same way (docs/THEMES-4.md), so
+  // it is not a skin surface. Every `bevel(`/`frame(` call site in the view layer has migrated to a
+  // skin primitive.
+  const EXEMPT = {
+    'src/view/board.ts': 'enemy-body roundRect hexagon fallback (a game entity, not a skin surface)',
+  };
+  const FORBIDDEN = [
+    { re: /roundRect/, name: 'roundRect' },
+    { re: /bevel\(/, name: 'bevel(' },
+    { re: /fillRoundedRect/, name: 'fillRoundedRect' },
+    { re: /\b0x(7f9db9|003c74|c9c7ba|a1a192)\b/i, name: 'raw border-colour literal' },
+  ];
+  const viewFiles = [];
+  const walkView = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (p !== skinsDir) walkView(p);
+      } else if (entry.name.endsWith('.ts')) {
+        viewFiles.push(p);
+      }
+    }
+  };
+  walkView(viewRoot);
+  const offenders = [];
+  for (const file of viewFiles) {
+    const rel = 'src/view/' + relative(viewRoot, file).split('\\').join('/');
+    if (rel in EXEMPT) continue;
+    const src = readFileSync(file, 'utf8');
+    for (const f of FORBIDDEN) {
+      if (f.re.test(src)) offenders.push(`${rel}: ${f.name}`);
+    }
+  }
+  check(
+    offenders.length === 0,
+    offenders.length === 0
+      ? 'themes 4: source scan is clean outside src/view/skins/'
+      : `themes 4: source scan offenders (${offenders.join('; ')})`,
+  );
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

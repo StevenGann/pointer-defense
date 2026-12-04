@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { bevel, CHROME, FONT, FONT_SIZE, menuIndex, menuWordRects, PAL, pointInRect, selColor, THEME_ORDER, type Layout, type MenuName, type Rect, type ThemeId } from './chrome.ts';
+import { SKIN, FONT, FONT_SIZE, menuIndex, menuWordRects, PAL, pointInRect, THEME_ORDER, type Layout, type MenuName, type Rect, type ThemeId } from './chrome.ts';
 import { getArtTexture } from './art.ts';
 import { textWidth } from './hud.ts';
 import { isRtl } from './direction.ts';
@@ -336,11 +336,10 @@ export class MenuView {
   private drawColumn(rect: Rect, items: MenuItemLayout[], highlightId: string | null, parentOpenId: string | null): void {
     const g = this.g;
     const rtl = isRtl();
-    if (CHROME === 'luna') {
-      g.rect(rect.x, rect.y, rect.w, rect.h).fill(0xffffff);
-      g.rect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1).stroke({ width: 1, color: PAL.shadow });
+    if (SKIN.id === 'winxp') {
+      SKIN.field(g, rect);
     } else {
-      bevel(g, rect, true, PAL.face);
+      SKIN.surface(g, rect, 'raised');
     }
     for (const item of items) {
       const t = this.textAt(this.textIndex++);
@@ -352,9 +351,9 @@ export class MenuView {
       }
       const highlighted = !item.disabled && (highlightId === item.id || parentOpenId === item.id);
       if (highlighted) {
-        g.rect(item.rect.x + 2, item.rect.y, item.rect.w - 4, item.rect.h).fill(selColor());
+        SKIN.menuItem(g, { x: item.rect.x + 2, y: item.rect.y, w: item.rect.w - 4, h: item.rect.h }, 'hot');
       }
-      const textColor = item.disabled ? PAL.shadow : highlighted ? PAL.titleInverse : PAL.text;
+      const textColor = item.disabled ? PAL.shadow : highlighted ? SKIN.textColor('inverse') : PAL.text;
       if (item.checked) {
         const cx = rtl ? item.rect.x + item.rect.w - 5 - 12 : item.rect.x + 5;
         this.drawCheck(cx, item.rect.y + Math.floor(item.rect.h / 2), textColor);

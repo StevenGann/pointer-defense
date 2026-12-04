@@ -1,6 +1,6 @@
 import { towerName, enemyName, pointerName, modifierName } from '../i18n/names.ts';
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { bevel, CHROME, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, frame, lunaDisabledButton, lunaDisabledText, lunaHoverRing, PAL, pointInRect, selColor, type Layout, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, lunaDisabledText, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { canAfford, POINTER_KILL_BONUS } from '../core/economy.ts';
 import { formatNumber } from '../core/format.ts';
 import { BUFF_NAMES, buffSecondsLeft, hasUpgrade, revealedUpgrades, upgradeBuff } from '../core/upgrades.ts';
@@ -814,8 +814,8 @@ export class HudView {
     this.modalTitle.style.fill = PAL.titleInverse;
     this.modalMenu.anchor.set(0.5, 0.5);
     this.modalButton2.anchor.set(0.5, 0.5);
-    this.comboText.style.fill = PAL.title;
-    this.statusPaused.style.fill = PAL.title;
+    this.comboText.style.fill = SKIN.textColor('accent');
+    this.statusPaused.style.fill = SKIN.textColor('accent');
     this.cheatMarker.style.fill = PAL.danger;
   }
 
@@ -860,7 +860,7 @@ export class HudView {
         w: 64,
         h: sp.left.h - 4,
       };
-      bevel(g, cr, false, PAL.face);
+      SKIN.surface(g, cr, 'sunken');
       this.cheatMarker.text = t('hud.cheats');
       const cp = textX(cr, 'start');
       this.cheatMarker.anchor.x = cp.anchor;
@@ -877,7 +877,7 @@ export class HudView {
         w: 64,
         h: sp.left.h - 4,
       };
-      bevel(g, pr, false, PAL.face);
+      SKIN.surface(g, pr, 'sunken');
       this.statusPaused.text = t('hud.paused');
       const pp = textX(pr, 'start');
       this.statusPaused.anchor.x = pp.anchor;
@@ -911,13 +911,13 @@ export class HudView {
     // Toolbar.
     const h = computeHud(l, s);
 
-    bevel(g, h.integrity, false, PAL.face);
+    SKIN.surface(g, h.integrity, 'sunken');
     this.integrity.text = t('hud.integrity', { current: s.integrity, max: STARTING_INTEGRITY });
     const ip = textX(h.integrity, 'start');
     this.integrity.anchor.x = ip.anchor;
     this.integrity.position.set(ip.x, h.integrity.y + Math.floor(h.integrity.h / 2));
 
-    bevel(g, h.salvage, false, PAL.face);
+    SKIN.surface(g, h.salvage, 'sunken');
     this.salvage.text = salvageReadoutText(s);
     this.salvage.position.set(h.salvage.x + h.salvage.w - 6, h.salvage.y + Math.floor(h.salvage.h / 2));
 
@@ -995,8 +995,7 @@ export class HudView {
       const d = h.detail;
       for (const text of this.towerButtons) text.visible = false;
 
-      g.rect(d.box.x, d.box.y, d.box.w, d.box.h).fill(PAL.face);
-      bevel(g, d.box, true, PAL.face);
+      SKIN.surface(g, d.box, 'raised');
 
       this.towerName.visible = true;
       this.towerBranch.visible = d.branch !== null;
@@ -1024,7 +1023,7 @@ export class HudView {
       }
 
       // The detail pane's close box: a raised Win95 box with the same X glyph the help window uses.
-      bevel(g, d.close, true, PAL.face);
+      SKIN.push(g, d.close, 'normal');
       const ccx = d.close.x + Math.floor(d.close.w / 2);
       const ccy = d.close.y + Math.floor(d.close.h / 2);
       g.moveTo(ccx - 4, ccy - 4).lineTo(ccx + 4, ccy + 4).stroke({ width: 1, color: PAL.text });
@@ -1190,11 +1189,11 @@ export class HudView {
         kind === 'gun' && s.onboarding && !s.placedFirstTower && enabled && s.tick % 120 < 24;
       drawButton(g, rect, enabled, hoverHud === kind, armed);
       if (pulse) {
-        g.rect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2).stroke({ width: 2, color: PAL.title });
+        g.rect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2).stroke({ width: 2, color: SKIN.textColor('accent') });
       }
       const btn = this.towerButtons[i];
       btn.text = t('hud.towerButton', { name: towerName(kind), cost: formatNumber(towerCost(s, kind)) });
-      btn.style.fill = enabled ? (armed ? selColor() : PAL.text) : lunaDisabledText();
+      btn.style.fill = enabled ? (armed ? SKIN.textColor('accent') : PAL.text) : lunaDisabledText();
       const bp = textX(rect, 'start');
       btn.anchor.x = bp.anchor;
       btn.position.set(bp.x, rect.y + Math.floor(rect.h / 2));
@@ -1222,7 +1221,7 @@ export class HudView {
     this.drawInfoSection(g, this.killsTitle, this.killsRows, rp.kills);
 
     // POINTER: the pointer's home — stage, click damage, overclock, crits, the upgrade and Override.
-    bevel(g, rp.pointer.rect, false, PAL.face);
+    SKIN.surface(g, rp.pointer.rect, 'sunken');
     this.pointerTitle.text = t('hud.pointerTitle');
     const pt = textX(rp.pointer.rect, 'start');
     this.pointerTitle.anchor.x = pt.anchor;
@@ -1267,14 +1266,14 @@ export class HudView {
 
     // GLOBAL UPGRADES: the Restore row and the Upgrades row, each a link to its dialog.
     this.drawInfoSection(g, this.globalTitle, this.globalRows, rp.globalUpgrades);
-    this.globalRows[0].style.fill = PAL.title;
-    this.globalRows[1].style.fill = upgradesNewCount(s) > 0 ? PAL.title : PAL.text;
+    this.globalRows[0].style.fill = SKIN.textColor('accent');
+    this.globalRows[1].style.fill = upgradesNewCount(s) > 0 ? SKIN.textColor('accent') : PAL.text;
     this.globalRows[2].style.fill = PAL.text;
   }
 
   private drawInfoSection(g: Graphics, title: Text, rows: Text[], section: InfoSection): void {
     const rect = section.rect;
-    bevel(g, rect, false, PAL.face);
+    SKIN.surface(g, rect, 'sunken');
     title.text = section.title;
     const tp = textX(rect, 'start');
     title.anchor.x = tp.anchor;
@@ -1299,9 +1298,10 @@ export class HudView {
     const m = modalRect(l);
     g.rect(l.client.x, l.client.y, l.client.w, l.client.h).fill({ color: PAL.dark, alpha: 0.4 });
 
-    bevel(g, m, true, PAL.face);
-    g.rect(m.x + 2, m.y + 2, m.w - 4, 20).fill(PAL.title);
+    SKIN.frame(g, m, true);
+    SKIN.caption(g, { x: m.x + 2, y: m.y + 2, w: m.w - 4, h: 20 }, t('hud.gameOver'), true);
     this.modalTitle.text = t('hud.gameOver');
+    applySkinCaptionStyle(this.modalTitle);
     this.modalTitle.position.set(m.x + 6, m.y + 2 + 10);
 
     this.modalMessage.text = defeatMessage(s);
@@ -1311,7 +1311,7 @@ export class HudView {
     this.modalButton2.text = '';
 
     const r = restartRect(m);
-    bevel(g, r, true, PAL.face);
+    SKIN.push(g, r, 'normal');
     this.modalMenu.text = t('hud.mainMenu');
     this.modalMenu.position.set(r.x + r.w / 2, r.y + r.h / 2);
   }
@@ -1321,9 +1321,10 @@ export class HudView {
     const m = victoryModalRect(l);
     g.rect(l.client.x, l.client.y, l.client.w, l.client.h).fill({ color: PAL.dark, alpha: 0.4 });
 
-    bevel(g, m, true, PAL.face);
-    g.rect(m.x + 2, m.y + 2, m.w - 4, 20).fill(PAL.title);
+    SKIN.frame(g, m, true);
+    SKIN.caption(g, { x: m.x + 2, y: m.y + 2, w: m.w - 4, h: 20 }, t('hud.victory'), true);
     this.modalTitle.text = t('hud.victory');
+    applySkinCaptionStyle(this.modalTitle);
     this.modalTitle.position.set(m.x + 6, m.y + 2 + 10);
 
     this.modalMessage.text = [
@@ -1338,36 +1339,20 @@ export class HudView {
 
     const b = victoryButtons(m);
     if (s.daily === null) {
-      bevel(g, b.endless, true, PAL.face);
+      SKIN.push(g, b.endless, 'normal');
       this.modalButton2.text = t('hud.endless');
       this.modalButton2.position.set(b.endless.x + b.endless.w / 2, b.endless.y + b.endless.h / 2);
     } else {
       this.modalButton2.text = '';
     }
 
-    bevel(g, b.restart, true, PAL.face);
+    SKIN.push(g, b.restart, 'normal');
     this.modalMenu.text = t('hud.restartWindows');
     this.modalMenu.position.set(b.restart.x + b.restart.w / 2, b.restart.y + b.restart.h / 2);
   }
 }
 
 function drawButton(g: Graphics, r: Rect, enabled: boolean, hovered: boolean, pressed = false): void {
-  if (CHROME === 'luna') {
-    if (enabled) {
-      frame(g, r, pressed ? 'sunken' : 'raised', PAL.face);
-    } else {
-      lunaDisabledButton(g, r);
-    }
-    if (hovered && enabled) lunaHoverRing(g, r);
-    return;
-  }
-  if (enabled) {
-    bevel(g, r, !pressed, PAL.face);
-  } else {
-    g.rect(r.x, r.y, r.w, r.h).fill(PAL.face);
-    g.rect(r.x, r.y, r.w, r.h).stroke({ width: 1, color: PAL.shadow });
-  }
-  if (hovered && enabled) {
-    g.rect(r.x + 2, r.y + 2, r.w - 4, r.h - 4).stroke({ width: 1, color: PAL.dark });
-  }
+  const state = !enabled ? 'disabled' : pressed ? 'pressed' : hovered ? 'hot' : 'normal';
+  SKIN.push(g, r, state);
 }

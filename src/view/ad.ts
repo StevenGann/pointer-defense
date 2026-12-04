@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { bevel, CONTROL_BOX_H, CONTROL_BOX_W, FONT, FONT_SIZE, PAL, TITLE_H, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, CONTROL_BOX_H, CONTROL_BOX_W, FONT, FONT_SIZE, PAL, TITLE_H, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { textWidth } from './metrics.ts';
 import {
@@ -175,7 +175,7 @@ export class AdView {
       this.tip.text = ad.tip === null ? '' : adTipLines(t(`ads.tip.${ad.tip}`), adTipMaxWidth(ad)).join('\n');
     }
 
-    bevel(g, { x: ad.x, y: ad.y, w: ad.w, h: ad.h }, true, PAL.face);
+    SKIN.frame(g, { x: ad.x, y: ad.y, w: ad.w, h: ad.h }, true);
 
     // Appear snap: a bright frame for the first 6 ticks, no easing (docs/design.md §13.4).
     const age = state.tick - this.bornTick;
@@ -184,22 +184,18 @@ export class AdView {
       g.rect(ad.x, ad.y, ad.w, ad.h).stroke({ width: 2, color: PAL.highlight, alpha: a });
     }
 
-    // Title bar (navy), the same 22 px as the main window. The Blue Screen trap's only tell: the
-    // title text sits a pixel high.
-    g.rect(ad.x + 2, ad.y + 2, ad.w - 4, TITLE_H).fill(PAL.title);
-    this.title.style.fill = PAL.titleInverse;
+    // Title bar, the same height as the main window. The Blue Screen trap's only tell: the title text
+    // sits a pixel high.
+    SKIN.caption(g, { x: ad.x + 2, y: ad.y + 2, w: ad.w - 4, h: TITLE_H }, this.title.text, true);
+    applySkinCaptionStyle(this.title);
     this.title.position.set(
       ad.x + 6,
       ad.y + 2 + Math.floor(TITLE_H / 2) - (ad.kind === 'bluescreen' ? 1 : 0),
     );
 
-    // Close box, the same 16x14 full-size control as the main window's title bar.
+    // Close box, the same full-size control as the main window's title bar.
     const close = adCloseRect(ad);
-    bevel(g, close, true, PAL.face);
-    const cx = close.x + Math.floor(close.w / 2);
-    const cy = close.y + Math.floor(close.h / 2);
-    g.moveTo(cx - 4, cy - 4).lineTo(cx + 4, cy + 4).stroke({ width: 1, color: PAL.text });
-    g.moveTo(cx + 4, cy - 4).lineTo(cx - 4, cy + 4).stroke({ width: 1, color: PAL.text });
+    SKIN.captionButton(g, close, 'close', 'normal');
 
     // Reward line, in its pre-tip place, then a 1 px separator and the tip block below it. The tip is
     // empty for Blue Screen: the block and separator still draw, so the trap is never told by shape.
@@ -213,7 +209,7 @@ export class AdView {
     const bar = adProgressRect(ad);
     const fill = adProgressFillRect(ad);
     g.rect(bar.x, bar.y, bar.w, bar.h).fill(PAL.shadow);
-    g.rect(fill.x, fill.y, fill.w, fill.h).fill(PAL.title);
+    g.rect(fill.x, fill.y, fill.w, fill.h).fill(SKIN.textColor('accent'));
   }
 }
 
@@ -257,21 +253,21 @@ export class TrayView {
       this.bornTick = state.tick;
     }
     const rect = { x: tray.x, y: tray.y, w: tray.w, h: tray.h };
-    bevel(g, rect, true, PAL.face);
+    SKIN.frame(g, rect, true);
     const age = state.tick - this.bornTick;
     if (age < AD_APPEAR_TICKS) {
       g.rect(tray.x, tray.y, tray.w, tray.h).stroke({ width: 2, color: PAL.highlight, alpha: 1 - age / AD_APPEAR_TICKS });
     }
-    g.rect(tray.x + 2, tray.y + 2, tray.w - 4, TITLE_H).fill(PAL.title);
+    SKIN.caption(g, { x: tray.x + 2, y: tray.y + 2, w: tray.w - 4, h: TITLE_H }, t('dlg.ad.systemUpdate'), true);
     this.title.text = t('dlg.ad.systemUpdate');
-    this.title.style.fill = PAL.titleInverse;
+    applySkinCaptionStyle(this.title);
     this.title.position.set(tray.x + 6, tray.y + 2 + Math.floor(TITLE_H / 2));
 
     // The countdown to self-close, as a thin bar along the bottom of the body.
     const left = Math.max(0, tray.until - state.clock);
     const body = { x: tray.x + 6, y: tray.y + tray.h - 8, w: tray.w - 12, h: 3 };
     g.rect(body.x, body.y, body.w, body.h).fill(PAL.shadow);
-    g.rect(body.x, body.y, Math.round((body.w * left) / TRAY_LIFETIME_TICKS), body.h).fill(PAL.title);
+    g.rect(body.x, body.y, Math.round((body.w * left) / TRAY_LIFETIME_TICKS), body.h).fill(SKIN.textColor('accent'));
 
     this.message.text = t('dlg.ad.clickToInstall');
     this.message.style.fill = PAL.text;

@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { bevel, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { SKIN, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { mirrorIfRtl } from './direction.ts';
 import { textWidth } from './metrics.ts';
 import { t } from '../i18n/index.ts';
@@ -167,7 +167,7 @@ export class EditorView {
   constructor() {
     this.paletteTexts = EDITOR_TOOLS.map((t) => makeText(TOOL_NAMES[t], PAL.text));
     this.toolbarTexts = TOOLBAR_ACTIONS.map((a) => makeText(TOOLBAR_LABELS[a], PAL.text, false, FONT_SIZE.small));
-    this.startText = makeText(t('dlg.editor.start'), PAL.title, true);
+    this.startText = makeText(t('dlg.editor.start'), SKIN.textColor('accent'), true);
     this.exitText = makeText(t('dlg.editor.exit'), PAL.danger, true);
     this.exitButtonText = makeText(t('menu.file.exit'), PAL.text, false, FONT_SIZE.small);
     this.statusText = makeText('', PAL.text, false, FONT_SIZE.small);
@@ -201,7 +201,7 @@ export class EditorView {
     const cell = l.board.cell;
 
     // The Exit button in the top strip (docs/EDITOR-EXIT.md), beveled like the editor's other controls.
-    bevel(g, el.exit, true, hover.exit ? PAL.highlight : PAL.face);
+    SKIN.push(g, el.exit, hover.exit ? 'hot' : 'normal');
     this.exitButtonText.text = t('menu.file.exit');
     this.exitButtonText.position.set(el.exit.x + el.exit.w / 2, el.exit.y + el.exit.h / 2);
 
@@ -231,7 +231,7 @@ export class EditorView {
     for (let i = 0; i < el.palette.length; i++) {
       const b = el.palette[i];
       const selected = model.tool === b.tool;
-      bevel(g, b.rect, !selected, selected ? PAL.highlight : PAL.face);
+      SKIN.surface(g, b.rect, selected ? 'field' : 'raised');
       const t = this.paletteTexts[i];
       t.text = TOOL_NAMES[b.tool];
       t.style.fill = PAL.text;
@@ -254,15 +254,15 @@ export class EditorView {
     for (const t of this.toggleValues) t.text = '';
     if (el.togglePanel) {
       const panel = el.togglePanel;
-      bevel(g, panel.rect, false, PAL.face);
+      SKIN.surface(g, panel.rect, 'sunken');
       this.toggleTitle.text = t('dlg.editor.shutter');
       this.toggleTitle.position.set(panel.rect.x + 4, panel.rect.y + 14);
       const timing = editorToggleAt(model, model.selectedShutter!.col, model.selectedShutter!.row)!;
       for (let i = 0; i < panel.fields.length; i++) {
         const f = panel.fields[i];
         const value = timing[f.field];
-        bevel(g, f.minus, true, PAL.face);
-        bevel(g, f.plus, true, PAL.face);
+        SKIN.push(g, f.minus, 'normal');
+        SKIN.push(g, f.plus, 'normal');
         const cx = f.minus.x + f.minus.w / 2;
         const cy = f.minus.y + f.minus.h / 2;
         g.moveTo(cx - 4, cy).lineTo(cx + 4, cy).stroke({ width: 1, color: PAL.text });
@@ -280,7 +280,7 @@ export class EditorView {
     const problem = editorValidation(model);
     if (notice !== '') {
       this.statusText.text = notice;
-      this.statusText.style.fill = PAL.title;
+      this.statusText.style.fill = SKIN.textColor('accent');
     } else if (problem !== null) {
       this.statusText.text = problem;
       this.statusText.style.fill = PAL.danger;
@@ -313,12 +313,7 @@ function isActionEnabled(action: EditorAction, model: EditorModel): boolean {
 }
 
 function drawToolbarButton(g: Graphics, r: Rect, enabled: boolean, hovered: boolean): void {
-  if (enabled) {
-    bevel(g, r, true, hovered ? PAL.highlight : PAL.face);
-  } else {
-    g.rect(r.x, r.y, r.w, r.h).fill(PAL.face);
-    g.rect(r.x, r.y, r.w, r.h).stroke({ width: 1, color: PAL.shadow });
-  }
+  SKIN.push(g, r, !enabled ? 'disabled' : hovered ? 'hot' : 'normal');
 }
 
 function drawEditorTile(g: Graphics, tile: 'floor' | 'wall' | 'shutter' | 'no-build', px: number, py: number, cell: number): void {

@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import {
+  SKIN,
   applyCaptionStyle,
-  bevel,
   CHROME,
   computeListView,
   computeStatusBar,
@@ -496,12 +496,8 @@ export class RestoreView {
     const dirty = restoreDirty(session, profile);
     const applyBtn = rl.buttons.find((b) => b.id === 'apply')!;
     const closeBtn = rl.buttons.find((b) => b.id === 'close')!;
-    if (dirty) bevel(g, applyBtn.rect, true, PAL.face);
-    else {
-      g.rect(applyBtn.rect.x, applyBtn.rect.y, applyBtn.rect.w, applyBtn.rect.h).fill(PAL.face);
-      g.rect(applyBtn.rect.x, applyBtn.rect.y, applyBtn.rect.w, applyBtn.rect.h).stroke({ width: 1, color: PAL.shadow });
-    }
-    bevel(g, closeBtn.rect, true, PAL.face);
+    SKIN.push(g, applyBtn.rect, dirty ? 'normal' : 'disabled');
+    SKIN.push(g, closeBtn.rect, 'normal');
     this.applyText.text = applyBtn.label;
     this.applyText.style.fill = dirty ? PAL.text : PAL.shadow;
     this.applyText.position.set(applyBtn.rect.x + applyBtn.rect.w / 2, applyBtn.rect.y + applyBtn.rect.h / 2);
@@ -525,16 +521,13 @@ export class RestoreView {
   }
 
   private drawRestoreTab(g: Graphics, rl: RestoreLayout, profile: Profile, s: RunState): void {
-    bevel(g, rl.payout, false, PAL.face);
+    SKIN.surface(g, rl.payout, 'sunken');
     this.payoutText.text = restorePayoutText(s, profile);
     this.payoutText.position.set(rl.payout.x + 6, rl.payout.y + Math.floor(rl.payout.h / 2));
 
     const restartBtn = rl.buttons.find((b) => b.id === 'restart')!;
-    bevel(g, restartBtn.rect, true, PAL.face);
-    dottedLine(g, restartBtn.rect.x + 3, restartBtn.rect.y + 3, restartBtn.rect.x + restartBtn.rect.w - 3, restartBtn.rect.y + 3, PAL.dark);
-    dottedLine(g, restartBtn.rect.x + restartBtn.rect.w - 3, restartBtn.rect.y + 3, restartBtn.rect.x + restartBtn.rect.w - 3, restartBtn.rect.y + restartBtn.rect.h - 3, PAL.dark);
-    dottedLine(g, restartBtn.rect.x + restartBtn.rect.w - 3, restartBtn.rect.y + restartBtn.rect.h - 3, restartBtn.rect.x + 3, restartBtn.rect.y + restartBtn.rect.h - 3, PAL.dark);
-    dottedLine(g, restartBtn.rect.x + 3, restartBtn.rect.y + restartBtn.rect.h - 3, restartBtn.rect.x + 3, restartBtn.rect.y + 3, PAL.dark);
+    SKIN.push(g, restartBtn.rect, 'normal');
+    SKIN.focusRing(g, restartBtn.rect);
     this.restartText.text = restartBtn.label;
     this.restartText.position.set(restartBtn.rect.x + restartBtn.rect.w / 2, restartBtn.rect.y + restartBtn.rect.h / 2);
 
@@ -597,11 +590,11 @@ export class RestoreView {
           ? t('dlg.restore.tierLocked', { tier: row.tier, level: TIER_UNLOCK_LEVEL[row.tier as 1 | 2 | 3 | 4 | 5] })
           : t('dlg.restore.tier', { tier: row.tier });
         tierText.style.fontWeight = 'bold';
-        tierText.style.fill = row.locked ? PAL.shadow : PAL.title;
+        tierText.style.fill = row.locked ? PAL.shadow : SKIN.textColor('accent');
         tierText.anchor.set(TREE_TEXT_ANCHOR.tier, 0.5);
         tierText.position.set(treeRowTextX(row), row.rect.y + Math.floor(TREE_ROW_H / 2));
         const ex = row.expander!;
-        bevel(g, ex, true, PAL.face);
+        SKIN.push(g, ex, 'normal');
         g.rect(ex.x, ex.y, ex.w, ex.h).stroke({ width: 1, color: PAL.dark });
         const cx = ex.x + ex.w / 2;
         const cy = ex.y + ex.h / 2;
@@ -633,8 +626,8 @@ export class RestoreView {
 }
 
 function drawStepper(g: Graphics, r: Rect, kind: 'minus' | 'plus', enabled: boolean): void {
-  if (enabled) bevel(g, r, true, PAL.face);
-  else bevel(g, r, false, PAL.face);
+  if (enabled) SKIN.push(g, r, 'normal');
+  else SKIN.surface(g, r, 'sunken');
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
   const color = enabled ? PAL.text : PAL.shadow;
@@ -644,7 +637,7 @@ function drawStepper(g: Graphics, r: Rect, kind: 'minus' | 'plus', enabled: bool
 
 /** A Win95 segmented progress bar: 8 px blocks with 2 px gaps, navy fill. */
 function drawSegmentedBar(g: Graphics, r: Rect, fill: number): void {
-  bevel(g, r, false, PAL.highlight);
+  SKIN.field(g, r);
   const block = 8;
   const gap = 2;
   const innerX = r.x + 2;

@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import {
-  bevel,
+  SKIN,
+  applySkinCaptionStyle,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
   FONT,
@@ -271,17 +272,14 @@ export class RecordsView {
     const runs = profile.runs;
     const rl = computeRecordsLayout(l, runs, session.scroll);
 
-    bevel(g, rl.window, true, PAL.face);
-    g.rect(rl.title.x, rl.title.y, rl.title.w, rl.title.h).fill(PAL.title);
+    SKIN.frame(g, rl.window, true);
+    SKIN.caption(g, rl.title, t('dlg.records.title'), true);
     this.titleText.text = t('dlg.records.title');
+    applySkinCaptionStyle(this.titleText);
     this.titleText.position.set(rl.title.x + 6, rl.title.y + 2 + TITLE_H / 2);
 
     // Close box glyph.
-    bevel(g, rl.close, true, PAL.face);
-    const cx = rl.close.x + Math.floor(rl.close.w / 2);
-    const cy = rl.close.y + Math.floor(rl.close.h / 2);
-    g.moveTo(cx - 4, cy - 4).lineTo(cx + 4, cy + 4).stroke({ width: 1, color: PAL.text });
-    g.moveTo(cx + 4, cy - 4).lineTo(cx - 4, cy + 4).stroke({ width: 1, color: PAL.text });
+    SKIN.captionButton(g, rl.close, 'close', 'normal');
 
     this.totalsText.text = totalsLine(runs, profile.bestWave);
     this.totalsText.position.set(rl.totals.x, rl.totals.y + Math.floor(rl.totals.h / 2));
@@ -290,7 +288,7 @@ export class RecordsView {
     this.footerText.position.set(rl.footer.x, rl.footer.y + Math.floor(rl.footer.h / 2));
 
     // Sunken table with a fixed header row.
-    bevel(g, rl.table, false, PAL.face);
+    SKIN.surface(g, rl.table, 'sunken');
     // Column order reverses in RTL: the LTR rightmost column (Date) becomes the leftmost, with the
     // scrollbar on the left edge (docs/RTL.md).
     const rtl = isRtl();
@@ -340,7 +338,7 @@ export class RecordsView {
         if (row.kind === 'separator') {
           const sep = this.cellAt(cellIndex++);
           sep.text = t('dlg.records.earlier');
-          sep.style.fill = PAL.title;
+          sep.style.fill = SKIN.textColor('accent');
           sep.style.fontWeight = 'bold';
           sep.position.set(rankX, cy);
           continue;
@@ -384,8 +382,8 @@ export class RecordsView {
     }
 
     if (rl.maxScroll > 0) {
-      g.rect(rl.scrollbar.x, rl.scrollbar.y, rl.scrollbar.w, rl.scrollbar.h).fill(PAL.shadow);
-      bevel(g, rl.thumb, true, PAL.face);
+      SKIN.scrollTrack(g, rl.scrollbar);
+      SKIN.scrollThumb(g, rl.thumb, 'normal');
     }
   }
 }

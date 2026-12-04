@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
+  SKIN,
   applyCaptionStyle,
-  bevel,
   CHROME,
   computeListView,
   computeStatusBar,
@@ -13,7 +13,6 @@ import {
   drawStatusBar,
   drawTabStrip,
   drawWindowChrome,
-  dottedLine,
   FONT,
   FONT_SIZE,
   PAL,
@@ -449,8 +448,8 @@ export class UpgradesView {
     const scrollEnabled = ul.list.overflow;
     for (const tb of ul.toolbarButtons) {
       const enabled = tb.id === 'buy' ? buyEnabled : tb.id === 'scroll' ? scrollEnabled : false;
-      if (enabled) bevel(g, tb.rect, true, PAL.face);
-      else g.rect(tb.rect.x, tb.rect.y, tb.rect.w, tb.rect.h).fill(PAL.face);
+      if (enabled) SKIN.push(g, tb.rect, 'normal');
+      else SKIN.panel(g, tb.rect);
       drawToolbarGlyph(g, tb.id, tb.rect, enabled ? PAL.text : PAL.shadow);
       // raised divider between buttons
       g.rect(tb.rect.x + tb.rect.w + 2, tb.rect.y + 2, 2, tb.rect.h - 4).fill(PAL.highlight);
@@ -485,7 +484,7 @@ export class UpgradesView {
       if (i < ul.list.firstRow || i >= ul.list.firstRow + ul.list.rowsVisible) continue;
       const midY = row.rect.y + Math.floor(UPGRADE_ROW_H / 2);
       const selected = i === session.selected;
-      const textColor = selected ? PAL.titleInverse : row.owned && session.tab === 'available' ? PAL.shadow : PAL.text;
+      const textColor = selected ? SKIN.textColor('inverse') : row.owned && session.tab === 'available' ? PAL.shadow : PAL.text;
 
       const tex = getArtTexture(row.def.id, UPGRADE_ICON) ?? getArtTexture(UPGRADE_PLACEHOLDER, UPGRADE_ICON);
       const sp = this.iconAt(ii++);
@@ -498,7 +497,7 @@ export class UpgradesView {
         sp.visible = true;
       } else {
         sp.visible = false;
-        bevel(g, row.icon, true, PAL.face);
+        SKIN.surface(g, row.icon, 'raised');
       }
 
       // Name.
@@ -554,19 +553,16 @@ export class UpgradesView {
     for (let i = emptyLines.length; i < this.emptyTexts.length; i++) this.emptyTexts[i].text = '';
 
     // Description strip.
-    bevel(g, ul.descStrip, false, PAL.face);
+    SKIN.surface(g, ul.descStrip, 'sunken');
     const descDef = ul.rows[session.selected]?.def;
     this.descText.text = descDef ? descDef.detail : '';
     this.descText.position.set(ul.descStrip.x + 4, ul.descStrip.y + Math.floor(ul.descStrip.h / 2));
 
     // OK / Cancel.
     for (const b of ul.buttons) {
-      bevel(g, b.rect, true, PAL.face);
+      SKIN.push(g, b.rect, 'normal');
       if (b.default) {
-        dottedLine(g, b.rect.x + 2, b.rect.y + 2, b.rect.x + b.rect.w - 2, b.rect.y + 2, PAL.dark);
-        dottedLine(g, b.rect.x + b.rect.w - 2, b.rect.y + 2, b.rect.x + b.rect.w - 2, b.rect.y + b.rect.h - 2, PAL.dark);
-        dottedLine(g, b.rect.x + b.rect.w - 2, b.rect.y + b.rect.h - 2, b.rect.x + 2, b.rect.y + b.rect.h - 2, PAL.dark);
-        dottedLine(g, b.rect.x + 2, b.rect.y + b.rect.h - 2, b.rect.x + 2, b.rect.y + 2, PAL.dark);
+        SKIN.focusRing(g, b.rect);
       }
     }
     const okBtn = ul.buttons[0];

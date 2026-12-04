@@ -1,7 +1,8 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
+  SKIN,
   applyCaptionStyle,
-  bevel,
+  applySkinCaptionStyle,
   CHROME,
   computeTitleControls,
   drawRuleTitlePlate,
@@ -352,7 +353,7 @@ export class MenuScreenView {
     this.titleBarText = makeText(t('window.title'), PAL.text, true, FONT_SIZE.body);
     this.titleBarText.anchor.set(0, 0.5);
     this.root.addChild(this.titleBarText);
-    this.title = makeText(t('shell.menu.wordmark'), PAL.title, true, 26);
+    this.title = makeText(t('shell.menu.wordmark'), SKIN.textColor('accent'), true, 26);
     this.title.anchor.set(0, 0.5);
     this.root.addChild(this.title);
 
@@ -560,7 +561,7 @@ export class MenuScreenView {
     g.rect(win.rule.x, win.rule.y + 2, win.rule.w, 1).fill(PAL.highlight);
 
     // Menubar words: laid out from the right edge in RTL, so File is the far-right word (docs/RTL.md).
-    g.rect(win.menuBar.x, win.menuBar.y, win.menuBar.w, win.menuBar.h).fill(PAL.face);
+    SKIN.menuBar(g, win.menuBar);
     let mwx = isRtl() ? win.menuBar.x + win.menuBar.w - 6 : win.menuBar.x + 6;
     for (let i = 0; i < this.menuWordTexts.length; i++) {
       const t = this.menuWordTexts[i];
@@ -571,7 +572,7 @@ export class MenuScreenView {
     }
 
     // Marquee, masked to its 18 px strip so the tips never run across the window or desktop.
-    bevel(g, win.marquee, false, PAL.face);
+    SKIN.surface(g, win.marquee, 'sunken');
     const marqueeText = MARQUEE_TIPS;
     const textW = textWidth(marqueeText, FONT_SIZE.small);
     const scrollW = textW + win.marquee.w;
@@ -595,12 +596,11 @@ export class MenuScreenView {
       }
       const focused = b.id === (m.buttons[0].id === 'continue' ? 'continue' : 'play');
       if (b.disabled) {
-        g.rect(b.rect.x, b.rect.y, b.rect.w, b.rect.h).fill(PAL.face);
-        g.rect(b.rect.x, b.rect.y, b.rect.w, b.rect.h).stroke({ width: 1, color: PAL.shadow });
+        SKIN.push(g, b.rect, 'disabled');
         t.style.fill = PAL.shadow;
       } else {
         const hovered = hover === b.id;
-        bevel(g, b.rect, true, hovered ? PAL.highlight : PAL.face);
+        SKIN.push(g, b.rect, hovered ? 'hot' : 'normal');
         if (hovered) {
           g.rect(b.rect.x, b.rect.y, b.rect.w, 1).fill(PAL.highlight);
           g.rect(b.rect.x, b.rect.y + b.rect.h - 1, b.rect.w, 1).fill(PAL.slight);
@@ -608,10 +608,7 @@ export class MenuScreenView {
         t.style.fill = PAL.text;
       }
       if (focused && !b.disabled) {
-        dottedLine(g, b.rect.x + 3, b.rect.y + 3, b.rect.x + b.rect.w - 3, b.rect.y + 3, PAL.dark);
-        dottedLine(g, b.rect.x + b.rect.w - 3, b.rect.y + 3, b.rect.x + b.rect.w - 3, b.rect.y + b.rect.h - 3, PAL.dark);
-        dottedLine(g, b.rect.x + b.rect.w - 3, b.rect.y + b.rect.h - 3, b.rect.x + 3, b.rect.y + b.rect.h - 3, PAL.dark);
-        dottedLine(g, b.rect.x + 3, b.rect.y + b.rect.h - 3, b.rect.x + 3, b.rect.y + 3, PAL.dark);
+        SKIN.focusRing(g, b.rect);
       }
       const glyphColor = hover === b.id && !b.disabled ? PAL.accent : PAL.text;
       drawButtonGlyph(g, b.id, b.rect.x + 16, b.rect.y + Math.floor(b.rect.h / 2), glyphColor);
@@ -682,21 +679,22 @@ export class LoadDialogView {
     const d = computeLoadDialog(l);
 
     g.rect(l.client.x, l.client.y, l.client.w, l.client.h).fill({ color: PAL.dark, alpha: 0.4 });
-    bevel(g, d.rect, true, PAL.face);
-    g.rect(d.rect.x + 2, d.rect.y + 2, d.rect.w - 4, DLG_TITLE_H).fill(PAL.title);
+    SKIN.frame(g, d.rect, true);
+    SKIN.caption(g, { x: d.rect.x + 2, y: d.rect.y + 2, w: d.rect.w - 4, h: DLG_TITLE_H }, t('shell.load.title'), true);
 
     this.title.text = t('shell.load.title');
+    applySkinCaptionStyle(this.title);
     this.title.position.set(d.rect.x + 6, d.rect.y + 2 + DLG_TITLE_H / 2);
 
-    bevel(g, d.field, false, PAL.highlight);
+    SKIN.field(g, d.field);
     this.field.text = text;
     this.field.position.set(d.field.x + 4, d.field.y + d.field.h / 2);
 
     this.status.text = status;
     this.status.position.set(d.status.x, d.status.y + d.status.h / 2);
 
-    bevel(g, d.ok, true, hover === 'ok' ? PAL.highlight : PAL.face);
-    bevel(g, d.cancel, true, hover === 'cancel' ? PAL.highlight : PAL.face);
+    SKIN.push(g, d.ok, hover === 'ok' ? 'hot' : 'normal');
+    SKIN.push(g, d.cancel, hover === 'cancel' ? 'hot' : 'normal');
     this.ok.text = t('shell.load.ok');
     this.ok.position.set(d.ok.x + d.ok.w / 2, d.ok.y + d.ok.h / 2);
     this.cancel.text = t('shell.load.cancel');
