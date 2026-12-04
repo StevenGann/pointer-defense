@@ -254,6 +254,37 @@ function drawLunaCaptionButton(g: Graphics, r: Rect, kind: 'min' | 'max' | 'clos
   lunaCaptionGlyph(g, r, kind);
 }
 
+/**
+ * The colours the caption-button art needs, as CSS hex. The SVG files in `public/art/chrome/xp/` carry
+ * these as `{{faceTop}}`, `{{rimFoot}}` and so on, so one file per kind and state serves every palette
+ * and the hot/pressed ramps stay computed here rather than baked into nine copies of a drawing.
+ */
+export function captionButtonTokens(
+  kind: 'min' | 'max' | 'close',
+  state: 'normal' | 'hot' | 'pressed' | 'disabled',
+): Record<string, string> {
+  const close = kind === 'close';
+  let top = close ? 0xdd9680 : 0x82aee3;
+  let bot = close ? 0xa12f18 : 0x113a81;
+  if (state === 'hot') {
+    top = lunaScale(top, 1.12);
+    bot = lunaScale(bot, 1.12);
+  } else if (state === 'pressed' || state === 'disabled') {
+    top = lunaScale(top, 0.55);
+    bot = lunaScale(bot, 0.55);
+  }
+  const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
+  return {
+    faceTop: hex(top),
+    faceMid: hex(lunaMix(top, bot, 0.42)),
+    faceFoot: hex(bot),
+    rimTop: hex(close ? 0x9e4632 : 0x004e9d),
+    rimFoot: hex(close ? 0x7a2822 : 0x0e377f),
+    streak: hex(close ? 0xffd8cc : 0xe8f4ff),
+    glyph: hex(0xffffff),
+  };
+}
+
 /** The five-pixel face frame below the caption: lighter on the left, darker right and bottom. */
 function lunaWindowFrame(g: Graphics, r: Rect): void {
   g.rect(r.x, r.y + TITLE_H, 5, r.h - TITLE_H - 5).fill(PAL.light);

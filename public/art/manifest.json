@@ -691,6 +691,51 @@
       "rev": "cf985d5698"
     },
     {
+      "name": "chrome/xp/caption-close-hot",
+      "frames": 1,
+      "rev": "910ecd8562"
+    },
+    {
+      "name": "chrome/xp/caption-close-normal",
+      "frames": 1,
+      "rev": "910ecd8562"
+    },
+    {
+      "name": "chrome/xp/caption-close-pressed",
+      "frames": 1,
+      "rev": "910ecd8562"
+    },
+    {
+      "name": "chrome/xp/caption-max-hot",
+      "frames": 1,
+      "rev": "7bf3b38dc3"
+    },
+    {
+      "name": "chrome/xp/caption-max-normal",
+      "frames": 1,
+      "rev": "7bf3b38dc3"
+    },
+    {
+      "name": "chrome/xp/caption-max-pressed",
+      "frames": 1,
+      "rev": "7bf3b38dc3"
+    },
+    {
+      "name": "chrome/xp/caption-min-hot",
+      "frames": 1,
+      "rev": "4c43975e20"
+    },
+    {
+      "name": "chrome/xp/caption-min-normal",
+      "frames": 1,
+      "rev": "4c43975e20"
+    },
+    {
+      "name": "chrome/xp/caption-min-pressed",
+      "frames": 1,
+      "rev": "4c43975e20"
+    },
+    {
       "name": "enemies/armoured",
       "frames": 12,
       "anim": {

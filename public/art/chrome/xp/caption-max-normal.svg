@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="63" height="63" viewBox="0 0 63 63">
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="{{faceTop}}"/>
+      <stop offset="0.42" stop-color="{{faceMid}}"/>
+      <stop offset="1" stop-color="{{faceFoot}}"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="{{streak}}" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="{{streak}}" stop-opacity="0.18"/>
+    </linearGradient>
+  </defs>
+  <rect x="1.5" y="1.5" width="60" height="60" rx="9" ry="9" fill="url(#face)" stroke="{{rimFoot}}" stroke-width="3"/>
+  <path d="M12 2.5 H51" stroke="{{rimTop}}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <rect x="9" y="6" width="45" height="15" rx="7" fill="url(#shine)" opacity="0.55"/>
+  <rect x="19.5" y="19.5" width="24" height="24" fill="none" stroke="{{glyph}}" stroke-width="3"/>
+</svg>

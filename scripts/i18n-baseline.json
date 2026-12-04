@@ -1,6 +1,7 @@
 [
   "src/view/art.ts",
   "src/view/chrome.ts",
+  "src/view/chromeArt.ts",
   "src/view/helpMarkdown.ts",
   "src/view/metrics.ts",
   "src/view/wallAppearance.ts"

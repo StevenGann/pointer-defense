@@ -6130,9 +6130,37 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   // A numbered frame (`grunt.2.svg`) is referenced through its base still (`grunt.svg`): adding frames
   // is files-only (docs/ART-ANIMATION.md), so it must not need a manifest entry of its own.
   const baseOf = (f) => f.replace(/\.[1-9]\d*\.svg$/, '.svg');
-  const unreferenced = onDisk.filter((f) => !referenced.has(baseOf(f)));
+  // `chrome/` is era window furniture, namespaced by era and addressed by code (src/view/chromeArt.ts)
+  // rather than by the sprite manifest: `<era>/caption-<kind>-<state>.svg`. It is art an artist owns,
+  // but it is not a game sprite and the manifest's 32x32 rules do not apply to it.
+  // Chrome art: every caption button the XP skin can ask for exists, parses, and carries the palette
+  // tokens instead of baked colours, so one file serves all five palettes.
+  const chromeDir = `${artDir}/chrome/xp`;
+  const chromeMissing = [];
+  const untokenised = [];
+  const malformedChrome = [];
+  for (const kind of ['min', 'max', 'close']) {
+    for (const state of ['normal', 'hot', 'pressed']) {
+      const file = `${chromeDir}/caption-${kind}-${state}.svg`;
+      if (!existsSync(file)) {
+        chromeMissing.push(`caption-${kind}-${state}.svg`);
+        continue;
+      }
+      const text = readFileSync(file, 'utf8');
+      if (!text.includes('{{faceTop}}') || !text.includes('{{rimFoot}}')) {
+        untokenised.push(`caption-${kind}-${state}.svg`);
+      }
+      if (!svgLooksValid(text)) malformedChrome.push(`caption-${kind}-${state}.svg`);
+    }
+  }
+  check(chromeMissing.length === 0, `chrome art: every XP caption button has a file (${chromeMissing.join(', ') || 'none missing'})`);
+  check(untokenised.length === 0, `chrome art: colours stay tokens, not baked (${untokenised.join(', ') || 'all tokenised'})`);
+  check(malformedChrome.length === 0, `chrome art: every file parses (${malformedChrome.join(', ') || 'none malformed'})`);
+
+  const unreferenced = onDisk.filter((f) => !f.startsWith('chrome/') && !referenced.has(baseOf(f)));
   check(unreferenced.length === 0, `no unreferenced SVG in public/art (${unreferenced.join(', ') || 'none'})`);
 }
+
 
 {
   // 37c. Every enemy and tower kind resolves an asset name, and the naming helpers agree.

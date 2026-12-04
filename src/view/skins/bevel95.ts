@@ -27,7 +27,8 @@ import {
 import { getArtTexture } from '../art.ts';
 import { textWidth } from '../metrics.ts';
 import { isRtl, mirrorX } from '../direction.ts';
-import { computeLunaTitleControls, computeLunaWindowChromeGeom, drawLunaScrollbar, drawLunaWindowChrome, lunaSkin, selColor } from './luna.ts';
+import { captionButtonTokens, computeLunaTitleControls, computeLunaWindowChromeGeom, drawLunaScrollbar, drawLunaWindowChrome, lunaSkin, selColor } from './luna.ts';
+import { chromeTexture } from '../chromeArt.ts';
 
 /**
  * The Windows 95 renderer (docs/THEMES-4.md): four greys, 2 px, light top-left, dark bottom-right, no
@@ -172,15 +173,28 @@ function drawControlGlyph(g: Graphics, spr: Sprite, r: Rect, kind: 'help' | 'min
 export function drawControlButtons(g: Graphics, sprites: readonly Sprite[], title: Rect, hover?: 'help' | 'min' | 'max' | 'close' | null): void {
   const controls = computeTitleControls(title);
   if (CHROME === 'luna') {
-    for (const s of sprites) s.visible = false;
     const boxes: [Rect | null, 'min' | 'max' | 'close'][] = [
       [controls.minimize, 'min'],
       [controls.maximize, 'max'],
       [controls.close, 'close'],
     ];
-    for (const [r, kind] of boxes) {
+    for (let i = 0; i < sprites.length; i++) sprites[i].visible = false;
+    for (let i = 0; i < boxes.length; i++) {
+      const [r, kind] = boxes[i];
       if (!r) continue;
-      lunaSkin.captionButton(g, r, kind, hover === kind ? 'hot' : 'normal');
+      const state = hover === kind ? 'hot' : 'normal';
+      // Drawn every frame; the art file, when it has decoded, is laid over it. A missing or slow
+      // asset therefore costs nothing but the artist's polish (src/view/chromeArt.ts).
+      lunaSkin.captionButton(g, r, kind, state);
+      const tex = chromeTexture('xp', `caption-${kind}-${state}`, r.w, captionButtonTokens(kind, state));
+      const spr = sprites[i];
+      if (!tex) continue;
+      spr.texture = tex;
+      spr.anchor.set(0.5, 0.5);
+      spr.width = r.w;
+      spr.height = r.h;
+      spr.position.set(r.x + r.w / 2, r.y + r.h / 2);
+      spr.visible = true;
     }
     return;
   }
