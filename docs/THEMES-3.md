@@ -160,3 +160,38 @@ scroll bar is 17 px), `listHeaderH` 18, `windowMargin` 20.
 The taskbar, the Start button, notification area, icons, sounds, and the nine-grid fidelity of the
 original bitmaps. XP's *layout* rules (dialog units, 7 DLU margins) are also out: this is a look, and
 the game's layout is its own.
+
+## Material: soft plastic, and the courage to mean it
+
+Microsoft's four adjectives for Luna were *fresh, desirable, colorful, simple*. The result was called
+plastic, and Fisher-Price, and Playskool, and it was — deliberately. The mistake a modern
+reproduction makes is to tidy it up: mute the blue, drop the specular, keep one gradient where the
+original had three. A tasteful Luna is not Luna. The target is the version people made fun of.
+
+Concretely, what "plastic" means in the drawing code:
+
+- **Every raised surface carries a specular band, not just a ramp.** A push button runs
+  `#FCFCFB → #F3F3EF → #ECEBE6` with the lighter part occupying the top third and a three-pixel
+  darkening down the right edge as its inner shadow. A tab runs
+  `#FFFFFF → #FAFAF9 (26%) → #F0F0EA (95%) → #ECEBE5`, with the selected tab flattening to `#FCFCFE`.
+  A scrollbar thumb, a column header and a check well all get the same treatment: light at the top,
+  a hard line at the foot, and never a flat fill.
+- **Hue carries state, and the hues are saturated.** Blue `#316AC5` / `#0054E3` / `#026AFE` for
+  neutral and focus, green `#21A121` for affirmative marks, red `#C5452B` for close, amber
+  `#F8B330` for hot. Nothing is desaturated "for legibility". The 2001 guidelines scope the
+  red/amber meaning to navigation buttons; this game's chrome uses the same hues as decoration and
+  state, which is what a period application did.
+- **Nothing is pure black.** `#716F64` is the darkest chrome grey, `#ACA899` the shadow, `#F1EFE2`
+  the light. Pure black anywhere instantly reads as Windows 95 or 3.1.
+- **Round every corner that is not a field.** Buttons 3 px, caption buttons 3 px, tab tops 3 px,
+  group boxes 4 px. Fields stay square with a single `#7F9DB9` pixel — the one place Luna is austere.
+- **Check marks are green.** `#21A121` tick (pressed `#1C861A`), a 5 px green sphere for a radio, and
+  the box well is a 45° diagonal `#DCDCD7 → #FFFFFF`. Our current tick uses the text colour, which is
+  a Windows 95 habit.
+- **Disabled is flat, not embossed.** `#F5F4EA` face, `#C9C7BA` border, `#A1A192` text, one flat
+  recolour with no bevel at all.
+- **Text shadows only on captions** — the 1,1 `#0A1883` offset behind white caption text, and on the
+  Start panel, which this game does not draw.
+
+If a screenshot of the result looks restrained next to a real XP window, it is wrong, and the fix is
+more contrast in the ramps rather than less.
