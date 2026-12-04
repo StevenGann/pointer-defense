@@ -336,11 +336,7 @@ export class MenuView {
   private drawColumn(rect: Rect, items: MenuItemLayout[], highlightId: string | null, parentOpenId: string | null): void {
     const g = this.g;
     const rtl = isRtl();
-    if (SKIN.id === 'winxp') {
-      SKIN.field(g, rect);
-    } else {
-      SKIN.surface(g, rect, 'raised');
-    }
+    SKIN.menuPanel(g, rect);
     for (const item of items) {
       const t = this.textAt(this.textIndex++);
       if (item.separator) {

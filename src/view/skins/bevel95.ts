@@ -791,6 +791,9 @@ export const bevel95Skin: Skin = {
   menuItem(g, r, state) {
     if (state === 'hot' || state === 'selected') g.rect(r.x, r.y, r.w, r.h).fill(PAL.title);
   },
+  menuPanel(g, r) {
+    bevel(g, r, true);
+  },
 
   font(role) {
     return role === 'mono' ? CODE_FONT : FONT;

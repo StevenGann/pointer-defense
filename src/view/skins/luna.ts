@@ -552,6 +552,10 @@ export const lunaSkin: Skin = {
   panel(g, r) {
     g.rect(r.x, r.y, r.w, r.h).fill(PAL.face);
   },
+  menuPanel(g, r) {
+    g.rect(r.x, r.y, r.w, r.h).fill(0xffffff);
+    g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: LUNA_SHADOW });
+  },
   group(g, r) {
     g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 4).stroke({ width: 1, color: LUNA_SHADOW });
   },

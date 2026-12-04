@@ -59,6 +59,10 @@ export interface Skin {
   // menus
   menuBar(g: Graphics, r: Rect): void;
   menuItem(g: Graphics, r: Rect, state: State): void;
+  /** The dropdown panel itself. Luna draws a white plate inside a 1 px #ACA899 rule; the bevel
+   *  styles raise a surface. It is not a field: a field's blue #7F9DB9 border belongs to editable
+   *  text, and a menu is not editable (docs/THEMES-3.md). */
+  menuPanel(g: Graphics, r: Rect): void;
 
   // type
   font(role: 'body' | 'caption' | 'title' | 'mono' | 'small'): string;
