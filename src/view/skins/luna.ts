@@ -191,15 +191,35 @@ function lunaCaptionFace(
   borderFoot: number,
   streak: number,
 ): void {
-  g.roundRect(r.x, r.y, r.w, r.h, 2).fill(bot);
-  fillRamp(g, { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, (t) => lunaMix(top, bot, t));
-  g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 2).stroke({ width: 1, color: borderFoot });
-  g.moveTo(r.x + 2, r.y + 0.5).lineTo(r.x + r.w - 2, r.y + 0.5).stroke({ width: 1, color: borderTop });
-  g.rect(r.x + 1, r.y + 1, r.w - 2, 1).fill(lunaMix(top, 0xffffff, 0.5));
+  // Luna's caption buttons are rounded rectangles, not squares: a 3 px arc on all four corners at
+  // 21 px (docs/THEMES-3.md, "Caption buttons, measured"). The face is filled one row at a time so
+  // each row carries its own inset - a square ramp painted over a rounded base fills the corners
+  // back in, which is why the buttons read as square no matter what radius was asked for.
+  const rad = Math.min(3, Math.floor(Math.min(r.w, r.h) / 2));
+  const insetAt = (row: number): number => {
+    const d = rad - 0.5 - row;
+    if (d <= 0) return 0;
+    return rad - Math.sqrt(Math.max(0, rad * rad - d * d));
+  };
+  const h = Math.max(1, r.h);
+  for (let y = 0; y < h; y++) {
+    const fromTop = y;
+    const fromFoot = h - 1 - y;
+    const inset = Math.max(
+      fromTop < rad ? insetAt(fromTop) : 0,
+      fromFoot < rad ? insetAt(fromFoot) : 0,
+    );
+    const t = h === 1 ? 0 : y / (h - 1);
+    g.rect(r.x + inset, r.y + y, Math.max(0, r.w - inset * 2), 1).fill(lunaMix(top, bot, t));
+  }
+  // The outline follows the same arc, and the foot edge is one step darker than the ramp.
+  g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, rad).stroke({ width: 1, color: borderFoot });
+  g.moveTo(r.x + rad, r.y + 0.5)
+    .lineTo(r.x + r.w - rad, r.y + 0.5)
+    .stroke({ width: 1, color: borderTop });
   const spec = Math.max(1, Math.floor(r.h / 3));
-  g.rect(r.x + 1, r.y + 2, 1, spec).fill(streak);
-  g.rect(r.x + r.w - 2, r.y + 1, 1, r.h - 2).fill(lunaScale(bot, 0.82));
-  g.rect(r.x + 1, r.y + r.h - 2, r.w - 2, 1).fill(lunaScale(bot, 0.82));
+  g.rect(r.x + rad - 1, r.y + 2, 1, spec).fill(streak);
+  g.rect(r.x + r.w - rad, r.y + 2, 1, r.h - 4).fill(lunaScale(bot, 0.82));
 }
 
 /** The white Luna caption glyph (docs/THEMES-3.md): an 8 × 2 minimise bar one pixel below centre,
