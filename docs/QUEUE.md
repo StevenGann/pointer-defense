@@ -13,20 +13,28 @@ not count, and the one after it is taken instead.
 
 ## Doing
 
-Nothing. Themes phase 1 shipped; the two items in Next are blocked on people, so the next unblocked
-work is whichever of `docs/design.md` § What is not built Sydney picks.
+### 1. Themes, phase 2a — the chrome vocabulary
+
+- **Why:** five recolours of a Windows 95 window still read as Windows 95. A theme has to carry a
+  shape language and a typeface, not just a palette.
+- **Spec:** `docs/THEMES-2.md`.
+- **Done when:** each theme draws its own chrome — bevel, rule or box-drawing — with its own font and
+  metrics; Windows 95 is pixel-unchanged; switching mid-run re-lays out the window before drawing it;
+  smoke fails on any module-level capture of a theme value; build and smoke pass; the deploy is
+  verified by bundle hash and a string only 2a emits.
 
 ## Next
 
-### 0. Themes, phase 2 — era chrome, and the art question
+### 0. Themes, phase 2b — desktop furniture
 
-- **Why:** phase 1 recolours the window but the window is still Windows 95 — bevels, Tahoma, and art
-  whose colour belongs to the file.
-- **Done when:** DOS has single-line box borders and a monospace face, System 7 has its one-pixel rule
-  and striped title bar, XP has corners where the bevels are; a scene-wide duotone filter for DOS is
-  measured against the frame budget and either adopted or dropped with the number that decided it;
-  the artist's view on recoloured art is settled before any asset changes.
-- **Blocked on:** Sydney's taste for the first three, the artist for the fourth.
+- **Why:** 2a gives each theme its own window. The eras that people actually recognise also move the
+  furniture: System 7 keeps its menus in a bar at the top of the screen, and a DOS program has no
+  window at all.
+- **Done when:** the Mac menu bar lives at the top of the screen with its own hit-testing, or that
+  change is dropped with the reason recorded; XP's rounded corners and title gradient are decided the
+  same way; a scene-wide duotone filter for DOS is measured against the frame budget and adopted or
+  dropped with the number that decided it.
+- **Blocked on:** Sydney's taste.
 
 ### 1. Native review of the six machine-draft catalogues
 
