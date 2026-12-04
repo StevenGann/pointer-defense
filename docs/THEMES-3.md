@@ -229,3 +229,34 @@ the *client area*, and these are the numbers taken from it verbatim.
 
 If these disagree with anything earlier in this document, these win: they are measured off a
 working implementation rather than fitted by eye.
+
+## Caption buttons, measured
+
+Measured against a 2.1× crop of a pixel-accurate Luna window (44 px buttons ⇒ 21 px native), and
+against our own render, which is where the difference shows.
+
+**Our buttons are square in code and squashed in pixels.** `metrics.controlBoxW/H` is 21 in the theme
+and the drawn box is 21 × 17 — the caption's inner height clamps it. That single fact is why they read
+as rectangles rather than buttons, and it is the first thing to fix: 21 × 21, vertically centred in
+the 25 px caption, two pixels of blue above and below.
+
+**The box**
+
+- 21 × 21 including a 1 px border; **2 px corner radius**, not 3.
+- Blue buttons: top edge `#004E9D`, ramp `#82AEE3 → #113A81` over the interior, bottom edge `#0E377F`.
+- Close: top edge `#9E4632`, ramp `#DD9680 → #A12F18`, bottom edge `#7A2822`.
+- Two pixels of caption blue between adjacent buttons, and four pixels from the caption's right edge.
+- No centred gloss. The highlight is a **short near-white streak on the upper-left inner edge**
+  (`#E8F4FF` blue, `#FFD8CC` close), three or four pixels long, plus a one-pixel pale top rim. The
+  lower-right inner edge is one step darker than the ramp at that height.
+
+**The glyphs**, white, centred, on the button's own centre line:
+
+- Minimise: a solid bar **8 × 2**, sitting one pixel below centre.
+- Maximise: a hollow square **8 × 8**, one-pixel stroke, button colour showing through the middle.
+- Close: an X **9 × 9**, **two-pixel** strokes. Our current X is drawn at one pixel and reads thin
+  next to the reference.
+
+**What this means for the skin API.** `captionButton(g, r, kind, state)` receives a rect that is
+already 21 × 21 with the whole button inside it; the skin draws the border inside that rect and knows
+nothing about the caption height. The clamp belongs in layout, where it can be fixed once.
