@@ -121,7 +121,11 @@ const app = new Application();
 await app.init({
   background: PAL.desktop,
   resizeTo: window,
-  antialias: false,
+  // Every vector edge in the game is drawn through Graphics: rounded push buttons, the Luna caption's
+  // 2 px corners, the close X's diagonals, the checkbox tick, the scroll arrows. With MSAA off all of
+  // them are stair-stepped at native size, which is why the Luna caption never converged on XP's
+  // antialiased bitmap art (docs/THEMES-3.md, 'Caption buttons, measured').
+  antialias: true,
   resolution: window.devicePixelRatio || 1,
   autoDensity: true,
 });
