@@ -290,6 +290,20 @@ function lunaWindowFrame(g: Graphics, r: Rect): void {
   g.rect(r.x, r.y + TITLE_H, 5, r.h - TITLE_H - 5).fill(PAL.light);
   g.rect(r.x + r.w - 5, r.y + TITLE_H, 5, r.h - TITLE_H - 5).fill(PAL.shadow);
   g.rect(r.x, r.y + r.h - 5, r.w, 5).fill(PAL.shadow);
+
+  // The outline. Without it the window has no edge at all: the frame colour meets the desktop
+  // directly, which is what makes a drawn window read as a rectangle painted on the wallpaper
+  // instead of something sitting on top of it. One pixel of warm grey all the way round the client
+  // frame, plus a 1px white highlight just inside the top and left - the same etched pair the
+  // separators and the status bar use.
+  g.rect(r.x, r.y + TITLE_H, 1, r.h - TITLE_H).fill(PAL.shadow);
+  g.rect(r.x + r.w - 1, r.y + TITLE_H, 1, r.h - TITLE_H).fill(PAL.shadow);
+  g.rect(r.x, r.y + r.h - 1, r.w, 1).fill(PAL.shadow);
+  g.rect(r.x + 1, r.y + TITLE_H + 1, 1, r.h - TITLE_H - 3).fill(0xffffff);
+  g.rect(r.x + 2, r.y + TITLE_H, r.w - 4, 1).fill(0xffffff);
+  // The bottom edge needs a darker line than the five pixels of shadow above it, or the frame ends
+  // in the same colour it is made of and the window looks like it stops in mid-air.
+  g.rect(r.x, r.y + r.h - 1, r.w, 1).fill(PAL.dark);
 }
 
 /** The Luna caption: the three-stop gradient as one-pixel rows across `r.h`, with the top corners
