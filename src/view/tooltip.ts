@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { FONT, FONT_SIZE } from './chrome.ts';
+import { FONT, FONT_SIZE, PAL } from './chrome.ts';
 import type { TooltipLine, TooltipSegment } from './tooltipText.ts';
 
 /**
@@ -16,8 +16,6 @@ import type { TooltipLine, TooltipSegment } from './tooltipText.ts';
 
 export { paletteTooltipLines, towerTooltipLines } from './tooltipText.ts';
 
-const FILL = 0xffffe1;
-const TEXT_COLOR = 0x000000;
 const HOVER_DELAY_MS = 250;
 const OFFSET = 14;
 const PAD_X = 6;
@@ -95,7 +93,7 @@ export class TooltipView {
       for (let j = 0; j < segments.length; j++) {
         const t = this.ensureText(row, j);
         t.text = segments[j].text;
-        t.style.fill = segments[j].color ?? TEXT_COLOR;
+        t.style.fill = segments[j].color ?? PAL.text;
         t.visible = true;
         t.position.set(rowW, 0);
         rowW += t.width;
@@ -115,8 +113,8 @@ export class TooltipView {
     if (tx < 0) tx = 0;
     if (ty < 0) ty = 0;
 
-    g.rect(tx, ty, boxW, boxH).fill(FILL);
-    g.rect(tx, ty, boxW, boxH).stroke({ width: 1, color: TEXT_COLOR });
+    g.rect(tx, ty, boxW, boxH).fill(PAL.tooltipFace);
+    g.rect(tx, ty, boxW, boxH).stroke({ width: 1, color: PAL.text });
 
     for (let i = 0; i < n; i++) {
       const row = this.rows[i];
@@ -129,7 +127,7 @@ export class TooltipView {
     while (row.texts.length <= index) {
       const t = new Text({
         text: '',
-        style: { fontFamily: FONT, fontSize: FONT_SIZE.body, fill: TEXT_COLOR },
+        style: { fontFamily: FONT, fontSize: FONT_SIZE.body, fill: PAL.text },
       });
       t.anchor.set(0, 0.5);
       row.texts.push(t);

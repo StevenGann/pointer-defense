@@ -10,6 +10,7 @@
 import { BOSS_KINDS, ENEMY_KINDS, isBossVariant, isEnemyKind, type EnemyKind } from './enemies.ts';
 import { TOWER_KINDS, towerUnlockWave } from './towers.ts';
 import { isTreeNodeId, LICENCE_IDS } from './tree.ts';
+import type { ThemeId } from '../view/chrome.ts';
 
 export const SAVE_KEY = 'pointer-defense/save';
 
@@ -137,6 +138,8 @@ export interface Profile {
   cheatsUnlocked: boolean;
   /** Interface scale (docs/UI-SCALE.md); older saves without the field load as 1. */
   uiScale: UiScale;
+  /** Active theme (docs/THEMES.md); older saves without the field load as win95. */
+  theme: ThemeId;
 }
 
 export const SPEC_KINDS: readonly SpecKind[] = ['cpu', 'ram', 'gpu', 'disk'];
@@ -209,6 +212,7 @@ export function defaultProfile(): Profile {
     lastChoice: 'play',
     cheatsUnlocked: false,
     uiScale: 1,
+    theme: 'win95',
   };
 }
 
@@ -248,6 +252,7 @@ export function cloneProfile(p: Profile): Profile {
     lastChoice: p.lastChoice,
     cheatsUnlocked: p.cheatsUnlocked,
     uiScale: p.uiScale,
+    theme: p.theme,
   };
 }
 
@@ -484,6 +489,11 @@ function parseProfile(raw: string): { profile: Profile; migrated: boolean } | nu
   // Interface scale (docs/UI-SCALE.md): an older save without the field loads at 1.
   const uiScale: UiScale =
     typeof o.uiScale === 'number' && (UI_SCALES as readonly number[]).includes(o.uiScale) ? (o.uiScale as UiScale) : 1;
+  // Theme (docs/THEMES.md): additive, so no SAVE_VERSION bump; an unknown or missing value is win95.
+  const theme: ThemeId =
+    typeof o.theme === 'string' && (['win95', 'winxp', 'win7', 'dos', 'macos7'] as readonly string[]).includes(o.theme)
+      ? (o.theme as ThemeId)
+      : 'win95';
   // Cross-run achievement counters, migration-safe: absent on older saves, so they default empty.
   const mapsCleared = Array.isArray(o.mapsCleared)
     ? [...new Set(o.mapsCleared.filter((m): m is string => typeof m === 'string'))]
@@ -498,7 +508,7 @@ function parseProfile(raw: string): { profile: Profile; migrated: boolean } | nu
   // The last daily's result (docs/DAILY.md); an older save without the field simply has none played.
   const daily = parseDaily(o.daily);
 
-  const profile: Profile = { version: SAVE_VERSION, specs, rp, rpEarned, tree, lastSalvage, achievements, achievementDates, mapsCleared, lifetimeBossKillsByPointer, bestWave, reboots, runs, daily, soundOn, volume, autoWave, shakeOn, seenBossKinds, seenEnemies, lastChoice, cheatsUnlocked, uiScale };
+  const profile: Profile = { version: SAVE_VERSION, specs, rp, rpEarned, tree, lastSalvage, achievements, achievementDates, mapsCleared, lifetimeBossKillsByPointer, bestWave, reboots, runs, daily, soundOn, volume, autoWave, shakeOn, seenBossKinds, seenEnemies, lastChoice, cheatsUnlocked, uiScale, theme };
   return { profile, migrated: rawTree.includes('early-access') };
 }
 

@@ -13,15 +13,8 @@ not count, and the one after it is taken instead.
 
 ## Doing
 
-### 1. Themes, phase 1 — palettes and the switch
-
-- **Why:** the Windows 95 look is a fact of the code rather than a choice. Sydney wants an array of
-  themes, and later eras that change mechanics as well as colour.
-- **Spec:** `docs/THEMES.md`.
-- **Done when:** five themes selectable from Cheats → Themes and checked correctly; the switch is
-  instant, free, complete and mid-run safe; no raw `0xRRGGBB` literal remains in `src/view/*.ts`
-  outside the entity list in the spec; build and smoke pass; the deploy is verified by bundle hash
-  and by a string only the new code emits.
+Nothing. Themes phase 1 shipped; the two items in Next are blocked on people, so the next unblocked
+work is whichever of `docs/design.md` § What is not built Sydney picks.
 
 ## Next
 
@@ -55,6 +48,11 @@ Nothing outstanding. The branch and worktree sweep ran on 2026-11-21: 59 stale w
 merged branches deleted, leaving `main` plus one spare detached checkout.
 
 ## Shipped recently
+
+- **Themes, phase 1** (`HEAD`) — five palettes (Windows 95, XP, 7, MS-DOS, System 7) selected from
+  Cheats -> Themes, applied instantly and free, mid-run safe, persisted as `Profile.theme`. `PAL` is
+  now 18 mutable roles and every module-level capture of it is gone; 129 surface literals resolve to
+  roles, entities and masks stay literal. `docs/THEMES.md`.
 
 - **Marksman pays for its reach** (`d13f9cb`) — the Gun's branch-A fire interval now stretches by
   the same factor as its range (x1.6 / x1.9 / x2.2 at tiers 3-5): tier-5 DPS 19.5 -> 8.86 with

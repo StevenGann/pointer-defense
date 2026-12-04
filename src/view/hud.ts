@@ -817,7 +817,7 @@ export class HudView {
     this.modalButton2.anchor.set(0.5, 0.5);
     this.comboText.style.fill = PAL.title;
     this.statusPaused.style.fill = PAL.title;
-    this.cheatMarker.style.fill = PAL.maroon;
+    this.cheatMarker.style.fill = PAL.danger;
   }
 
   showNotice(message: string, ticks = NOTICE_TICKS): void {

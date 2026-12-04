@@ -1,6 +1,6 @@
 // Must be first: it installs the locale before any data module evaluates a `t()` call.
 import './i18n/boot.ts';
-import { towerName } from './i18n/names.ts';
+import { themeLabel, towerName } from './i18n/names.ts';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
 import './style.css';
 import {
@@ -39,7 +39,7 @@ import { readRememberedMap, rememberMap } from './core/mapSave.ts';
 import { buyNode, effectsFor, treeNodeById } from './core/tree.ts';
 import { achievementName } from './core/achievements.ts';
 import { unlockAchievement } from './steam.ts';
-import { ChromeView, computeLayout, devicePointToLogical, FONT, PAL, pixelToWorld, pointInRect, type Layout, type MenuName } from './view/chrome.ts';
+import { ChromeView, computeLayout, devicePointToLogical, FONT, PAL, pixelToWorld, pointInRect, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
 import { paletteTooltipLines, TooltipView, towerTooltipLines } from './view/tooltip.ts';
@@ -57,7 +57,7 @@ import {
 } from './view/tooltipText.ts';
 import { AdView, TrayView } from './view/ad.ts';
 import { FloatingNumbersView } from './view/numbers.ts';
-import { MenuView, textSizeEntries, textSizeScale, textSizeValueLabel, type OpenMenu } from './view/menu.ts';
+import { MenuView, textSizeEntries, textSizeScale, textSizeValueLabel, themeEntries, themeId, type OpenMenu } from './view/menu.ts';
 import { AchievementGridView, AchievementSession, achievementGridHitAt, buildAchievementGrid, computeAchievementGrid, type AchievementGridModel } from './view/dialog.ts';
 import { dialogButtonAt, DialogView, type DialogModel } from './view/dialog.ts';
 import { HelpSession, HelpView, computeHelpLayout, helpHitAt, helpNavHitAt, helpSearchRowAt, helpRows, helpIndexList, helpSearchResults, helpPrintDocument, helpOptionsHitAt, helpContextHitAt, HELP_LINE_H, HELP_SCROLL_LINES } from './view/help.ts';
@@ -109,7 +109,7 @@ import { contextHelpHitAt, contextHelpPage, nextHelpMode } from './view/contexth
 import { HELP_PAGES, pageUnlocked, pageById, type HelpPage } from './content/help.ts';
 import { EditorView, editorExitAt, editorPaletteAt, editorToggleNudgeAt, editorToolbarAt, type EditorAction, type ToggleNudge } from './view/editor.ts';
 import { MapLibraryView, NameDialogView, computeMapLibrary, computeNameDialog, mapLibraryHitAt, nameDialogButtonAt, type MapLibraryHit, type MapLibraryMode } from './view/mapLibrary.ts';
-import { MapsScreenView } from './view/mapsScreen.ts';
+import { clearThumbCache, MapsScreenView } from './view/mapsScreen.ts';
 import { clampMapScroll, computeMapGrid, mapCardAt, mapFocusForId, mapGalleryKey, mapLevelAt, scrollForFocus, MAP_GRID_COLS } from './view/mapSelect.ts';
 import { t, currentLocaleName } from './i18n/index.ts';
 import { secondsToTicks } from './core/time.ts';
@@ -178,7 +178,14 @@ function watchResolution(): void {
 }
 watchResolution();
 
+function palCss(color: number): string {
+  return '#' + color.toString(16).padStart(6, '0');
+}
+
 let profile: Profile = loadProfile();
+setTheme(profile.theme);
+app.renderer.background.color = PAL.desktop;
+document.body.style.background = palCss(PAL.desktop);
 setCheatsUnlocked(profile.cheatsUnlocked);
 let state: RunState = createRunState(profile);
 
@@ -200,38 +207,68 @@ let lastRunSaveClock = -1;
 const shake = new CameraShake();
 shake.setEnabled(profile.shakeOn);
 
-const chrome = new ChromeView();
-const board = new BoardView();
-const effects = new EffectsView();
-board.shots.addChild(effects.tracerRoot);
-const bossBars = new BossBarView((seen) => {
-  profile.seenBossKinds = seen;
-  saveProfile(profile);
-});
-bossBars.syncSeen(profile.seenBossKinds);
-const hud = new HudView();
-const ad = new AdView();
-const trayView = new TrayView();
-const numbers = new FloatingNumbersView();
-const menuView = new MenuView();
-const dialogView = new DialogView();
-const tooltip = new TooltipView();
-const menuScreenView = new MenuScreenView();
-const loadDialogView = new LoadDialogView();
-const editorView = new EditorView();
-const mapLibraryView = new MapLibraryView();
-const nameDialogView = new NameDialogView();
+// Sessions hold model state (open/scroll/selection) and survive a theme switch; the views below are
+// rebuilt by rebuildChromeAndView() so no baked Text/Graphics colour survives.
 const helpSession = new HelpSession();
-const helpView = new HelpView();
 const recordsSession = new RecordsSession();
-const recordsView = new RecordsView();
-const mapsScreenView = new MapsScreenView();
-const restoreView = new RestoreView();
 const restoreSession = new RestoreSession();
 const upgradesSession = new UpgradesSession();
-const upgradesView = new UpgradesView();
 const achievementSession = new AchievementSession();
-const achievementView = new AchievementGridView();
+
+let chrome: ChromeView;
+let board: BoardView;
+let effects: EffectsView;
+let bossBars: BossBarView;
+let hud: HudView;
+let ad: AdView;
+let trayView: TrayView;
+let numbers: FloatingNumbersView;
+let menuView: MenuView;
+let dialogView: DialogView;
+let tooltip: TooltipView;
+let menuScreenView: MenuScreenView;
+let loadDialogView: LoadDialogView;
+let editorView: EditorView;
+let mapLibraryView: MapLibraryView;
+let nameDialogView: NameDialogView;
+let helpView: HelpView;
+let recordsView: RecordsView;
+let mapsScreenView: MapsScreenView;
+let restoreView: RestoreView;
+let upgradesView: UpgradesView;
+let achievementView: AchievementGridView;
+
+function buildViews(): void {
+  chrome = new ChromeView();
+  board = new BoardView();
+  effects = new EffectsView();
+  board.shots.addChild(effects.tracerRoot);
+  bossBars = new BossBarView((seen) => {
+    profile.seenBossKinds = seen;
+    saveProfile(profile);
+  });
+  bossBars.syncSeen(profile.seenBossKinds);
+  hud = new HudView();
+  ad = new AdView();
+  trayView = new TrayView();
+  numbers = new FloatingNumbersView();
+  menuView = new MenuView();
+  dialogView = new DialogView();
+  tooltip = new TooltipView();
+  menuScreenView = new MenuScreenView();
+  loadDialogView = new LoadDialogView();
+  editorView = new EditorView();
+  mapLibraryView = new MapLibraryView();
+  nameDialogView = new NameDialogView();
+  helpView = new HelpView();
+  recordsView = new RecordsView();
+  mapsScreenView = new MapsScreenView();
+  restoreView = new RestoreView();
+  upgradesView = new UpgradesView();
+  achievementView = new AchievementGridView();
+}
+
+buildViews();
 
 // Art loads without blocking the first frame; when it (or a DPR change) invalidates, the board drops
 // its cached procedural art and re-reads the texture lookup on the next frame.
@@ -243,31 +280,41 @@ void preloadArt().then(() => drawCursor());
 
 const root = new Container();
 app.stage.addChild(root);
-root.addChild(
-  chrome.root,
-  board.root,
-  effects.root,
-  numbers.root,
-  bossBars.root,
-  hud.root,
-  helpView.root,
-  restoreView.root,
-  upgradesView.root,
-  achievementView.root,
-  ad.root,
-  trayView.root,
-  menuView.root,
-  menuScreenView.root,
-  mapsScreenView.root,
-  loadDialogView.root,
-  editorView.root,
-  mapLibraryView.root,
-  nameDialogView.root,
-  recordsView.root,
-  tooltip.root,
-  dialogView.root,
-);
-root.scale.set(effectiveScale());
+
+/** The view roots in draw order, back to front (the cursor is added last, above all of them). */
+function viewRoots(): Container[] {
+  return [
+    chrome.root,
+    board.root,
+    effects.root,
+    numbers.root,
+    bossBars.root,
+    hud.root,
+    helpView.root,
+    restoreView.root,
+    upgradesView.root,
+    achievementView.root,
+    ad.root,
+    trayView.root,
+    menuView.root,
+    menuScreenView.root,
+    mapsScreenView.root,
+    loadDialogView.root,
+    editorView.root,
+    mapLibraryView.root,
+    nameDialogView.root,
+    recordsView.root,
+    tooltip.root,
+    dialogView.root,
+  ];
+}
+
+function mountViews(): void {
+  root.addChild(...viewRoots());
+  root.scale.set(effectiveScale());
+}
+
+mountViews();
 
 sfx.setEnabled(profile.soundOn);
 sfx.setVolume(profile.volume);
@@ -790,6 +837,32 @@ function applyUiScale(scale: UiScale): void {
   hud.showNotice(textSizeValueLabel(applied));
 }
 
+/** Rebuild every Pixi view so no Text/Graphics keeps a colour baked at construction (docs/THEMES.md). */
+function rebuildChromeAndView(): void {
+  for (const v of viewRoots()) {
+    root.removeChild(v);
+    v.destroy({ children: true });
+  }
+  root.removeChild(cursor);
+  root.removeChild(cursorFallback);
+  clearThumbCache();
+  buildViews();
+  mountViews();
+  root.addChild(cursor, cursorFallback);
+  app.renderer.background.color = PAL.desktop;
+  document.body.style.background = palCss(PAL.desktop);
+  drawCursor();
+}
+
+function applyTheme(id: ThemeId): void {
+  if (profile.theme === id) return;
+  profile.theme = id;
+  saveProfile(profile);
+  setTheme(id);
+  rebuildChromeAndView();
+  hud.showNotice(themeLabel(id));
+}
+
 function openMenu(name: MenuName | null): void {
   menu = name ? buildMenu(name) : null;
 }
@@ -824,6 +897,12 @@ function buildMenu(name: MenuName): OpenMenu {
           id: 'spawn',
           label: t('menu.cheats.spawn'),
           submenu: SPAWN_KINDS.map((kind) => ({ id: SPAWN_PREFIX + kind, label: spawnKindLabel(kind) })),
+        },
+        { id: 'separator', label: '', separator: true },
+        {
+          id: 'themes',
+          label: t('menu.cheats.themes'),
+          submenu: themeEntries(profile.theme),
         },
       ],
       submenuParentId: null,
@@ -869,6 +948,11 @@ function menuAction(id: string): void {
   const textScale = textSizeScale(id);
   if (textScale !== null) {
     applyUiScale(textScale);
+    return;
+  }
+  const theme = themeId(id);
+  if (theme !== null) {
+    applyTheme(theme);
     return;
   }
   switch (id) {

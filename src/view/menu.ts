@@ -1,10 +1,11 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { bevel, FONT, FONT_SIZE, menuIndex, menuWordRects, PAL, pointInRect, type Layout, type MenuName, type Rect } from './chrome.ts';
+import { bevel, FONT, FONT_SIZE, menuIndex, menuWordRects, PAL, pointInRect, THEME_ORDER, type Layout, type MenuName, type Rect, type ThemeId } from './chrome.ts';
 import { getArtTexture } from './art.ts';
 import { textWidth } from './hud.ts';
 import { isRtl } from './direction.ts';
 import { effectiveUiScale, MIN_LOGICAL_H, MIN_LOGICAL_W, UI_SCALES, type UiScale } from '../core/save.ts';
 import { t } from '../i18n/index.ts';
+import { themeLabel } from '../i18n/names.ts';
 
 /**
  * Windows 95 dropdown menus for the File and Help menu words. Drawn in Pixi like the rest of the
@@ -41,6 +42,25 @@ export function textSizeScale(id: string): UiScale | null {
   if (!id.startsWith('text-size-')) return null;
   const n = Number(id.slice('text-size-'.length));
   return (UI_SCALES as readonly number[]).includes(n) ? (n as UiScale) : null;
+}
+
+/** The menu id prefix for a theme entry, e.g. 'theme:win95' (docs/THEMES.md). */
+const THEME_PREFIX = 'theme' + ':';
+
+/** The theme a menu id selects, or null when the id is not a theme entry (docs/THEMES.md). */
+export function themeId(id: string): ThemeId | null {
+  if (!id.startsWith(THEME_PREFIX)) return null;
+  const name = id.slice(THEME_PREFIX.length);
+  return (THEME_ORDER as readonly string[]).includes(name) ? (name as ThemeId) : null;
+}
+
+/** The Themes radio submenu, one entry per theme with the active one checked (docs/THEMES.md). */
+export function themeEntries(active: ThemeId): MenuEntry[] {
+  return THEME_ORDER.map((id) => ({
+    id: THEME_PREFIX + id,
+    label: themeLabel(id),
+    checked: id === active,
+  }));
 }
 
 /** The value label for one Text Size step, e.g. '150%' (docs/UI-SCALE.md). */

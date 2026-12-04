@@ -36,7 +36,7 @@ import { restartPointsGained, type RunState } from '../core/state.ts';
 import { t } from '../i18n/index.ts';
 import { formatNumber } from '../core/format.ts';
 import { mirrorIfRtl, textX } from './direction.ts';
-import { TOOLTIP_BLUE, type TooltipLine } from './tooltipText.ts';
+import { type TooltipLine } from './tooltipText.ts';
 
 /**
  * The Restore dialog (docs/VISUAL-PASS.md §3): a System Properties property sheet, 620 x 420, with
@@ -127,7 +127,7 @@ export function treePriceTextX(row: RestoreTreeRow): number {
 export function treeNodeTooltipLines(node: TreeNode, profile: Profile): TooltipLine[] {
   const owned = hasNode(profile, node.id);
   return [
-    [{ text: node.name, color: TOOLTIP_BLUE }],
+    [{ text: node.name, color: PAL.accent }],
     node.description,
     owned ? t('dlg.upgrades.rowOwned') : t('dlg.restore.treeCost', { cost: formatNumber(node.cost) }),
   ];
@@ -600,7 +600,7 @@ export class RestoreView {
         const node = row.node!;
         const cb = row.checkbox!;
         if (row.owned) {
-          g.rect(cb.x, cb.y, cb.w, cb.h).fill(PAL.navy);
+          g.rect(cb.x, cb.y, cb.w, cb.h).fill(PAL.accent);
           g.rect(cb.x, cb.y, cb.w, cb.h).stroke({ width: 1, color: PAL.dark });
         } else {
           bevel(g, cb, false, PAL.highlight);
@@ -648,6 +648,6 @@ function drawSegmentedBar(g: Graphics, r: Rect, fill: number): void {
   const filled = Math.round(fill * blocks);
   for (let i = 0; i < blocks; i++) {
     const x = innerX + i * (block + gap);
-    if (i < filled) g.rect(x, innerY, block, r.h - 4).fill(PAL.navy);
+    if (i < filled) g.rect(x, innerY, block, r.h - 4).fill(PAL.accent);
   }
 }

@@ -13,8 +13,9 @@ this document only reserves the shape for them.
 `PAL` in `src/view/chrome.ts` is a 16-role palette and the view layer reads it 592 times, so there is
 already a seam. Two things stop it being a theme switch:
 
-- **134 raw `0xRRGGBB` literals** in `src/view/*.ts` bypass the palette entirely, scattered across
-  board, wall appearance, dialogs, effects, boss bars and the editor. Until they resolve to a role,
+- **134 hex-shaped literals** in `src/view/*.ts` bypass the palette entirely, scattered across board,
+  wall appearance, dialogs, effects, boss bars and the editor — five of the 134 are hash constants
+  and about 129 are colours. Until they resolve to a role,
   a theme repaints the window frame and leaves the contents in Windows 95 colours.
 - **Two module-level captures** — `const PANEL_FACE = PAL.face` in `bossBars.ts` and
   `const NO_BUILD_FLOOR = darken8(PAL.face)` in `mapsScreen.ts` — take their value at import time and
@@ -69,10 +70,8 @@ readings of either. Phase 1 splits them.
 | `textDim` | **new** — disabled text, secondary labels | derived from `shadow` today |
 | `title`, `titleInverse` | title bar fill and its text | `0x000080`, `0xffffff` |
 | `accent` | **new** — replaces `navy` for links, focus and selection | `0x000080` |
-| `boardFloor` | **new** — the playfield's empty tile | `0x008080` |
-| `boardWall` | **new** — walls and the grid | `0x000000` |
-| `boardRoute` | **new** — the path dots and the spawn marker | `0xffffff` |
-| `ok`, `warn`, `danger`, `info` | **new** — the semantic accents currently named `teal`, `olive`, `maroon`, `navy` | as named |
+| `tooltipFace` | **new** — the tooltip and dialog bubble fill | hardcoded cream `0xffffe1` |
+| `ok`, `warn`, `danger` | **new** — the semantic accents currently named `teal`, `olive`, `maroon` | as named |
 | `amber`, `purple` | kept for the cheats chip and boss bars | `0x806000`, `0x800080` |
 
 Every raw literal maps to one of these. A literal that genuinely does not belong to a role — an enemy
@@ -98,13 +97,10 @@ Starting values; they are a designer's to tune and a one-line change each.
 | `title` | `#000080` | `#0054e3` | `#1f1f1f` | `#000000` | `#000000` |
 | `titleInverse` | `#ffffff` | `#ffffff` | `#ffffff` | `#00ff00` | `#ffffff` |
 | `accent` | `#000080` | `#0054e3` | `#1f5f9f` | `#00ff00` | `#000080` |
-| `boardFloor` | `#008080` | `#3a6ea5` | `#0a2a4a` | `#000000` | `#aaaaaa` |
-| `boardWall` | `#000000` | `#1a1a1a` | `#101010` | `#00aa00` | `#000000` |
-| `boardRoute` | `#ffffff` | `#ffffff` | `#ffffff` | `#00ff00` | `#ffffff` |
+| `tooltipFace` | `#ffffe1` | `#ffffe1` | `#f7f7f7` | `#000000` | `#ffffcc` |
 | `ok` | `#008080` | `#1a7f37` | `#1a7f37` | `#00ff00` | `#008000` |
 | `warn` | `#808000` | `#9a6700` | `#9a6700` | `#aaaa00` | `#808000` |
 | `danger` | `#800000` | `#b32020` | `#b32020` | `#ff5555` | `#800000` |
-| `info` | `#000080` | `#0054e3` | `#1f5f9f` | `#00aaff` | `#000080` |
 | `amber` | `#806000` | `#8a6d00` | `#8a6d00` | `#ffb000` | `#806000` |
 | `purple` | `#800080` | `#7a2a7a` | `#7a2a7a` | `#aa00aa` | `#800080` |
 
@@ -176,7 +172,7 @@ theme that changes gameplay balance.
 ## Files
 
 - `src/view/chrome.ts` — `PAL` becomes mutable, the role table, `THEMES`, `setTheme`.
-- `src/view/*.ts` — 134 literals resolved to roles; the two module-level captures deleted.
+- `src/view/*.ts` — surface literals resolved to roles; every module-level `PAL` capture removed.
 - `src/view/menu.ts` — `themeId(id)` helper beside `textSizeScale`.
 - `src/main.ts` — the `themes` submenu in `buildMenu('cheats')`, the `theme:` dispatch, `applyTheme`.
 - `src/core/save.ts` — the profile field and its sanitiser.
@@ -212,6 +208,40 @@ Tracked here so the follow-up is a list rather than an investigation: enemy bodi
 damage flash, tower turret tints, projectile and shell colours, the pointer's own cursor art,
 damage numbers, and the boss bars' health ramp. Each of these reads as *the game*, not as the
 window, and recolouring them is a design decision per theme rather than a mechanical substitution.
+
+Three more kinds of literal are exempt by category rather than by being an entity:
+
+- **The wall tower's button shades** (`WALL_FACE`, `WALL_FACE_DISABLED`, `WALL_FACE_PRESSED`,
+  `WALL_OUTLINE`, the raised/disabled/pressed bevel pairs). The wall is a tower with a Windows-button
+  look, and mapping its six bespoke greys onto `face`/`slight`/`shadow` changed the shipped win95
+  appearance — the pressed face went from `#b0b0b0` to `#808080`. It stays literal, which also means
+  a wall in the DOS theme is a grey Windows button on a black board. That is the same deliberate
+  intermediate state as the art.
+- **Masks and no-tint whites.** A colour that exists to mask, silhouette or explicitly *not* tint a
+  sprite is not a surface: `0xffffff` as a mask, `0x000000` and `0x4d4d4d` as dim tints. Routing
+  them through a role would make a DOS highlight green and break the mask.
+- **Numbers that look like colours.** `0x9e3779b9` and friends are hash constants. A grep for
+  `0xRRGGBB` finds them; they are not colours.
+
+Small surfaces that are neither entity nor mask were themed rather than exempted: the tooltip and
+dialog bubble fill became `tooltipFace`, because a cream tooltip in the DOS theme is a stale-colour
+bug that a player sees on the first hover.
+
+## What shipped
+
+Phase 1 as built differs from the draft above in two ways worth recording, because both were
+mistakes the first implementation made and the second had to undo:
+
+- **The palette is 18 roles, not 21.** `boardFloor`, `boardWall`, `boardRoute` and `info` were
+  specified and never read: the board is art (`tile.svg`, `obstacle.svg`) and the route is drawn in
+  `PAL.light`. A role nothing reads is a promise nothing keeps, so they were deleted rather than
+  wired.
+- **A module-level `const X = PAL.y` is the whole bug, in miniature.** The first pass left ten of
+  them in `wallAppearance.ts` and two more in `tooltipText.ts` and `dialog.ts`. Every one of them
+  compiles, passes the gate, and silently pins the win95 colour while the rest of the window
+  changes. The rule is mechanical: **`PAL` may only be read inside a function or at draw time, never
+  in a module-level initialiser.** A grep for `^export const [A-Z_]* *= *PAL\.` is the check, and it
+  should return nothing.
 
 ## Phase 2 and 3, sketched
 

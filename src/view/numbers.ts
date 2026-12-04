@@ -70,7 +70,7 @@ export class FloatingNumbersView {
       const text = this.texts[i];
       const age = now - f.bornTick;
       const p = worldToPixel(layout, f.x, f.y);
-      text.style.fill = f.shield ? SHIELD_COLOR : f.crit ? CRIT_COLOR : f.weak ? PAL.navy : PAL.text;
+      text.style.fill = f.shield ? SHIELD_COLOR : f.crit ? CRIT_COLOR : f.weak ? 0x000080 : PAL.text;
       text.style.fontSize = f.shield ? 12 : damageFontSize(f.amount, f.weak, f.crit);
       const amount = formatAmount(f.amount);
       text.text = f.shield ? t('screen.number.shield', { amount }) : f.crit ? t('screen.number.crit', { amount }) : amount;

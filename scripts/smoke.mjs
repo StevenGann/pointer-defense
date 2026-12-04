@@ -154,10 +154,10 @@ import {
   WALL_FACE_DISABLED,
   WALL_FACE_PRESSED,
 } from '../src/view/wallAppearance.ts';
-import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName, TOOLTIP_BLUE } from '../src/view/tooltipText.ts';
+import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
-import { computeLayout, computeWindowChromeGeom, devicePointToLogical, pixelToWorld, worldToPixel, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, FONT_SIZE, menuItems, menuNameAt, menuWordRects } from '../src/view/chrome.ts';
+import { computeLayout, computeWindowChromeGeom, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, FONT_SIZE, menuItems, menuNameAt, menuWordRects } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
@@ -182,7 +182,7 @@ import { parseHelpMarkdown, layoutHelpBlocks, helpMeasure, ITEM_GAP } from '../s
 import { nextHelpMode, contextHelpPage, contextHelpHitAt } from '../src/view/contexthelp.ts';
 import { buildAchievementGrid, gridRowCount, gridCellRect, ACH_COLUMNS, ACH_CELL, ACH_GUTTER, computeAchievementGrid, achievementGridHitAt, AchievementSession, computeDialog } from '../src/view/dialog.ts';
 import { computeNameDialog } from '../src/view/mapLibrary.ts';
-import { computeMenu, menuEntryAt, advanceSubmenu, SUBMENU_OPEN_MS, CHEVRON_W, textSizeEntries, textSizeId, textSizeScale, textSizeValueLabel } from '../src/view/menu.ts';
+import { computeMenu, menuEntryAt, advanceSubmenu, SUBMENU_OPEN_MS, CHEVRON_W, textSizeEntries, textSizeId, textSizeScale, textSizeValueLabel, themeEntries, themeId } from '../src/view/menu.ts';
 import {
   ART_MANIFEST,
   ART_VIEWBOX,
@@ -3916,7 +3916,7 @@ function chokeWalls(gaps) {
   const line = pointerTooltipLines(s.pointer, s.economy.salvage, s.wave)[0];
   check(tooltipText(line) === 'Needs wave 16 — one overclock level every 8 waves.',
     `the tooltip names the unlocking wave (${tooltipText(line)})`);
-  check(typeof line !== 'string' && line.some((seg) => seg.color === TOOLTIP_BLUE), 'the wave line is blue');
+  check(typeof line !== 'string' && line.some((seg) => seg.color === PAL.accent), 'the wave line is blue');
 }
 
 {
@@ -12579,7 +12579,7 @@ function dailyState(date) {
   const node = treeNodeById('loose-change');
   const lines = treeNodeTooltipLines(node, profile);
   check(lines.length === 3, 'tree tooltip: three lines (name, description, price)');
-  check(Array.isArray(lines[0]) && lines[0][0].text === node.name && lines[0][0].color === TOOLTIP_BLUE,
+  check(Array.isArray(lines[0]) && lines[0][0].text === node.name && lines[0][0].color === PAL.accent,
     'tree tooltip: the node name is a blue header segment');
   check(tooltipText(lines[1]) === node.description, 'tree tooltip: line 2 is the node description');
   check(tooltipText(lines[2]) === `${formatNumber(node.cost)} Restore Points`,
@@ -15649,6 +15649,58 @@ const pageText = (id) => pageById(id).body.join('\n');
   const repeater3 = gun(3, 'B');
   check(near(repeater3.damage, 2.75) && near(repeater3.fireInterval, 15),
     'tier-3 Repeater: damage 2.75, fireInterval 15');
+}
+
+// --- Themes, phase 1 (docs/THEMES.md) -----------------------------------------------------------
+{
+  // 1. Every ThemeId in THEME_ORDER resolves in THEMES, and every palette has every role — a missing
+  // role is an undefined colour that Pixi renders black.
+  const ROLES = ['desktop', 'face', 'light', 'slight', 'highlight', 'shadow', 'dark', 'text', 'textDim', 'title', 'titleInverse', 'accent', 'tooltipFace', 'ok', 'warn', 'danger', 'amber', 'purple'];
+  let complete = true;
+  for (const id of THEME_ORDER) {
+    const theme = THEMES[id];
+    if (theme === undefined) {
+      complete = false;
+      continue;
+    }
+    for (const role of ROLES) {
+      if (typeof theme.colors[role] !== 'number') complete = false;
+    }
+  }
+  check(complete, 'themes: every THEME_ORDER id resolves and every palette has every role');
+
+  // 2. setTheme('dos') changes PAL.text to the DOS value and setTheme('win95') restores it.
+  setTheme('dos');
+  check(PAL.text === THEMES.dos.colors.text, 'themes: setTheme("dos") changes PAL.text to the DOS value');
+  setTheme('win95');
+  check(PAL.text === THEMES.win95.colors.text, 'themes: setTheme("win95") restores PAL.text');
+
+  // 3. themeId resolves known theme ids and rejects unknown or non-theme ids.
+  check(themeId('theme:winxp') === 'winxp', 'themes: themeId("theme:winxp") resolves to winxp');
+  check(themeId('theme:nope') === null, 'themes: themeId("theme:nope") resolves to null');
+  check(themeId('god-mode') === null, 'themes: themeId("god-mode") resolves to null');
+
+  // 4. A profile with an unknown theme loads as win95; a profile with no theme field loads as win95.
+  const storeUnknown = { getItem: () => JSON.stringify({ version: 3, specs: { cpu: 0, ram: 0, gpu: 0, disk: 0 }, theme: 'not-a-theme' }), setItem: () => {} };
+  check(loadProfile(storeUnknown).theme === 'win95', 'themes: a profile with an unknown theme loads as win95');
+  const storeNoTheme = { getItem: () => JSON.stringify({ version: 3, specs: { cpu: 0, ram: 0, gpu: 0, disk: 0 } }), setItem: () => {} };
+  check(loadProfile(storeNoTheme).theme === 'win95', 'themes: a profile with no theme field loads as win95');
+
+  // 5. The menu's themes entries carry exactly one checked, and it is the active theme.
+  const entries = themeEntries('win95');
+  check(entries.length === THEME_ORDER.length, 'themes: the Themes submenu has one entry per theme');
+  check(entries.filter((e) => e.checked).length === 1, 'themes: the Themes submenu has exactly one checked entry');
+  check(entries.find((e) => e.checked)?.id === 'theme:win95', 'themes: the checked entry is the active theme');
+
+  // 6. A full theme round trip leaves the run's tick count and RNG seed unchanged.
+  const s = createRunState();
+  startWave(s);
+  for (let i = 0; i < 60; i++) tick(s);
+  const tickBefore = s.tick;
+  const rngBefore = s.rng;
+  for (const id of THEME_ORDER) setTheme(id);
+  setTheme('win95');
+  check(s.tick === tickBefore && s.rng === rngBefore, 'themes: a full theme round trip leaves tick count and RNG seed unchanged');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

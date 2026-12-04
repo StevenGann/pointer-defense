@@ -79,9 +79,9 @@ export { dashRects, offsetSegment, routeOffset } from './route.ts';
  */
 
 export const TOWER_COLOR: Record<TowerKind, number> = {
-  gun: PAL.teal,
-  cannon: PAL.maroon,
-  taser: PAL.olive,
+  gun: 0x008080,
+  cannon: 0x800000,
+  taser: 0x808000,
   frost: 0x3399cc,
   laser: 0xff3300,
   aa: 0x5a7d9a,
@@ -954,7 +954,7 @@ export class BoardView {
       const cx = board.x + (hover.col + 0.5) * cell;
       const cy = board.y + (hover.row + 0.5) * cell;
       drawGhost(this.ghostBase, this.ghostTurret, this.overlay, state.selected, cx, cy, cell);
-      dashedCircle(this.overlay, cx, cy, TOWER_STATS[state.selected].range * cell, PAL.navy, 1);
+      dashedCircle(this.overlay, cx, cy, TOWER_STATS[state.selected].range * cell, PAL.accent, 1);
     } else {
       this.ghostBase.visible = false;
       this.ghostTurret.visible = false;
@@ -1783,16 +1783,16 @@ function drawTowerRange(
     // where the cursor is on that leash right now, so the pair reads as one tower, not two.
     const home = cursorLeashCentre(t, board, cell);
     const c = cursorRingCentre(t, board, cell);
-    dashedCircle(g, home.x, home.y, cursorRadius(t) * cell, PAL.navy, 1);
-    dottedLine(g, home.x, home.y, c.x, c.y, PAL.navy);
+    dashedCircle(g, home.x, home.y, cursorRadius(t) * cell, PAL.accent, 1);
+    dottedLine(g, home.x, home.y, c.x, c.y, PAL.accent);
     return;
   }
   if (t.kind === 'repair') {
-    dashedCircle(g, cx, cy, repairRadius(t) * cell, PAL.navy, 1);
+    dashedCircle(g, cx, cy, repairRadius(t) * cell, PAL.accent, 1);
     return;
   }
   const st = effectiveStats(t);
-  dashedCircle(g, cx, cy, effectiveRange(state, t, st) * cell, PAL.navy, 1);
+  dashedCircle(g, cx, cy, effectiveRange(state, t, st) * cell, PAL.accent, 1);
   if (t.kind === 'beacon') dashedCircle(g, cx, cy, st.range * towerRangeMult(state) * cell, AURA_COLOR, 1);
 }
 
@@ -2529,7 +2529,7 @@ function drawEmpTag(g: Graphics, cx: number, cy: number, cell: number): void {
 /** An offline tower's marking: a desaturating wash over the body plus a small red crossed wrench. */
 function drawOfflineTag(g: Graphics, wrenchSprite: Sprite, cx: number, cy: number, cell: number, skipWrench = false): void {
   const half = cell / 2;
-  g.rect(cx - half, cy - half, cell, cell).fill({ color: 0x808080, alpha: 0.35 });
+  g.rect(cx - half, cy - half, cell, cell).fill({ color: PAL.shadow, alpha: 0.35 });
   if (skipWrench) return;
   const s = Math.max(3, Math.round(cell * 0.16));
   const x0 = Math.round(cx - half + 3);
@@ -2557,7 +2557,7 @@ function drawReticle(g: Graphics, state: RunState, board: { x: number; y: number
   const px = board.x + p.x * cell;
   const py = board.y + p.y * cell;
 
-  g.circle(px, py, 8).stroke({ width: 1, color: PAL.navy });
+  g.circle(px, py, 8).stroke({ width: 1, color: PAL.accent });
 
   const target =
     state.enemies.find((e) => e.id === p.targetId && !e.dead) ?? enemyAt(state, p.x, p.y);
@@ -2579,5 +2579,5 @@ function drawReticle(g: Graphics, state: RunState, board: { x: number; y: number
     g.moveTo(ex + dx, ey + dy).lineTo(ex + dx, ey + dy - sy * tick);
     g.moveTo(ex + dx, ey + dy).lineTo(ex + dx - sx * tick, ey + dy);
   }
-  g.stroke({ width: 1, color: PAL.navy });
+  g.stroke({ width: 1, color: PAL.accent });
 }

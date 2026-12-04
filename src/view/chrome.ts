@@ -27,25 +27,171 @@ export interface Rect {
   h: number;
 }
 
-export const PAL = {
-  desktop: 0x008080,
-  face: 0xc0c0c0,
-  light: 0xdfdfdf,
-  /** Slightly lighter than face, for a hovered button's bottom-right bevel. */
-  slight: 0xe0e0e0,
-  highlight: 0xffffff,
-  shadow: 0x808080,
-  dark: 0x000000,
-  titleInverse: 0xffffff,
-  title: 0x000080,
-  text: 0x000000,
-  teal: 0x008080,
-  maroon: 0x800000,
-  olive: 0x808000,
-  navy: 0x000080,
-  purple: 0x800080,
-  amber: 0x806000,
-} as const;
+export type ThemeId = 'win95' | 'winxp' | 'win7' | 'dos' | 'macos7';
+
+/** The 18 colour roles a theme must supply (docs/THEMES.md). */
+export interface Palette {
+  desktop: number;
+  face: number;
+  light: number;
+  slight: number;
+  highlight: number;
+  shadow: number;
+  dark: number;
+  text: number;
+  textDim: number;
+  title: number;
+  titleInverse: number;
+  accent: number;
+  tooltipFace: number;
+  ok: number;
+  warn: number;
+  danger: number;
+  amber: number;
+  purple: number;
+}
+
+/** Phase 3 reserved (docs/THEMES.md); empty for every theme this branch ships. */
+export interface EraRules {}
+
+export interface Theme {
+  id: ThemeId;
+  colors: Palette;
+  /** Phase 3 reserved: a theme and an era are the same selection, not two settings. */
+  era?: EraRules;
+}
+
+/** The five selectable themes, in menu order (docs/THEMES.md). */
+export const THEMES: Readonly<Record<ThemeId, Theme>> = {
+  win95: {
+    id: 'win95',
+    colors: {
+      desktop: 0x008080,
+      face: 0xc0c0c0,
+      light: 0xdfdfdf,
+      slight: 0xe0e0e0,
+      highlight: 0xffffff,
+      shadow: 0x808080,
+      dark: 0x000000,
+      text: 0x000000,
+      textDim: 0x808080,
+      title: 0x000080,
+      titleInverse: 0xffffff,
+      accent: 0x000080,
+      tooltipFace: 0xffffe1,
+      ok: 0x008080,
+      warn: 0x808000,
+      danger: 0x800000,
+      amber: 0x806000,
+      purple: 0x800080,
+    },
+  },
+  winxp: {
+    id: 'winxp',
+    colors: {
+      desktop: 0x3a6ea5,
+      face: 0xece9d8,
+      light: 0xffffff,
+      slight: 0xf5f2e8,
+      highlight: 0xffffff,
+      shadow: 0xa0a0a0,
+      dark: 0x000000,
+      text: 0x000000,
+      textDim: 0x7a7a7a,
+      title: 0x0054e3,
+      titleInverse: 0xffffff,
+      accent: 0x0054e3,
+      tooltipFace: 0xffffe1,
+      ok: 0x1a7f37,
+      warn: 0x9a6700,
+      danger: 0xb32020,
+      amber: 0x8a6d00,
+      purple: 0x7a2a7a,
+    },
+  },
+  win7: {
+    id: 'win7',
+    colors: {
+      desktop: 0x0a2a4a,
+      face: 0xf0f0f0,
+      light: 0xffffff,
+      slight: 0xfafafa,
+      highlight: 0xffffff,
+      shadow: 0xb0b0b0,
+      dark: 0x000000,
+      text: 0x000000,
+      textDim: 0x8a8a8a,
+      title: 0x1f1f1f,
+      titleInverse: 0xffffff,
+      accent: 0x1f5f9f,
+      tooltipFace: 0xf7f7f7,
+      ok: 0x1a7f37,
+      warn: 0x9a6700,
+      danger: 0xb32020,
+      amber: 0x8a6d00,
+      purple: 0x7a2a7a,
+    },
+  },
+  dos: {
+    id: 'dos',
+    colors: {
+      desktop: 0x000000,
+      face: 0x000000,
+      light: 0x00aa00,
+      slight: 0x00aa00,
+      highlight: 0x00ff00,
+      shadow: 0x005500,
+      dark: 0x00aa00,
+      text: 0x00ff00,
+      textDim: 0x008800,
+      title: 0x000000,
+      titleInverse: 0x00ff00,
+      accent: 0x00ff00,
+      tooltipFace: 0x000000,
+      ok: 0x00ff00,
+      warn: 0xaaaa00,
+      danger: 0xff5555,
+      amber: 0xffb000,
+      purple: 0xaa00aa,
+    },
+  },
+  macos7: {
+    id: 'macos7',
+    colors: {
+      desktop: 0xaaaaaa,
+      face: 0xdddddd,
+      light: 0xffffff,
+      slight: 0xeeeeee,
+      highlight: 0xffffff,
+      shadow: 0x808080,
+      dark: 0x000000,
+      text: 0x000000,
+      textDim: 0x808080,
+      title: 0x000000,
+      titleInverse: 0xffffff,
+      accent: 0x000080,
+      tooltipFace: 0xffffcc,
+      ok: 0x008000,
+      warn: 0x808000,
+      danger: 0x800000,
+      amber: 0x806000,
+      purple: 0x800080,
+    },
+  },
+};
+
+/** The menu order of the five themes (docs/THEMES.md). */
+export const THEME_ORDER: readonly ThemeId[] = ['win95', 'winxp', 'win7', 'dos', 'macos7'];
+
+/**
+ * The active theme's palette. Mutated in place by `setTheme` so every existing `PAL.*` read keeps
+ * working without an import change (docs/THEMES.md).
+ */
+export const PAL: Palette = { ...THEMES.win95.colors };
+
+export function setTheme(id: ThemeId): void {
+  Object.assign(PAL, THEMES[id].colors);
+}
 
 import { FONT, textWidth } from './metrics.ts';
 

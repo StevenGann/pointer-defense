@@ -542,10 +542,10 @@ export class MenuScreenView {
     this.title.text = t('shell.menu.wordmark');
     this.title.position.set(win.client.x + 30, win.wordmark.y + win.wordmark.h / 2);
     // pointer-arrow glyph to the left of the wordmark
-    g.poly([win.client.x + 8, win.wordmark.y + 4, win.client.x + 8, win.wordmark.y + 26, win.client.x + 14, win.wordmark.y + 21, win.client.x + 18, win.wordmark.y + 29, win.client.x + 22, win.wordmark.y + 26, win.client.x + 20, win.wordmark.y + 20, win.client.x + 27, win.wordmark.y + 20]).fill(PAL.navy);
+    g.poly([win.client.x + 8, win.wordmark.y + 4, win.client.x + 8, win.wordmark.y + 26, win.client.x + 14, win.wordmark.y + 21, win.client.x + 18, win.wordmark.y + 29, win.client.x + 22, win.wordmark.y + 26, win.client.x + 20, win.wordmark.y + 20, win.client.x + 27, win.wordmark.y + 20]).fill(PAL.accent);
 
     // 2 px navy rule with a 1 px highlight beneath.
-    g.rect(win.rule.x, win.rule.y, win.rule.w, 2).fill(PAL.navy);
+    g.rect(win.rule.x, win.rule.y, win.rule.w, 2).fill(PAL.accent);
     g.rect(win.rule.x, win.rule.y + 2, win.rule.w, 1).fill(PAL.highlight);
 
     // Menubar words: laid out from the right edge in RTL, so File is the far-right word (docs/RTL.md).
@@ -602,7 +602,7 @@ export class MenuScreenView {
         dottedLine(g, b.rect.x + b.rect.w - 3, b.rect.y + b.rect.h - 3, b.rect.x + 3, b.rect.y + b.rect.h - 3, PAL.dark);
         dottedLine(g, b.rect.x + 3, b.rect.y + b.rect.h - 3, b.rect.x + 3, b.rect.y + 3, PAL.dark);
       }
-      const glyphColor = hover === b.id && !b.disabled ? PAL.navy : PAL.text;
+      const glyphColor = hover === b.id && !b.disabled ? PAL.accent : PAL.text;
       drawButtonGlyph(g, b.id, b.rect.x + 16, b.rect.y + Math.floor(b.rect.h / 2), glyphColor);
       t.text = b.label;
       t.position.set(b.rect.x + 40, b.rect.y + Math.floor(b.rect.h / 2));
@@ -654,7 +654,7 @@ export class LoadDialogView {
   constructor() {
     this.title = makeText(t('shell.load.title'), PAL.titleInverse, true);
     this.field = makeText('', PAL.text);
-    this.status = makeText('', PAL.maroon);
+    this.status = makeText('', PAL.danger);
     this.ok = makeText(t('shell.load.ok'), PAL.text);
     this.cancel = makeText(t('shell.load.cancel'), PAL.text);
     this.title.anchor.set(0, 0.5);

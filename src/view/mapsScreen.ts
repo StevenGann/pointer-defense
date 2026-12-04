@@ -45,8 +45,6 @@ function darken8(color: number): number {
   return (r << 16) | (g << 8) | b;
 }
 
-const NO_BUILD_FLOOR = darken8(PAL.face);
-
 /** The fill colour for a thumbnail cell: the floor colour, darkened 8 % for a no-build tile. */
 export function thumbBase(cell: ThumbCell): string {
   switch (cell) {
@@ -55,7 +53,7 @@ export function thumbBase(cell: ThumbCell): string {
     case 'route':
       return css(PAL.shadow);
     case 'no-build':
-      return css(NO_BUILD_FLOOR);
+      return css(darken8(PAL.face));
     case 'spawn':
     case 'exit':
       // The spawn and exit sit on the route; the marker colour is drawn over this mid tone.
@@ -79,6 +77,11 @@ export function thumbCacheSize(): number {
   return thumbTextures.size;
 }
 
+/** Drop every cached thumbnail so a theme switch re-rasterises them in the new palette. */
+export function clearThumbCache(): void {
+  thumbTextures.clear();
+}
+
 /** Rasterise one level's cell description. Headless (no canvas) it returns a blank texture of the
  *  right size so the cache still exercises its one-per-id contract without a renderer. */
 function rasterizeThumb(level: Level): Texture {
@@ -95,7 +98,7 @@ function rasterizeThumb(level: Level): Texture {
         ctx.fillStyle = thumbBase(cell);
         ctx.fillRect(c * THUMB_CELL, r * THUMB_CELL, THUMB_CELL, THUMB_CELL);
         if (cell === 'spawn' || cell === 'exit') {
-          ctx.fillStyle = css(cell === 'spawn' ? PAL.title : PAL.maroon);
+          ctx.fillStyle = css(cell === 'spawn' ? PAL.title : PAL.danger);
           ctx.fillRect(c * THUMB_CELL + 1, r * THUMB_CELL + 1, THUMB_CELL - 2, THUMB_CELL - 2);
         }
       }
@@ -128,7 +131,7 @@ export class MapsScreenView {
   private maskKey = '';
 
   constructor() {
-    this.titleText = makeText(t('shell.maps.title'), PAL.navy, true);
+    this.titleText = makeText(t('shell.maps.title'), PAL.accent, true);
     this.titleText.anchor.set(0.5, 0.5);
     this.root.addChild(this.titleText);
 

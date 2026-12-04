@@ -25,6 +25,11 @@ export function modifierName(id: string): string {
   return t(`name.modifier.${id}`);
 }
 
+/** A theme's menu name ('Windows 95', 'MS-DOS') by id. */
+export function themeLabel(id: string): string {
+  return t(`menu.cheats.theme.${id}`);
+}
+
 /** The catalogue key a shipped map id resolves to (the ids are kebab-case, the keys camelCase). */
 const LEVEL_NAME_KEY: Readonly<Record<string, string>> = {
   corridor: 'level.corridor.name',

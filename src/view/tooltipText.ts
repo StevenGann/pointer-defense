@@ -46,6 +46,7 @@ import {
 } from '../core/pointer.ts';
 import { TICK_HZ } from '../core/time.ts';
 import type { Enemy } from '../core/enemies.ts';
+import { PAL } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 
 /**
@@ -58,10 +59,6 @@ import { t } from '../i18n/index.ts';
  * paint the "after" number of a delta in a distinct colour; `tooltipText` flattens a line back to
  * its plain text for assertions.
  */
-
-export const TOOLTIP_GOOD = 0x008000;
-/** The tooltip colour for a wave-gated purchase: the navy link blue. */
-export const TOOLTIP_BLUE = 0x000080;
 
 export interface TooltipSegment {
   text: string;
@@ -440,7 +437,7 @@ function fmt1(n: number): string {
 }
 
 function good(n: string): TooltipSegment {
-  return { text: n, color: TOOLTIP_GOOD };
+  return { text: n, color: PAL.ok };
 }
 
 /** "T{tier}" — the tier alone, without the kind's cap (docs/DETAIL-BRANCH-ROW.md §3). */
@@ -644,7 +641,7 @@ export function pointerTooltipLines(p: PointerState, salvage: number, wave: numb
 
   if (state.block === 'maxed') return [t('tooltip.maxLevel')];
   if (state.block === 'wave') {
-    return [[{ text: t('tooltip.needsWave', { wave: state.unlockWave! }), color: TOOLTIP_BLUE }]];
+    return [[{ text: t('tooltip.needsWave', { wave: state.unlockWave! }), color: PAL.accent }]];
   }
 
   const cost = state.cost;

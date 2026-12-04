@@ -171,10 +171,6 @@ export const ACH_SUMMARY_H = 18;
 export const ACH_FILTER_H = 22;
 export const ACH_BUTTON_H = 28;
 export const ACH_BUTTON_W = 64;
-/** Tooltip panel, matching the cream box the palette and tower tooltips use. */
-const TOOLTIP_FILL = 0xffffe1;
-const TOOLTIP_TEXT = 0x000000;
-const TOOLTIP_STATUS = 0x555555;
 const TOOLTIP_MAX_W = 230;
 const TOOLTIP_MIN_W = 130;
 
@@ -558,9 +554,9 @@ export class AchievementGridView {
     const padX = 6;
     const padY = 4;
     nameT.text = entry.name;
-    nameT.style.fill = TOOLTIP_TEXT;
+    nameT.style.fill = PAL.text;
     statusT.text = entry.earned ? (entry.earnedDate ? t('dlg.achievements.tooltipEarnedDate', { date: entry.earnedDate }) : t('dlg.achievements.tooltipEarned')) : t('dlg.achievements.tooltipLocked');
-    statusT.style.fill = TOOLTIP_STATUS;
+    statusT.style.fill = PAL.textDim;
 
     // The panel is sized from the name and the status line, then the description wraps *into* that
     // width. Sizing from the description first made it wrap at its own measured width, which is a
@@ -570,7 +566,7 @@ export class AchievementGridView {
       Math.max(TOOLTIP_MIN_W, Math.ceil(Math.max(nameT.width, statusT.width)) + padX * 2 + 4),
     );
     descT.style.wordWrap = true;
-    descT.style.fill = TOOLTIP_TEXT;
+    descT.style.fill = PAL.text;
     descT.style.wordWrapWidth = width - padX * 2;
     descT.text = entry.description;
     const descH = Math.max(12, descT.height);
@@ -582,8 +578,8 @@ export class AchievementGridView {
     const ty = Math.min(Math.max(al.window.y + 4, cell.y), al.window.y + al.window.h - height - 4);
 
     // The same cream panel the rest of the game uses, so a tooltip reads as a tooltip.
-    g.rect(tx, ty, width, height).fill(TOOLTIP_FILL);
-    g.rect(tx, ty, width, height).stroke({ width: 1, color: TOOLTIP_TEXT });
+    g.rect(tx, ty, width, height).fill(PAL.tooltipFace);
+    g.rect(tx, ty, width, height).stroke({ width: 1, color: PAL.text });
 
     nameT.position.set(tx + padX, ty + padY);
     descT.position.set(tx + padX, ty + padY + nameT.height + 2);

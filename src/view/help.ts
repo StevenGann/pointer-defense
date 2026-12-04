@@ -938,7 +938,7 @@ export class HelpView {
     this.searchFieldText.anchor.set(0, 0.5);
     this.reasonText = makeText('', FONT_SIZE.small, false, PAL.text);
     this.reasonText.anchor.set(0, 0.5);
-    this.tooltipText = makeText('', FONT_SIZE.small, false, 0x000000);
+    this.tooltipText = makeText('', FONT_SIZE.small, false, PAL.text);
     this.tooltipText.anchor.set(0, 0.5);
 
     this.artBase.anchor.set(0.5, 0.5);
@@ -1226,8 +1226,8 @@ export class HelpView {
     if (ty + boxH > win.y + win.h) ty = hoverY - 14 - boxH;
     if (tx < win.x) tx = win.x;
     if (ty < win.y) ty = win.y;
-    og.rect(tx, ty, boxW, boxH).fill(0xffffe1);
-    og.rect(tx, ty, boxW, boxH).stroke({ width: 1, color: 0x000000 });
+    og.rect(tx, ty, boxW, boxH).fill(PAL.tooltipFace);
+    og.rect(tx, ty, boxW, boxH).stroke({ width: 1, color: PAL.text });
     this.tooltipText.position.set(tx + padX, ty + padY + Math.floor(FONT_SIZE.small / 2));
   }
 
@@ -1341,7 +1341,7 @@ export class HelpView {
     }
 
     this.heading.text = page.title;
-    this.heading.style.fill = PAL.navy;
+    this.heading.style.fill = PAL.accent;
     this.heading.style.fontWeight = 'bold';
     this.heading.style.fontSize = 16;
     this.heading.position.set(hl.pageText.x, hl.pageText.y - scrollOffset);

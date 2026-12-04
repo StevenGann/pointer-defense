@@ -32,7 +32,6 @@ const ROW_GAP = 0; // two rows must fill the 44 px of title plus menu strip exac
 const SHIELD_H = 4;
 const HEALTH_H = 5;
 const MAX_BARS = 3;
-const PANEL_FACE = PAL.face;
 const PANEL_WELL = 0x101010;
 const GIMMICK_COLOR = 0x9aa0a6;
 
@@ -335,7 +334,6 @@ const NAME_STYLE = {
   fontFamily: FONT,
   fontSize: FONT_SIZE.small,
   fontWeight: 'bold' as const,
-  fill: PAL.highlight,
   letterSpacing: 1,
 };
 
@@ -370,7 +368,7 @@ export class BossBarView {
     for (let i = 0; i < MAX_BARS; i++) {
       const shadow = new Text({ text: '', style: { ...NAME_STYLE, fill: PAL.dark } });
       shadow.anchor.set(0, 0);
-      const name = new Text({ text: '', style: NAME_STYLE });
+      const name = new Text({ text: '', style: { ...NAME_STYLE, fill: PAL.highlight } });
       name.anchor.set(0, 0);
       const tag = new Text({ text: '', style: TAG_STYLE });
       tag.anchor.set(0, 0);
@@ -456,7 +454,7 @@ export class BossBarView {
 
   /** The panel: a raised face border around a sunken dark well, like the rest of the chrome. */
   private drawPanel(g: Graphics, p: { x: number; y: number; w: number; h: number }): void {
-    g.rect(p.x, p.y, p.w, p.h).fill({ color: PANEL_FACE });
+    g.rect(p.x, p.y, p.w, p.h).fill({ color: PAL.face });
     g.rect(p.x, p.y, p.w, 1).fill({ color: PAL.highlight });
     g.rect(p.x, p.y, 1, p.h).fill({ color: PAL.highlight });
     g.rect(p.x, p.y + p.h - 1, p.w, 1).fill({ color: PAL.dark });

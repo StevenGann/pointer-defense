@@ -168,7 +168,7 @@ export class EditorView {
     this.paletteTexts = EDITOR_TOOLS.map((t) => makeText(TOOL_NAMES[t], PAL.text));
     this.toolbarTexts = TOOLBAR_ACTIONS.map((a) => makeText(TOOLBAR_LABELS[a], PAL.text, false, FONT_SIZE.small));
     this.startText = makeText(t('dlg.editor.start'), PAL.title, true);
-    this.exitText = makeText(t('dlg.editor.exit'), PAL.maroon, true);
+    this.exitText = makeText(t('dlg.editor.exit'), PAL.danger, true);
     this.exitButtonText = makeText(t('menu.file.exit'), PAL.text, false, FONT_SIZE.small);
     this.statusText = makeText('', PAL.text, false, FONT_SIZE.small);
     this.toggleTitle = makeText(t('dlg.editor.shutter'), PAL.text, true, FONT_SIZE.small);
@@ -283,7 +283,7 @@ export class EditorView {
       this.statusText.style.fill = PAL.title;
     } else if (problem !== null) {
       this.statusText.text = problem;
-      this.statusText.style.fill = PAL.maroon;
+      this.statusText.style.fill = PAL.danger;
     } else if (model.tool === 'no-build') {
       this.statusText.text = t('shell.editor.tool.noBuildHint');
       this.statusText.style.fill = PAL.text;
