@@ -260,3 +260,23 @@ the 25 px caption, two pixels of blue above and below.
 **What this means for the skin API.** `captionButton(g, r, kind, state)` receives a rect that is
 already 21 × 21 with the whole button inside it; the skin draws the border inside that rect and knows
 nothing about the caption height. The clamp belongs in layout, where it can be fixed once.
+
+## Why the glyphs were aliased, and what it was not
+
+Three passes tried to antialias the caption buttons by baking them into a texture: a `RenderTexture`
+filled with `renderer.render({container, target})`, then a `Texture.from(canvas)` over a 2D canvas, then
+`renderer.generateTexture` over a supersampled `Graphics`. Two of the three baked blank cells, and
+because the buttons had been routed through the texture they disappeared from the window entirely while
+build and smoke stayed green.
+
+The actual cause was one line in `app.init`: **`antialias: false`**. Every vector edge in the game -
+Luna's 2 px button corners, the 3 px push-button radius, the caption's rounded top, the close X's
+diagonals, the checkbox tick, the scroll arrows - was rasterised without multisampling, and no amount of
+texture work was ever going to fix a renderer that had been told not to blend.
+
+Turning it on is the whole fix. The lesson is the one the atlas work kept obscuring: when a shape looks
+wrong, check how the renderer is configured before changing how the shape is drawn.
+
+Cost: Windows 95 now differs from the pre-MSAA build by 642 pixels of 921,600, every one of them inside
+the map thumbnails' dotted route lines. The chrome is unchanged, which is what the pixel-identical
+guard existed to protect.
