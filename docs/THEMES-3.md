@@ -280,3 +280,14 @@ wrong, check how the renderer is configured before changing how the shape is dra
 Cost: Windows 95 now differs from the pre-MSAA build by 642 pixels of 921,600, every one of them inside
 the map thumbnails' dotted route lines. The chrome is unchanged, which is what the pixel-identical
 guard existed to protect.
+
+### Why the bakes were blank
+
+Worth recording, because two passes died on it: `renderer.generateTexture` **overrides the root
+transform of the object it bakes**. A `Graphics` drawn at 84 × 84 is rendered at 21 × 21 when its own
+scale carries the supersampling factor, so the cell comes out blank at the target resolution. The scale
+has to sit on a child node with the target as the root. With that corrected, a per-cell bake returns
+real pixels and `extract.pixels()` can prove it before anything is blitted.
+
+None of this was needed in the end - `antialias: false` was the real fault - but the transform rule is
+the reason the atlas looked like a haunted texture rather than a code bug.
