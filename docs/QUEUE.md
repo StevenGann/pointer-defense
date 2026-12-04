@@ -13,7 +13,16 @@ not count, and the one after it is taken instead.
 
 ## Doing
 
-Nothing. Themes 2a shipped; phase 2b and the translation review are both blocked on people.
+### 1. Themes — Windows XP, properly
+
+- **Why:** the XP theme recolours a 95 window. Luna's caption gradient, rounded corners, glossy
+  caption buttons and amber hover ring are the things that make it recognisable, and none of them
+  are colours.
+- **Spec:** `docs/THEMES-3.md`.
+- **Done when:** XP has a 3-stop caption gradient, rounded top corners, 21 px caption buttons,
+  Trebuchet MS captions and Luna's push-button/field grammar; the amber hover ring fires with the
+  face unchanged; 95 and System 7 are untouched; a screenshot is compared against a reference and
+  the differences named; build, smoke and deploy verified.
 
 ## Next
 

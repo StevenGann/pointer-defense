@@ -1,0 +1,162 @@
+# THEMES — XP, properly
+
+The Windows XP theme currently recolours a Windows 95 window blue. It does that because phase 1 only
+had a palette, and phase 2a gave it a font and a title height. Neither touched the things that make
+Luna recognisable: the caption is a *gradient with a specular band*, the window's top corners are
+round, the caption buttons are 21 px glossy lozenges in blue and red, and a button's identity is a
+rounded rectangle with an amber hover ring rather than a bevel.
+
+This document is the contract for making XP look like XP, and nothing else. One theme at a time.
+
+## Where the numbers come from
+
+The primary source is `luna.msstyles` from Windows XP Professional SP3 (5.1.2600.5512) — its INI
+sections and 558 lossless bitmaps, as catalogued by the libwinui Luna reference. The 2001 *Windows XP
+Visual Guidelines* corroborate the type and the colour semantics, and WPF's
+`PresentationFramework.Luna` corroborates the geometries. Where the shipped style and a later
+reconstruction disagree, the style wins; where the style declares nothing (the two-dimensional
+gloss on the caption buttons), that is stated as an approximation rather than passed off as a
+measurement.
+
+Three facts worth carrying into the implementation because they are the commonly-wrong ones:
+
+- **The hover ring is amber, and the button face does not change.** `#FFF0CF → #FDD98C → #F8B330 →
+  #E59700`, 2 px, inset 2. Reproductions that lighten the whole button are wrong.
+- **The caption gradient is not two stops.** It rises from `#0055E5` to a peak of `#026AFE` about
+  two thirds of the way down, then falls to `#0043CF`. A linear two-stop ramp reads flat and is the
+  single biggest tell.
+- **Luna's dark shadow is not black.** It is `#716F64`, a warm grey that belongs to the face. Our
+  current XP theme uses `#000000` and that alone makes every border read as Windows 95.
+
+## The gap, as it stands
+
+| Role | Our `winxp` today | Luna Blue |
+|---|---|---|
+| `desktop` | `#3a6ea5` | `#004E98` |
+| `face` | `#ece9d8` | `#ECE9D8` |
+| `light` | `#ffffff` | `#F1EFE2` |
+| `shadow` | `#a0a0a0` | `#ACA899` |
+| `dark` | `#000000` | `#716F64` |
+| `textDim` | `#7a7a7a` | `#ACA899` (system) / `#A1A192` (disabled control) |
+| `title` | `#0054e3` flat | gradient `#0055E5 → #026AFE → #0043CF` |
+| `accent` | `#0054e3` | `#316AC5` |
+| `titleH` | 24 | 25 |
+| caption box | 17 × 15 bevel | 21 × 21 glossy, 4 px inset, 3 px gaps |
+| caption font | Tahoma bold | Trebuchet MS Bold 10 pt |
+| frame | 2 px bevel | 5 px painted, darker on the right |
+
+## Model changes
+
+Two fields, one new chrome style.
+
+```ts
+export interface Theme {
+  // ...existing
+  /** A second face for the caption. Falls back to `font` when absent. */
+  captionFont?: string;
+  /** The caption's three stops when the style paints a gradient. */
+  caption?: { top: number; peak: number; foot: number; peakAt: number };
+  /** 1,1 offset colour behind the caption text. */
+  captionShadow?: number;
+}
+
+export type ChromeStyle = 'bevel' | 'rule' | 'box' | 'luna';
+```
+
+XP keeps `chrome: 'luna'`. Windows 7 will want its own later; Windows 95 stays on `bevel`.
+
+## Drawing the Luna window
+
+**Frame.** Five pixels of face-coloured frame around the client, drawn as edge strips: the left strip
+one step lighter than the right, because Luna's light comes from the upper left. That asymmetry is
+most of why a flat rectangle reads wrong.
+
+**Top corners.** Rounded, five rows. Draw the frame and caption inside a clip that removes the corner
+pixels — row `y` insets `x` by `5 - y` on both sides for the first five rows. A window of this game's
+size sits on a flat desktop colour, so painting the corner pixels with `PAL.desktop` is equivalent
+and simpler than a mask.
+
+**Caption.** Fill with the three-stop gradient across `titleH` (25 px): `#0055E5` at row 0, `#026AFE`
+at 66%, `#0043CF` at the last row. In Pixi this is 25 one-pixel rows, which is cheap and exact — do
+not build a texture per theme switch.
+
+Caption text: `captionFont` (Trebuchet MS Bold 13 px), white, with a 1,1 shadow in `#0A1883` drawn as
+the same string offset by one pixel before the white one.
+
+**Caption buttons.** 21 × 21, 3 px gaps, 4 px from the right edge of the caption, rounded to 3 px.
+Glyphs are white, 9 px, centred: a horizontal bar, a square, an X. Close sits rightmost.
+
+The faces are painted art in the style and it does not declare their shading, so these are fitted
+values to be corrected against a reference by eye:
+
+| Button | Normal | Hot | Pressed |
+|---|---|---|---|
+| Minimise, Maximise | `#93BDEA → #2B62C4 → #123E8C` | lighten each stop ~12% | `#1B3E7A → #0F2A5C` |
+| Close | `#E0A18C → #C5452B → #9C2B15` | lighten each stop ~12% | `#8E2413 → #6B1A0D` |
+
+Each carries a 1 px border one step darker than its foot, and a 1 px light line along the top third
+of its left edge as the specular.
+
+**Push buttons and fields.** A Luna button is a 3 px-rounded rectangle, not a bevel:
+
+- face `#FCFCFB → #F3F3EF → #ECEBE6`, border `#003C74`, radius 3
+- hot: face unchanged, plus the amber ring above at 2 px inset 2
+- pressed: `#D1CCC1` at the top falling to `#F2F1EE`, no ring
+- disabled: `#F5F4EA`, border `#C9C7BA`, text `#A1A192`
+
+Fields (list panels, the map list, text wells) become a single 1 px `#7F9DB9` border on white. Luna
+has no sunken bevel on a field at all — that is the difference between 95 and XP in one control.
+
+**Menus.** Bar on `#ECE9D8`; the dropdown is white with a 1 px `#ACA899` border, and the hover row is
+`#316AC5` with white text. No bevels.
+
+**Selection.** `#316AC5` everywhere the game marks a selected row, tile or tab.
+
+## What this changes outside the chrome
+
+`bevel()` gains a fourth branch, and the branch is not a frame — it is a rounded rectangle with a
+ramp. Callers that pass `face` keep working; callers that rely on a 2 px bevel for a *field* have to
+be told apart from callers that want a *button*. Concretely: `board.ts`'s sunken board well, the HUD
+status panes and the map-list frame are fields and become 1 px `#7F9DB9`; everything that is a button
+becomes the rounded ramp above.
+
+That distinction needs a small API change: `bevel(g, r, raised, face)` becomes
+`frame(g, r, kind, face)` with `kind: 'raised' | 'sunken' | 'field'`. Leave `bevel` as a thin wrapper
+so phase 2a's three styles keep their call sites, and let `luna` read `kind`.
+
+## Type
+
+`captionFont: "'Trebuchet MS', Tahoma, sans-serif"` at 13 px bold. Body stays Tahoma. Trebuchet MS is
+not on every Linux box, so the fallback chain matters and the screenshot pass has to confirm what
+actually rendered — if it falls back to Tahoma the caption loses a good part of the era.
+
+## Metrics
+
+`titleH` 25, `controlBoxW/H` 21/21, `menuH` 22, `statusH` 22, `tabH` 20, `listScrollW` 17 (Luna's
+scroll bar is 17 px), `listHeaderH` 18, `windowMargin` 20.
+
+## Smoke assertions
+
+1. `THEMES.winxp.chrome === 'luna'`, `caption` has all four fields, `captionFont` is set.
+2. `setTheme('winxp')` sets `TITLE_H === 25` and `CONTROL_BOX_W === 21`, and `setTheme('win95')`
+   restores 22 and 16.
+3. The caption gradient function returns the three declared stops at 0, `peakAt` and 1, and is
+   monotone between them.
+4. `frameKind` classification: the board well, the status panes and the map list resolve to `field`;
+   a HUD tower button resolves to `raised`.
+5. Windows 95 and System 7 render exactly as they do today — the existing screenshot diff is the
+   test, not an assertion.
+
+## Definition of done
+
+- A screenshot of XP beside a reference Luna window at the same window size, and the differences
+  named rather than glossed.
+- Windows 95 and System 7 unchanged by the refactor.
+- The amber hover ring fires on the caption buttons and on HUD buttons, with the face staying put.
+- Build, smoke, deploy verified.
+
+## Out of scope
+
+The taskbar, the Start button, notification area, icons, sounds, and the nine-grid fidelity of the
+original bitmaps. XP's *layout* rules (dialog units, 7 DLU margins) are also out: this is a look, and
+the game's layout is its own.
