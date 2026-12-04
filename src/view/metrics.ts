@@ -14,7 +14,13 @@ import { Text } from 'pixi.js';
  * `文件` measured as two Latin characters when it draws as two squares.
  */
 
-export const FONT = 'Tahoma, Verdana, Geneva, sans-serif';
+export let FONT = 'Tahoma, Verdana, Geneva, sans-serif';
+
+/** Swap the active typeface and drop the measured-width cache, whose key includes the family. */
+export function setFontStack(stack: string): void {
+  FONT = stack;
+  clearTextWidthCache();
+}
 
 const TEXT_WIDTH_CACHE_MAX = 256;
 const cache = new Map<string, number>();

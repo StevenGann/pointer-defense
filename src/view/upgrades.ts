@@ -1,12 +1,14 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
   bevel,
+  CHROME,
   computeListView,
   computeStatusBar,
   computeTabStrip,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
   drawListView,
+  drawRuleTitlePlate,
   drawStatusBar,
   drawTabStrip,
   drawWindowChrome,
@@ -335,7 +337,7 @@ export class UpgradesView {
   private readonly iconLayer = new Container();
 
   constructor() {
-    this.titleText = makeText(t('dlg.upgrades.title'), FONT_SIZE.body, true, PAL.titleInverse);
+    this.titleText = makeText(t('dlg.upgrades.title'), FONT_SIZE.body, true, PAL.text);
     this.descText = makeText('', FONT_SIZE.small, false, PAL.text);
     this.descText.style.fontStyle = 'italic';
     this.okText = makeText(t('dlg.upgrades.ok'), FONT_SIZE.body, false, PAL.text);
@@ -426,11 +428,18 @@ export class UpgradesView {
 
     const ul = computeUpgradesLayout(l, s, session.tab, session.scroll);
 
-    drawWindowChrome(g, ul.window, { close: true, minimize: false, maximize: false });
+    const chromeGeom = drawWindowChrome(g, ul.window, { close: true, minimize: false, maximize: false });
     this.titleText.text = t('dlg.upgrades.title');
-    const tp = textX(ul.titleBar, 'start');
-    this.titleText.anchor.x = tp.anchor;
-    this.titleText.position.set(tp.x, ul.titleBar.y + TITLE_H / 2);
+    this.titleText.style.fill = chromeGeom.titleTextColor;
+    if (CHROME === 'rule') {
+      this.titleText.anchor.x = 0;
+      const pos = drawRuleTitlePlate(g, ul.titleBar, this.titleText.text);
+      this.titleText.position.set(pos.x, pos.y);
+    } else {
+      const tp = textX(ul.titleBar, 'start');
+      this.titleText.anchor.x = tp.anchor;
+      this.titleText.position.set(tp.x, ul.titleBar.y + TITLE_H / 2);
+    }
 
     // Toolbar.
     g.rect(ul.toolbar.x, ul.toolbar.y, ul.toolbar.w, ul.toolbar.h).fill(PAL.face);

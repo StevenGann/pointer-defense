@@ -1,10 +1,12 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
   bevel,
+  CHROME,
   CODE_FONT,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
   dottedLine,
+  drawRuleTitlePlate,
   drawStatusBar,
   drawTabStrip,
   drawWindowChrome,
@@ -928,7 +930,7 @@ export class HelpView {
   private readonly artTurret = new Sprite();
 
   constructor() {
-    this.titleText = makeText(t('screen.help.title'), FONT_SIZE.body, true, PAL.titleInverse);
+    this.titleText = makeText(t('screen.help.title'), FONT_SIZE.body, true, PAL.text);
     this.titleText.anchor.set(0, 0.5);
     this.statusText = makeText('', FONT_SIZE.small, false, PAL.text);
     this.statusText.anchor.set(0, 0.5);
@@ -1035,11 +1037,18 @@ export class HelpView {
     const hover = helpHitAt(hl, rows, hoverX, hoverY);
 
     // Frame, title bar and close box.
-    drawWindowChrome(g, hl.window, { close: true, minimize: false, maximize: false });
+    const chromeGeom = drawWindowChrome(g, hl.window, { close: true, minimize: false, maximize: false });
     this.titleText.text = t('screen.help.title');
-    const tp = textX(hl.title, 'start');
-    this.titleText.anchor.x = tp.anchor;
-    this.titleText.position.set(tp.x, hl.title.y + Math.floor(TITLE_H / 2));
+    this.titleText.style.fill = chromeGeom.titleTextColor;
+    if (CHROME === 'rule') {
+      this.titleText.anchor.x = 0;
+      const pos = drawRuleTitlePlate(g, hl.title, this.titleText.text);
+      this.titleText.position.set(pos.x, pos.y);
+    } else {
+      const tp = textX(hl.title, 'start');
+      this.titleText.anchor.x = tp.anchor;
+      this.titleText.position.set(tp.x, hl.title.y + Math.floor(TITLE_H / 2));
+    }
 
     // Toolbar: flat 24 px buttons with drawn glyphs, left to right.
     g.rect(hl.toolbar.x, hl.toolbar.y, hl.toolbar.w, hl.toolbar.h).fill(PAL.face);

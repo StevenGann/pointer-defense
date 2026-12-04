@@ -457,7 +457,7 @@ function drawCursorArrow(): void {
     cursor.height = 16;
     cursor.rotation = 0;
     cursor.alpha = 1;
-    cursor.tint = 0xffffff;
+    cursor.tint = PAL.cursor;
     cursor.visible = true;
     cursorFallback.visible = false;
   } else {
@@ -479,7 +479,7 @@ function drawCursorHelp(): void {
     cursor.height = 16;
     cursor.rotation = 0;
     cursor.alpha = 1;
-    cursor.tint = 0xffffff;
+    cursor.tint = PAL.cursor;
     cursor.visible = true;
     cursorFallback.visible = false;
   } else {
@@ -858,8 +858,13 @@ function applyTheme(id: ThemeId): void {
   if (profile.theme === id) return;
   profile.theme = id;
   saveProfile(profile);
-  setTheme(id);
-  rebuildChromeAndView();
+  setTheme(id);                                    // palette, font, metrics first
+  const applied = effectiveScale();
+  layout = computeLayout(app.screen.width / applied, app.screen.height / applied); // then geometry
+  root.scale.set(applied);
+  syncViewport();
+  helpSession.reclamp(layout);
+  rebuildChromeAndView();                          // then draw, with the new numbers
   hud.showNotice(themeLabel(id));
 }
 

@@ -1,13 +1,16 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import {
   bevel,
+  CHROME,
   computeListView,
   computeStatusBar,
   computeTabStrip,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
   dottedLine,
+  drawCheckbox,
   drawListView,
+  drawRuleTitlePlate,
   drawStatusBar,
   drawTabStrip,
   drawWindowChrome,
@@ -388,7 +391,7 @@ export class RestoreView {
   private readonly statusTexts: Text[] = [];
 
   constructor() {
-    this.titleText = makeText(t('dlg.restore.title'), FONT_SIZE.body, true, PAL.titleInverse);
+    this.titleText = makeText(t('dlg.restore.title'), FONT_SIZE.body, true, PAL.text);
     this.titleText.anchor.set(0, 0.5);
     this.payoutText = makeText('', FONT_SIZE.small, false, PAL.text);
     this.payoutText.anchor.set(0, 0.5);
@@ -454,11 +457,18 @@ export class RestoreView {
     }
 
     const rl = computeRestoreLayout(l, profile, s, session);
-    drawWindowChrome(g, rl.window, { close: true, minimize: false, maximize: false });
+    const chromeGeom = drawWindowChrome(g, rl.window, { close: true, minimize: false, maximize: false });
     this.titleText.text = t('dlg.restore.title');
-    const tp = textX(rl.titleBar, 'start');
-    this.titleText.anchor.x = tp.anchor;
-    this.titleText.position.set(tp.x, rl.titleBar.y + TITLE_H / 2);
+    this.titleText.style.fill = chromeGeom.titleTextColor;
+    if (CHROME === 'rule') {
+      this.titleText.anchor.x = 0;
+      const pos = drawRuleTitlePlate(g, rl.titleBar, this.titleText.text);
+      this.titleText.position.set(pos.x, pos.y);
+    } else {
+      const tp = textX(rl.titleBar, 'start');
+      this.titleText.anchor.x = tp.anchor;
+      this.titleText.position.set(tp.x, rl.titleBar.y + TITLE_H / 2);
+    }
 
     drawTabStrip(g, rl.tabStrip, [t('dlg.restore.tabRestore'), t('dlg.restore.tabSpecs'), t('dlg.restore.tabTree')], session.tab === 'restore' ? 0 : session.tab === 'specs' ? 1 : 2);
     for (let i = 0; i < rl.tabs.length; i++) {
@@ -599,12 +609,7 @@ export class RestoreView {
       } else {
         const node = row.node!;
         const cb = row.checkbox!;
-        if (row.owned) {
-          g.rect(cb.x, cb.y, cb.w, cb.h).fill(PAL.accent);
-          g.rect(cb.x, cb.y, cb.w, cb.h).stroke({ width: 1, color: PAL.dark });
-        } else {
-          bevel(g, cb, false, PAL.highlight);
-        }
+        drawCheckbox(g, cb, { filled: row.owned });
         if (firstNodeY < 0) firstNodeY = cb.y + 6;
         lastNodeY = cb.y + 6;
         const t = this.rowTextAt(ti++);

@@ -128,7 +128,7 @@ import { appendRun, appendDailyRun, buildRunRecord, runTotals, bestByMap } from 
 import { buildRecordsRows, totalsLine, bestByMapLine, computeRecordsLayout, recordsHitAt, formatRecordDate, outcomeLabel } from '../src/view/records.ts';
 import { captureRun, restoreRun, loadRunSave, saveRun, clearRunSave, hasRunSave, RUN_SAVE_KEY } from '../src/core/runsave.ts';
 import { computeMenuScreen, menuButtonAt, computeMenuWindow, computeMenuAnim, marqueeMaskRect } from '../src/view/menuScreen.ts';
-import { computeMapGrid, clampMapScroll, scrollForFocus, mapCardAt, moveMapFocus, mapGalleryKey, mapFocusForId, mapLevelAt, mapGridMetrics, MAP_CARD_W, MAP_CARD_H, MAP_CARD_GAP, MAP_GRID_COLS, MAP_SCROLL_W, MAP_NAME_SIZE, MAP_HISTORY_SIZE } from '../src/view/mapSelect.ts';
+import { computeMapGrid, clampMapScroll, scrollForFocus, mapCardAt, moveMapFocus, mapGalleryKey, mapFocusForId, mapLevelAt, mapGridMetrics, MAP_CARD_W, MAP_CARD_H, MAP_CARD_GAP, MAP_GRID_COLS, MAP_NAME_SIZE, MAP_HISTORY_SIZE } from '../src/view/mapSelect.ts';
 import { thumbnailTexture, thumbCacheSize, thumbBase } from '../src/view/mapsScreen.ts';
 import { levelThumbnail } from '../src/core/thumb.ts';
 import { MAP_SAVE_KEY, rememberMap, readRememberedMap } from '../src/core/mapSave.ts';
@@ -139,7 +139,7 @@ import { ACHIEVEMENTS } from '../src/core/achievements.ts';
 import { restartWindows, creditDefeat, restartPointsGained, checkAchievements, enterEndless, pointerDamageMult, towerCost, overclockCap, towerIntervalTicks } from '../src/core/state.ts';
 import { cheatsEnabled, setCheatsUnlocked, advanceKonami, KONAMI_SEQUENCE, SPAWN_KINDS, spawnKindLabel } from '../src/core/cheats.ts';
 import { dashRects, offsetSegment, routeOffset } from '../src/view/route.ts';
-import { enemyDrawOrder, popupCloseHit, popupCloseRect, popupWindowRect, POPUP_TITLE_H, POPUP_CLOSE_W, POPUP_CLOSE_H } from '../src/view/popupEnemy.ts';
+import { enemyDrawOrder, popupCloseHit, popupCloseRect, popupTitleH, popupWindowRect } from '../src/view/popupEnemy.ts';
 import { adCloseRect, wrapAdTip, adRewardLineY, adTipMaxWidth, adProgressRect, adProgressFillRect } from '../src/view/ad.ts';
 import {
   hatchSegments,
@@ -157,7 +157,7 @@ import {
 import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
-import { computeLayout, computeWindowChromeGeom, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, FONT_SIZE, menuItems, menuNameAt, menuWordRects } from '../src/view/chrome.ts';
+import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
@@ -3215,8 +3215,8 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   const board = { x: 0, y: 0, cell: 28 };
   const win = popupWindowRect(popup, board);
   const close = popupCloseRect(popup, board);
-  check(close.w === POPUP_CLOSE_W && close.h === POPUP_CLOSE_H,
-    `close box is ${POPUP_CLOSE_W}x${POPUP_CLOSE_H} px (${close.w}x${close.h})`);
+  check(close.w === CONTROL_BOX_W && close.h === CONTROL_BOX_H,
+    `close box is ${CONTROL_BOX_W}x${CONTROL_BOX_H} px (${close.w}x${close.h})`);
 
   const body = { x: win.x + 6, y: win.y + win.h - 4 };
   check(!popupCloseHit(popup, board, body.x, body.y), 'clicking the window body is not the close box');
@@ -4967,9 +4967,10 @@ function cursorTower(tier, branch) {
   check(TITLE_H === 22, 'the main window title bar is 22 px');
   check(FONT_SIZE.body === 13, 'the main window body text is 13 px');
 
-  check(POPUP_TITLE_H === TITLE_H, 'pop-up enemy title bar equals the main window 22 px');
+  check(popupTitleH({ x: 0, y: 0, w: 200, h: 200 }) === TITLE_H, 'pop-up enemy title bar equals the main window 22 px');
+  const popupClose = popupCloseRect(createEnemy(1, 'popup', 1, SPAWN, EXIT), { x: 0, y: 0, cell: 28 });
   check(
-    POPUP_CLOSE_W === CONTROL_BOX_W && POPUP_CLOSE_H === CONTROL_BOX_H,
+    popupClose.w === CONTROL_BOX_W && popupClose.h === CONTROL_BOX_H,
     `pop-up enemy close box equals the main window's ${CONTROL_BOX_W}x${CONTROL_BOX_H}`,
   );
 }
@@ -15196,7 +15197,7 @@ function dailyState(date) {
   setDirection('rtl');
   const rtl = computeMapGrid(client, 26, 0);
   check(rtl.scrollbar.x === client.x, 'scroll: RTL puts the scrollbar on the client left edge');
-  check(rtl.scrollbar.x + rtl.scrollbar.w === client.x + MAP_SCROLL_W, 'scroll: RTL scrollbar is one reserved column wide');
+  check(rtl.scrollbar.x + rtl.scrollbar.w === client.x + LIST_SCROLL_W, 'scroll: RTL scrollbar is one reserved column wide');
   setDirection('ltr');
   const ltr = computeMapGrid(client, 26, 0);
   check(ltr.scrollbar.x + ltr.scrollbar.w === client.x + client.w, 'scroll: LTR puts the scrollbar on the client right edge');
@@ -15701,6 +15702,74 @@ const pageText = (id) => pageById(id).body.join('\n');
   for (const id of THEME_ORDER) setTheme(id);
   setTheme('win95');
   check(s.tick === tickBefore && s.rng === rngBefore, 'themes: a full theme round trip leaves tick count and RNG seed unchanged');
+}
+
+// --- Themes, phase 2a (docs/THEMES-2.md) --------------------------------------------------------
+{
+  // 1. Every theme defines font, chrome, metrics and a cursor colour; every metric is a positive
+  // integer and controlBoxW >= 10.
+  const METRIC_KEYS = ['titleH', 'menuH', 'statusH', 'controlBoxW', 'controlBoxH', 'tabH', 'listScrollW', 'listHeaderH', 'windowMargin'];
+  let complete = true;
+  for (const id of THEME_ORDER) {
+    const theme = THEMES[id];
+    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box'].includes(theme.chrome)) complete = false;
+    if (typeof theme.colors.cursor !== 'number') complete = false;
+    for (const k of METRIC_KEYS) {
+      const v = theme.metrics[k];
+      if (!Number.isInteger(v) || v <= 0) complete = false;
+    }
+    if (theme.metrics.controlBoxW < 10) complete = false;
+  }
+  check(complete, 'themes 2a: every theme defines font, chrome, metrics and a cursor colour, with positive-integer metrics');
+
+  // 2. setTheme('dos') makes TITLE_H === 20 and FONT contain 'Courier'; setTheme('win95') restores them.
+  setTheme('dos');
+  check(TITLE_H === 20 && FONT.includes('Courier'), 'themes 2a: setTheme("dos") sets TITLE_H 20 and a Courier font');
+  setTheme('win95');
+  check(TITLE_H === 22 && FONT.includes('Tahoma'), 'themes 2a: setTheme("win95") restores TITLE_H 22 and a Tahoma font');
+
+  // 3. computeLayout(1280, 720) gives the DOS body a different height from the Windows 95 body.
+  setTheme('dos');
+  const dosBody = computeLayout(1280, 720).client.h;
+  setTheme('win95');
+  const win95Body = computeLayout(1280, 720).client.h;
+  check(dosBody !== win95Body, `themes 2a: DOS and Windows 95 bodies differ (${dosBody} vs ${win95Body})`);
+
+  // 4. computeTitleControls for macos7 puts close in the left half and has no minimise; win95 puts close in the right half.
+  const titleRect = { x: 0, y: 0, w: 320, h: 22 };
+  setTheme('macos7');
+  const macControls = computeTitleControls(titleRect);
+  check(macControls.close.x + macControls.close.w / 2 < titleRect.x + titleRect.w / 2, 'themes 2a: macos7 close box sits in the left half');
+  check(macControls.minimize === null, 'themes 2a: macos7 has no minimise control');
+  setTheme('win95');
+  const win95Controls = computeTitleControls(titleRect);
+  check(win95Controls.close.x + win95Controls.close.w / 2 > titleRect.x + titleRect.w / 2, 'themes 2a: win95 close box sits in the right half');
+
+  // 5. No module-level capture of a theme value: fail on any line that captures PAL, FONT or one of
+  // the nine metrics into a module-level const/let.
+  const captureRe = /^(export )?(const|let) [A-Z_]+ *= *(PAL\.|FONT\b|TITLE_H\b|MENU_H\b|STATUS_H\b|WINDOW_MARGIN\b|CONTROL_BOX_[WH]\b|TAB_H\b|LIST_SCROLL_W\b|LIST_HEADER_H\b)/;
+  const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+  const srcFiles = [];
+  const walkDir = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) walkDir(p);
+      else srcFiles.push(p);
+    }
+  };
+  walkDir(srcRoot);
+  let captureLine = null;
+  for (const file of srcFiles) {
+    const lines = readFileSync(file, 'utf8').split('\n');
+    for (const line of lines) {
+      if (captureRe.test(line)) {
+        captureLine = `${file}: ${line.trim()}`;
+        break;
+      }
+    }
+    if (captureLine !== null) break;
+  }
+  check(captureLine === null, captureLine === null ? 'themes 2a: no module-level capture of a theme value' : `themes 2a: module-level capture (${captureLine})`);
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

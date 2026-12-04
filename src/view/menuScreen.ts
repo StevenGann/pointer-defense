@@ -1,7 +1,9 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
   bevel,
+  CHROME,
   computeTitleControls,
+  drawRuleTitlePlate,
   drawStatusBar,
   drawWindowChrome,
   dottedLine,
@@ -156,7 +158,8 @@ export function menuWindowCloseAt(l: Layout, px: number, py: number): boolean {
 
 /** Whether a point lands on the menu window's context-help box (docs/CONTEXT-HELP.md). */
 export function menuWindowHelpAt(l: Layout, px: number, py: number): boolean {
-  return pointInRect(computeTitleControls(computeMenuWindow(l).titleBar).help, px, py);
+  const help = computeTitleControls(computeMenuWindow(l).titleBar).help;
+  return help !== undefined && pointInRect(help, px, py);
 }
 
 /** The menubar word under a point, for the click-flash. */
@@ -345,7 +348,7 @@ export class MenuScreenView {
 
   constructor() {
     this.root.addChild(this.g, this.creepLayer);
-    this.titleBarText = makeText(t('window.title'), PAL.titleInverse, true, FONT_SIZE.body);
+    this.titleBarText = makeText(t('window.title'), PAL.text, true, FONT_SIZE.body);
     this.titleBarText.anchor.set(0, 0.5);
     this.root.addChild(this.titleBarText);
     this.title = makeText(t('shell.menu.wordmark'), PAL.title, true, 26);
@@ -537,8 +540,15 @@ export class MenuScreenView {
 
     // --- The window.
     const chromeGeom = drawWindowChrome(g, win.window, { close: true, minimize: false, maximize: false, help: true });
-    this.titleBarText.anchor.x = isRtl() ? 1 : 0;
-    this.titleBarText.position.set(isRtl() ? win.titleBar.x + win.titleBar.w - 3 : chromeGeom.titleX, chromeGeom.titleY);
+    this.titleBarText.style.fill = chromeGeom.titleTextColor;
+    if (CHROME === 'rule') {
+      this.titleBarText.anchor.x = 0;
+      const pos = drawRuleTitlePlate(g, win.titleBar, this.titleBarText.text);
+      this.titleBarText.position.set(pos.x, pos.y);
+    } else {
+      this.titleBarText.anchor.x = isRtl() ? 1 : 0;
+      this.titleBarText.position.set(isRtl() ? win.titleBar.x + win.titleBar.w - 3 : chromeGeom.titleX, chromeGeom.titleY);
+    }
     this.title.text = t('shell.menu.wordmark');
     this.title.position.set(win.client.x + 30, win.wordmark.y + win.wordmark.h / 2);
     // pointer-arrow glyph to the left of the wordmark

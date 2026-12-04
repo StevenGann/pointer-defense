@@ -253,7 +253,8 @@ export class MouseController {
     const { x, y } = this.localPoint(e);
 
     // The context-help box in the run window's title bar toggles the mode.
-    if (e.button === 0 && pointInRect(computeTitleControls(l.title).help, x, y)) {
+    const helpBox = computeTitleControls(l.title).help;
+    if (e.button === 0 && helpBox !== undefined && pointInRect(helpBox, x, y)) {
       this.ctx.helpPress();
       return;
     }

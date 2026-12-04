@@ -49,14 +49,37 @@ export interface Palette {
   danger: number;
   amber: number;
   purple: number;
+  /** The pointer art is white; the tint is what makes the cursor belong (docs/THEMES-2.md). */
+  cursor: number;
 }
 
 /** Phase 3 reserved (docs/THEMES.md); empty for every theme this branch ships. */
 export interface EraRules {}
 
+/** The three chrome vocabularies: the Win95 bevel, DOS box-drawing, System 7 rules (docs/THEMES-2.md). */
+export type ChromeStyle = 'bevel' | 'rule' | 'box';
+
+/** The nine window measurements a theme supplies (docs/THEMES-2.md). */
+export interface ThemeMetrics {
+  titleH: number;
+  menuH: number;
+  statusH: number;
+  controlBoxW: number;
+  controlBoxH: number;
+  tabH: number;
+  listScrollW: number;
+  listHeaderH: number;
+  windowMargin: number;
+}
+
 export interface Theme {
   id: ThemeId;
   colors: Palette;
+  /** CSS font stack for every Text in the game (docs/THEMES-2.md). */
+  font: string;
+  /** Which chrome vocabulary this theme draws. */
+  chrome: ChromeStyle;
+  metrics: ThemeMetrics;
   /** Phase 3 reserved: a theme and an era are the same selection, not two settings. */
   era?: EraRules;
 }
@@ -84,7 +107,11 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       danger: 0x800000,
       amber: 0x806000,
       purple: 0x800080,
+      cursor: 0xffffff,
     },
+    font: 'Tahoma, Verdana, Geneva, sans-serif',
+    chrome: 'bevel',
+    metrics: { titleH: 22, menuH: 22, statusH: 22, controlBoxW: 16, controlBoxH: 14, tabH: 18, listScrollW: 12, listHeaderH: 18, windowMargin: 24 },
   },
   winxp: {
     id: 'winxp',
@@ -107,7 +134,11 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       danger: 0xb32020,
       amber: 0x8a6d00,
       purple: 0x7a2a7a,
+      cursor: 0xffffff,
     },
+    font: 'Tahoma, Verdana, Geneva, sans-serif',
+    chrome: 'bevel',
+    metrics: { titleH: 24, menuH: 22, statusH: 22, controlBoxW: 17, controlBoxH: 15, tabH: 20, listScrollW: 14, listHeaderH: 18, windowMargin: 20 },
   },
   win7: {
     id: 'win7',
@@ -130,7 +161,11 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       danger: 0xb32020,
       amber: 0x8a6d00,
       purple: 0x7a2a7a,
+      cursor: 0xffffff,
     },
+    font: "'Segoe UI', Tahoma, sans-serif",
+    chrome: 'bevel',
+    metrics: { titleH: 26, menuH: 22, statusH: 22, controlBoxW: 18, controlBoxH: 16, tabH: 20, listScrollW: 14, listHeaderH: 18, windowMargin: 16 },
   },
   dos: {
     id: 'dos',
@@ -153,7 +188,11 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       danger: 0xff5555,
       amber: 0xffb000,
       purple: 0xaa00aa,
+      cursor: 0x00ff00,
     },
+    font: "'Courier New', 'DejaVu Sans Mono', monospace",
+    chrome: 'box',
+    metrics: { titleH: 20, menuH: 20, statusH: 20, controlBoxW: 10, controlBoxH: 10, tabH: 18, listScrollW: 12, listHeaderH: 18, windowMargin: 8 },
   },
   macos7: {
     id: 'macos7',
@@ -176,7 +215,11 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       danger: 0x800000,
       amber: 0x806000,
       purple: 0x800080,
+      cursor: 0x000000,
     },
+    font: "Geneva, 'Helvetica Neue', Helvetica, Arial, sans-serif",
+    chrome: 'rule',
+    metrics: { titleH: 19, menuH: 22, statusH: 20, controlBoxW: 11, controlBoxH: 11, tabH: 18, listScrollW: 15, listHeaderH: 18, windowMargin: 14 },
   },
 };
 
@@ -191,9 +234,12 @@ export const PAL: Palette = { ...THEMES.win95.colors };
 
 export function setTheme(id: ThemeId): void {
   Object.assign(PAL, THEMES[id].colors);
+  setFontStack(THEMES[id].font);
+  setMetrics(THEMES[id].metrics);
+  CHROME = THEMES[id].chrome;
 }
 
-import { FONT, textWidth } from './metrics.ts';
+import { FONT, setFontStack, textWidth } from './metrics.ts';
 
 export { FONT };
 /** The monospace stack for code runs inside Help pages. */
@@ -209,14 +255,33 @@ export const FONT_SIZE = {
   board: 10,
 } as const;
 
-export const TITLE_H = 22;
-const MENU_H = 22;
-const STATUS_H = 22;
-const WINDOW_MARGIN = 24;
+/**
+ * The active theme's chrome vocabulary. Mutated in place by `setTheme`; `bevel`, `drawWindowChrome`
+ * and `drawScrollbar` dispatch on it (docs/THEMES-2.md).
+ */
+export let CHROME: ChromeStyle = 'bevel';
+
+export let TITLE_H = 22;
+let MENU_H = 22;
+let STATUS_H = 22;
+let WINDOW_MARGIN = 24;
 
 /** The title-bar control boxes (min/max/close): 16x14, shared by every window at full scale. */
-export const CONTROL_BOX_W = 16;
-export const CONTROL_BOX_H = 14;
+export let CONTROL_BOX_W = 16;
+export let CONTROL_BOX_H = 14;
+
+/** Assign the active theme's nine window measurements (docs/THEMES-2.md). */
+export function setMetrics(m: ThemeMetrics): void {
+  TITLE_H = m.titleH;
+  MENU_H = m.menuH;
+  STATUS_H = m.statusH;
+  WINDOW_MARGIN = m.windowMargin;
+  CONTROL_BOX_W = m.controlBoxW;
+  CONTROL_BOX_H = m.controlBoxH;
+  TAB_H = m.tabH;
+  LIST_SCROLL_W = m.listScrollW;
+  LIST_HEADER_H = m.listHeaderH;
+}
 
 export interface BoardGeometry {
   x: number;
@@ -335,8 +400,15 @@ function vline(g: Graphics, x: number, y0: number, y1: number, color: number): v
   g.moveTo(x, y0).lineTo(x, y1).stroke({ width: 1, color });
 }
 
-/** A 2px raised or sunken bevel around `r`, filled with `face`. */
+/** A raised or sunken frame around `r`, filled with `face`, dispatched on the theme's chrome style. */
 export function bevel(g: Graphics, r: Rect, raised: boolean, face: number = PAL.face): void {
+  if (CHROME === 'box') boxFrame(g, r, raised, face);
+  else if (CHROME === 'rule') ruleFrame(g, r, raised, face);
+  else classicBevel(g, r, raised, face);
+}
+
+/** The Windows 95/XP/7 2px raised or sunken bevel around `r`, filled with `face`. */
+function classicBevel(g: Graphics, r: Rect, raised: boolean, face: number): void {
   g.rect(r.x, r.y, r.w, r.h).fill(face);
   const tl = raised ? [PAL.highlight, PAL.light] : [PAL.shadow, PAL.dark];
   const br = raised ? [PAL.dark, PAL.shadow] : [PAL.highlight, PAL.light];
@@ -352,6 +424,21 @@ export function bevel(g: Graphics, r: Rect, raised: boolean, face: number = PAL.
   vline(g, x0 + 1.5, y0, y1, tl[1]);
   vline(g, x1 - 1.5, y0, y1, br[1]);
   vline(g, x1 - 0.5, y0, y1, br[0]);
+}
+
+/** DOS: a fill plus a single 1 px line all the way round — light raised, dark sunken (docs/THEMES-2.md). */
+function boxFrame(g: Graphics, r: Rect, raised: boolean, face: number): void {
+  g.rect(r.x, r.y, r.w, r.h).fill(face);
+  g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: raised ? PAL.light : PAL.dark });
+}
+
+/** System 7: a fill, a 1 px dark outline and one inner top/left line (docs/THEMES-2.md). */
+function ruleFrame(g: Graphics, r: Rect, raised: boolean, face: number): void {
+  g.rect(r.x, r.y, r.w, r.h).fill(face);
+  g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: PAL.dark });
+  const inner = raised ? PAL.highlight : PAL.shadow;
+  hline(g, r.x + 1, r.x + r.w - 1, r.y + 1.5, inner);
+  vline(g, r.x + 1.5, r.y + 1, r.y + r.h - 1, inner);
 }
 
 export type MenuName = 'file' | 'view' | 'cheats' | 'help';
@@ -455,14 +542,15 @@ function drawControlGlyph(g: Graphics, spr: Sprite, r: Rect, kind: 'help' | 'min
 
 function drawControlButtons(g: Graphics, sprites: readonly Sprite[], title: Rect): void {
   const controls = computeTitleControls(title);
-  const boxes = [
+  const boxes: [Rect | null, 'help' | 'min' | 'max' | 'close'][] = [
     [controls.minimize, 'min'],
     [controls.maximize, 'max'],
     [controls.close, 'close'],
-    [controls.help, 'help'],
-  ] as const;
+    [controls.help ?? null, 'help'],
+  ];
   for (let i = 0; i < boxes.length; i++) {
     const [r, kind] = boxes[i];
+    if (!r) continue;
     bevel(g, r, true);
     drawControlGlyph(g, sprites[i], r, kind);
   }
@@ -523,29 +611,47 @@ export class ChromeView {
     bevel(g, l.window, true, PAL.face);
 
     // Title bar.
-    g.rect(l.title.x, l.title.y, l.title.w, l.title.h).fill(PAL.title);
-    const iconX = isRtl() ? l.title.x + l.title.w - 2 - 16 : l.title.x + 2;
-    const iconY = l.title.y + 1;
-    const arrowTex = getArtTexture('arrow-left', 16);
-    if (arrowTex !== null) {
-      this.arrowIcon.texture = arrowTex;
-      this.arrowIcon.width = 16;
-      this.arrowIcon.height = 16;
-      this.arrowIcon.position.set(iconX + 6, iconY + 7.5);
-      this.arrowIcon.rotation = 0;
-      this.arrowIcon.alpha = 1;
-      this.arrowIcon.tint = 0xffffff;
-      this.arrowIcon.visible = true;
-    } else {
+    if (CHROME === 'box') {
+      drawBoxTitleBar(g, l.title);
       this.arrowIcon.visible = false;
-      drawArrowIcon(g, iconX, iconY);
+      this.titleText.style.fill = PAL.text;
+      this.titleText.anchor.set(0, 0);
+      this.titleText.position.set(l.title.x + 2, l.title.y + 2);
+      drawBoxControls(g, l.title);
+    } else if (CHROME === 'rule') {
+      drawRuleTitleBar(g, l.title);
+      this.arrowIcon.visible = false;
+      this.titleText.style.fill = PAL.text;
+      this.titleText.anchor.set(0, 0.5);
+      const pos = drawRuleTitlePlate(g, l.title, this.titleText.text);
+      this.titleText.position.set(pos.x, pos.y);
+      drawRuleControls(g, l.title);
+    } else {
+      g.rect(l.title.x, l.title.y, l.title.w, l.title.h).fill(PAL.title);
+      const iconX = isRtl() ? l.title.x + l.title.w - 2 - 16 : l.title.x + 2;
+      const iconY = l.title.y + 1;
+      const arrowTex = getArtTexture('arrow-left', 16);
+      if (arrowTex !== null) {
+        this.arrowIcon.texture = arrowTex;
+        this.arrowIcon.width = 16;
+        this.arrowIcon.height = 16;
+        this.arrowIcon.position.set(iconX + 6, iconY + 7.5);
+        this.arrowIcon.rotation = 0;
+        this.arrowIcon.alpha = 1;
+        this.arrowIcon.tint = 0xffffff;
+        this.arrowIcon.visible = true;
+      } else {
+        this.arrowIcon.visible = false;
+        drawArrowIcon(g, iconX, iconY);
+      }
+      this.titleText.style.fill = PAL.titleInverse;
+      this.titleText.anchor.x = isRtl() ? 1 : 0;
+      this.titleText.position.set(
+        isRtl() ? iconX - 2 : iconX + 16 + 2,
+        l.title.y + Math.floor(l.title.h / 2),
+      );
+      drawControlButtons(g, this.controlGlyphs, l.title);
     }
-    this.titleText.anchor.x = isRtl() ? 1 : 0;
-    this.titleText.position.set(
-      isRtl() ? iconX - 2 : iconX + 16 + 2,
-      l.title.y + Math.floor(l.title.h / 2),
-    );
-    drawControlButtons(g, this.controlGlyphs, l.title);
 
     // Menu bar.
     g.rect(l.menu.x, l.menu.y, l.menu.w, l.menu.h).fill(PAL.face);
@@ -603,14 +709,16 @@ export interface WindowChromeOpts {
 
 export interface WindowChromeGeom {
   titleBar: Rect;
-  minimize: Rect;
-  maximize: Rect;
+  minimize: Rect | null;
+  maximize: Rect | null;
   close: Rect;
-  /** The context-help box, left of minimise (docs/CONTEXT-HELP.md). */
-  help: Rect;
+  /** The context-help box, left of minimise (bevel only, docs/CONTEXT-HELP.md). */
+  help?: Rect;
   /** Anchor for the title text: 3 px indent, vertically centred in the bar. */
   titleX: number;
   titleY: number;
+  /** The fill colour for the title text under the active chrome style. */
+  titleTextColor: number;
 }
 
 /** A drawn question mark (the context-help glyph before its art loads). */
@@ -637,16 +745,24 @@ function drawControlBoxGlyph(g: Graphics, r: Rect, kind: 'help' | 'min' | 'max' 
   }
 }
 
-/** The four title-bar control boxes, derived from one title bar so drawing and hit-testing agree. */
+/** The title-bar control boxes, derived from one title bar so drawing and hit-testing agree. */
 export interface TitleControls {
-  help: Rect;
-  minimize: Rect;
-  maximize: Rect;
+  /** The context-help box, left of minimise (bevel only; absent in box and rule). */
+  help?: Rect;
+  minimize: Rect | null;
+  maximize: Rect | null;
   close: Rect;
 }
 
-/** Compute the help / minimise / maximise / close boxes for a title bar, left to right. */
+/** Compute the title-bar control boxes for the active chrome style (docs/THEMES-2.md). */
 export function computeTitleControls(title: Rect): TitleControls {
+  if (CHROME === 'box') return computeBoxTitleControls(title);
+  if (CHROME === 'rule') return computeRuleTitleControls(title);
+  return computeBevelTitleControls(title);
+}
+
+/** Windows 95/XP/7: help / minimise / maximise / close along the outer edge, left to right. */
+function computeBevelTitleControls(title: Rect): TitleControls {
   const by = title.y + Math.floor((title.h - CONTROL_BOX_H) / 2);
   const right = title.x + title.w - 2;
   const close: Rect = { x: right - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
@@ -663,6 +779,34 @@ export function computeTitleControls(title: Rect): TitleControls {
   };
 }
 
+/** DOS: three glyphs right-aligned with 4 px between them, no help box (docs/THEMES-2.md). */
+function computeBoxTitleControls(title: Rect): TitleControls {
+  const by = title.y + Math.floor((title.h - CONTROL_BOX_H) / 2);
+  const right = title.x + title.w - 2;
+  const close: Rect = { x: right - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
+  const maximize: Rect = { x: close.x - 4 - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
+  const minimize: Rect = { x: maximize.x - 4 - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
+  if (!isRtl()) return { minimize, maximize, close };
+  return {
+    minimize: mirrorX(minimize, title),
+    maximize: mirrorX(maximize, title),
+    close: mirrorX(close, title),
+  };
+}
+
+/** System 7: a close box on the left and a zoom box on the right; no minimise or help (docs/THEMES-2.md). */
+function computeRuleTitleControls(title: Rect): TitleControls {
+  const by = title.y + Math.floor((title.h - CONTROL_BOX_H) / 2);
+  const close: Rect = { x: title.x + 2, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
+  const maximize: Rect = { x: title.x + title.w - 2 - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
+  return { minimize: null, maximize, close };
+}
+
+/** The title text colour for the active chrome style: inverse on a filled bevel bar, text elsewhere. */
+function chromeTitleTextColor(): number {
+  return CHROME === 'bevel' ? PAL.titleInverse : PAL.text;
+}
+
 /** The pure geometry `drawWindowChrome` draws from, so the layout can be asserted without a renderer. */
 export function computeWindowChromeGeom(rect: Rect): WindowChromeGeom {
   const titleBar: Rect = { x: rect.x + 2, y: rect.y + 2, w: rect.w - 4, h: TITLE_H };
@@ -675,27 +819,35 @@ export function computeWindowChromeGeom(rect: Rect): WindowChromeGeom {
     help: controls.help,
     titleX: titleBar.x + 3,
     titleY: titleBar.y + Math.floor(TITLE_H / 2),
+    titleTextColor: chromeTitleTextColor(),
   };
 }
 
 /**
- * The outer raised face, the navy title bar with a 1 px highlight top bevel, and the control boxes
- * (help / minimise / maximise / close) with the classic glyph marks. The title text itself is the
- * caller's job (a `Graphics` cannot draw text); `titleX` / `titleY` give the 3 px-indent anchor.
+ * The window frame, title bar and control boxes for the active chrome style. The title text itself
+ * is the caller's job (a `Graphics` cannot draw text); `titleX` / `titleY` give its anchor.
  */
 export function drawWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts = {}): WindowChromeGeom {
+  if (CHROME === 'box') return drawBoxWindowChrome(g, rect);
+  if (CHROME === 'rule') return drawRuleWindowChrome(g, rect);
+  return drawBevelWindowChrome(g, rect, opts);
+}
+
+/** Windows 95/XP/7: a raised face, navy title bar and bevelled control boxes (docs/THEMES-2.md). */
+function drawBevelWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts): WindowChromeGeom {
   bevel(g, rect, true, PAL.face);
   const geom = computeWindowChromeGeom(rect);
   g.rect(geom.titleBar.x, geom.titleBar.y, geom.titleBar.w, geom.titleBar.h).fill(PAL.title);
   g.rect(geom.titleBar.x, geom.titleBar.y, geom.titleBar.w, 1).fill(PAL.highlight);
 
-  const boxes: [Rect, 'help' | 'min' | 'max' | 'close', boolean | undefined][] = [
+  const boxes: [Rect | null, 'help' | 'min' | 'max' | 'close', boolean | undefined][] = [
     [geom.minimize, 'min', opts.minimize],
     [geom.maximize, 'max', opts.maximize],
     [geom.close, 'close', opts.close],
   ];
-  if (opts.help !== undefined) boxes.push([geom.help, 'help', opts.help]);
+  if (opts.help !== undefined && geom.help) boxes.push([geom.help, 'help', opts.help]);
   for (const [r, kind, live] of boxes) {
+    if (!r) continue;
     bevel(g, r, true, PAL.face);
     drawControlBoxGlyph(g, r, kind, live ? PAL.text : PAL.shadow);
   }
@@ -703,8 +855,94 @@ export function drawWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts
   return geom;
 }
 
+/** DOS: a box frame, no title fill, the title on a light rule, three line glyphs (docs/THEMES-2.md). */
+function drawBoxWindowChrome(g: Graphics, rect: Rect): WindowChromeGeom {
+  boxFrame(g, rect, true, PAL.face);
+  const geom = computeWindowChromeGeom(rect);
+  hline(g, geom.titleBar.x, geom.titleBar.x + geom.titleBar.w, geom.titleBar.y + geom.titleBar.h - 0.5, PAL.light);
+  drawBoxControls(g, geom.titleBar);
+  return geom;
+}
+
+/** System 7: a dark frame, pinstriped highlight title bar, close left and zoom right (docs/THEMES-2.md). */
+function drawRuleWindowChrome(g: Graphics, rect: Rect): WindowChromeGeom {
+  g.rect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1).stroke({ width: 1, color: PAL.dark });
+  const geom = computeWindowChromeGeom(rect);
+  drawRuleTitleBar(g, geom.titleBar);
+  drawRuleControls(g, geom.titleBar);
+  return geom;
+}
+
+/** DOS title bar: no fill; a single PAL.light rule across the bottom of the bar (docs/THEMES-2.md). */
+function drawBoxTitleBar(g: Graphics, title: Rect): void {
+  hline(g, title.x, title.x + title.w, title.y + title.h - 0.5, PAL.light);
+}
+
+/** System 7 title bar: PAL.highlight fill with a 1 px PAL.dark line every 2 px (docs/THEMES-2.md). */
+function drawRuleTitleBar(g: Graphics, title: Rect): void {
+  g.rect(title.x, title.y, title.w, title.h).fill(PAL.highlight);
+  for (let x = title.x; x < title.x + title.w; x += 2) {
+    vline(g, x + 0.5, title.y, title.y + title.h, PAL.dark);
+  }
+}
+
+/**
+ * System 7: fill a PAL.face plate behind the title text (text width + 8 px) so the pinstripes break
+ * around it (docs/THEMES-2.md). Returns the left-anchored position for the title text.
+ */
+export function drawRuleTitlePlate(g: Graphics, title: Rect, titleText: string): { x: number; y: number } {
+  const plateX = title.x + 2 + CONTROL_BOX_W + 2;
+  const plateW = textWidth(titleText, FONT_SIZE.body) + 8;
+  g.rect(plateX, title.y + 2, plateW, title.h - 4).fill(PAL.face);
+  return { x: plateX + 4, y: title.y + Math.floor(title.h / 2) };
+}
+
+/** DOS control glyphs: `_`, `□`, `×` drawn with lines (docs/THEMES-2.md). */
+function drawBoxControls(g: Graphics, title: Rect): void {
+  const c = computeTitleControls(title);
+  const boxes: [Rect | null, 'min' | 'max' | 'close'][] = [
+    [c.minimize, 'min'],
+    [c.maximize, 'max'],
+    [c.close, 'close'],
+  ];
+  for (const [r, kind] of boxes) {
+    if (!r) continue;
+    drawBoxGlyph(g, r, kind);
+  }
+}
+
+/** System 7 control glyphs: a framed close box and a framed zoom box (docs/THEMES-2.md). */
+function drawRuleControls(g: Graphics, title: Rect): void {
+  const c = computeTitleControls(title);
+  if (c.close) drawRuleGlyph(g, c.close, 'close');
+  if (c.maximize) drawRuleGlyph(g, c.maximize, 'zoom');
+}
+
+function drawBoxGlyph(g: Graphics, r: Rect, kind: 'min' | 'max' | 'close'): void {
+  const cx = r.x + Math.floor(r.w / 2);
+  const cy = r.y + Math.floor(r.h / 2);
+  if (kind === 'min') {
+    hline(g, cx - 2, cx + 3, cy + 0.5, PAL.text);
+  } else if (kind === 'max') {
+    g.rect(cx - 2, cy - 2, 5, 5).stroke({ width: 1, color: PAL.text });
+  } else {
+    g.moveTo(cx - 2, cy - 2).lineTo(cx + 2, cy + 2).stroke({ width: 1, color: PAL.text });
+    g.moveTo(cx + 2, cy - 2).lineTo(cx - 2, cy + 2).stroke({ width: 1, color: PAL.text });
+  }
+}
+
+function drawRuleGlyph(g: Graphics, r: Rect, kind: 'close' | 'zoom'): void {
+  const cy = r.y + Math.floor(r.h / 2);
+  g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: PAL.dark });
+  if (kind === 'close') {
+    g.rect(r.x + 2, cy - 1.5, r.w - 4, 3).fill(PAL.dark);
+  } else {
+    g.rect(r.x + r.w - 4, r.y + 1, 3, 3).fill(PAL.dark);
+  }
+}
+
 /** The height of a property-sheet tab (the active tab is 2 px taller and lifted 2 px). */
-export const TAB_H = 18;
+export let TAB_H = 18;
 
 export interface TabRect {
   x: number;
@@ -747,9 +985,9 @@ export function drawTabStrip(g: Graphics, rect: Rect, labels: readonly string[],
 }
 
 /** The width reserved for a list view's vertical scrollbar. */
-export const LIST_SCROLL_W = 12;
+export let LIST_SCROLL_W = 12;
 /** The height of a list view's raised header band. */
-export const LIST_HEADER_H = 18;
+export let LIST_HEADER_H = 18;
 
 export interface ListColumn {
   title: string;
@@ -833,8 +1071,15 @@ export function drawListView(g: Graphics, field: Rect, columns: readonly ListCol
   return geom;
 }
 
-/** A proportional scrollbar: sunken track, raised arrows with drawn triangles, a raised thumb with a 2 px grip. */
+/** A proportional scrollbar for the active chrome style (docs/THEMES-2.md). */
 export function drawScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number, hovered: boolean): void {
+  if (CHROME === 'box') drawBoxScrollbar(g, rect, thumbFrac, thumbStart);
+  else if (CHROME === 'rule') drawRuleScrollbar(g, rect, thumbFrac, thumbStart);
+  else drawBevelScrollbar(g, rect, thumbFrac, thumbStart, hovered);
+}
+
+/** Windows 95/XP/7: sunken track, raised arrows with triangles, a raised thumb with a 2 px grip. */
+function drawBevelScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number, hovered: boolean): void {
   bevel(g, rect, false, PAL.face);
   const arrowH = rect.w;
   const topArrow: Rect = { x: rect.x, y: rect.y, w: rect.w, h: arrowH };
@@ -862,6 +1107,97 @@ export function drawScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbS
     bevel(g, thumb, true, hovered ? PAL.highlight : PAL.face);
     const gy = thumb.y + Math.floor(thumb.h / 2) - 1;
     g.rect(thumb.x + 2, gy, thumb.w - 4, 2).fill(PAL.shadow);
+  }
+}
+
+/** The thumb rect shared by the box and rule scrollbars, which have no arrow caps. */
+function plainThumb(rect: Rect, thumbFrac: number, thumbStart: number): Rect {
+  const f = Math.min(1, Math.max(0, thumbFrac));
+  const s = Math.min(1, Math.max(0, thumbStart));
+  const thumbH = Math.max(8, Math.round(f * rect.h));
+  const travel = Math.max(0, rect.h - thumbH);
+  return { x: rect.x + 1, y: rect.y + Math.round(s * travel), w: rect.w - 2, h: thumbH };
+}
+
+/** DOS: a 1 px PAL.light track and a solid PAL.light thumb, no bevel and no shadow (docs/THEMES-2.md). */
+function drawBoxScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number): void {
+  g.rect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1).stroke({ width: 1, color: PAL.light });
+  const thumb = plainThumb(rect, thumbFrac, thumbStart);
+  g.rect(thumb.x, thumb.y, thumb.w, thumb.h).fill(PAL.light);
+}
+
+/** System 7: a 1 px PAL.dark track, a PAL.face thumb outlined and shadowed on its right (docs/THEMES-2.md). */
+function drawRuleScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number): void {
+  g.rect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1).stroke({ width: 1, color: PAL.dark });
+  const thumb = plainThumb(rect, thumbFrac, thumbStart);
+  g.rect(thumb.x, thumb.y, thumb.w, thumb.h).fill(PAL.face).stroke({ width: 1, color: PAL.dark });
+  vline(g, thumb.x + thumb.w - 0.5, thumb.y, thumb.y + thumb.h, PAL.shadow);
+}
+
+/** Options for `drawCheckbox`, covering both the HUD's checked boxes and Restore's owned nodes. */
+export interface CheckboxOptions {
+  /** Draw the checked state (a check mark or filled square, per chrome style). */
+  check?: boolean;
+  /** Draw a solid filled box (Restore's "owned" node), per chrome style. */
+  filled?: boolean;
+  /** A pooled sprite the bevel style sets to the `check` art tinted PAL.text; absent falls back to a vector tick. */
+  mark?: Sprite;
+}
+
+/** A checkbox for the active chrome style, shared by the HUD and Restore (docs/THEMES-2.md). */
+export function drawCheckbox(g: Graphics, r: Rect, opts: CheckboxOptions): void {
+  const check = opts.check === true;
+  const filled = opts.filled === true;
+  const size = CHROME === 'rule' ? 11 : 12;
+  const box: Rect = {
+    x: isRtl() ? r.x + r.w - size : r.x,
+    y: r.y + Math.floor((r.h - size) / 2),
+    w: size,
+    h: size,
+  };
+
+  if (CHROME === 'box') {
+    g.rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1).stroke({ width: 1, color: PAL.light });
+    if (check || filled) g.rect(box.x + 3, box.y + 3, box.w - 6, box.h - 6).fill(PAL.highlight);
+    return;
+  }
+  if (CHROME === 'rule') {
+    g.rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1).stroke({ width: 1, color: PAL.dark });
+    if (check) {
+      g.moveTo(box.x + 2, box.y + 5).lineTo(box.x + 4, box.y + 7).stroke({ width: 1, color: PAL.text });
+      g.moveTo(box.x + 4, box.y + 7).lineTo(box.x + 8, box.y + 3).stroke({ width: 1, color: PAL.text });
+    } else if (filled) {
+      g.rect(box.x + 3, box.y + 3, box.w - 6, box.h - 6).fill(PAL.dark);
+    }
+    return;
+  }
+
+  bevel(g, box, false, PAL.highlight);
+  if (filled) {
+    g.rect(box.x, box.y, box.w, box.h).fill(PAL.accent);
+    g.rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1).stroke({ width: 1, color: PAL.dark });
+    return;
+  }
+  if (check) {
+    const mark = opts.mark;
+    if (mark) {
+      const tex = getArtTexture('check', 12);
+      if (tex !== null) {
+        mark.texture = tex;
+        mark.width = 12;
+        mark.height = 12;
+        mark.position.set(box.x + 6, box.y + 6);
+        mark.rotation = 0;
+        mark.alpha = 1;
+        mark.tint = PAL.text;
+        mark.visible = true;
+      } else {
+        mark.visible = false;
+        g.moveTo(box.x + 2, box.y + 6).lineTo(box.x + 5, box.y + 9).lineTo(box.x + 10, box.y + 3).stroke({ width: 1, color: PAL.text });
+      }
+    } else {
+      g.moveTo(box.x + 2, box.y + 6).lineTo(box.x + 5, box.y + 9).lineTo(box.x + 10, box.y + 3).stroke({ width: 1, color: PAL.text });
+    }
   }
 }
 

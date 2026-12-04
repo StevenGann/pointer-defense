@@ -8,10 +8,6 @@ import { CONTROL_BOX_H, CONTROL_BOX_W, TITLE_H } from './chrome.ts';
  * pixels-per-tile are supplied by the view and the input layer.
  */
 
-export const POPUP_TITLE_H = TITLE_H; // px, the same 22 px as the main window
-export const POPUP_CLOSE_W = CONTROL_BOX_W; // px, 16
-export const POPUP_CLOSE_H = CONTROL_BOX_H; // px, 14
-
 export interface PopupBoard {
   x: number;
   y: number;
@@ -34,18 +30,18 @@ export function popupWindowRect(e: Enemy, board: PopupBoard): PopupRect {
 }
 
 export function popupTitleH(r: PopupRect): number {
-  return Math.min(POPUP_TITLE_H, r.h);
+  return Math.min(TITLE_H, r.h);
 }
 
-/** The close box: a 14x12 px hit target in the top-right of the title bar. */
+/** The close box: a hit target in the top-right of the title bar, at the main window's scale. */
 export function popupCloseRect(e: Enemy, board: PopupBoard): PopupRect {
   const r = popupWindowRect(e, board);
   const titleH = popupTitleH(r);
   return {
-    x: r.x + r.w - POPUP_CLOSE_W - 2,
-    y: r.y + (titleH - POPUP_CLOSE_H) / 2,
-    w: POPUP_CLOSE_W,
-    h: POPUP_CLOSE_H,
+    x: r.x + r.w - CONTROL_BOX_W - 2,
+    y: r.y + (titleH - CONTROL_BOX_H) / 2,
+    w: CONTROL_BOX_W,
+    h: CONTROL_BOX_H,
   };
 }
 

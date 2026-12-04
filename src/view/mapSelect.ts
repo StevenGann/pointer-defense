@@ -16,9 +16,6 @@ export const MAP_GRID_COLS = 3;
 export const MAP_NAME_SIZE = FONT_SIZE.body;
 export const MAP_HISTORY_SIZE = FONT_SIZE.small;
 
-/** The gallery reserves the list view's scrollbar column, so the two scrollbars match (docs/MAP-SELECT.md). */
-export const MAP_SCROLL_W = LIST_SCROLL_W;
-
 /** The gap below the "Select a map" title (centred at client.y + 14) to the first card row. */
 const MAP_VIEW_TOP = 28;
 /** The gap above the client's bottom edge the last visible row keeps clear. */
@@ -105,7 +102,7 @@ export function mapGridMetrics(client: Rect, count: number, firstRowRaw: number)
   const overflow = scrollMax > 0;
 
   const scrollbar: Rect = overflow
-    ? { x: isRtl() ? view.x : view.x + view.w - MAP_SCROLL_W, y: view.y, w: MAP_SCROLL_W, h: view.h }
+    ? { x: isRtl() ? view.x : view.x + view.w - LIST_SCROLL_W, y: view.y, w: LIST_SCROLL_W, h: view.h }
     : { x: view.x, y: view.y, w: 0, h: 0 };
 
   // The thumb is proportional to the visible fraction with the list scrollbar's 14 px minimum, and its
@@ -113,14 +110,14 @@ export function mapGridMetrics(client: Rect, count: number, firstRowRaw: number)
   const thumbH = overflow ? Math.max(14, Math.round(view.h * (rowsVisible / rows))) : 0;
   const thumbY = overflow && scrollMax > 0 ? Math.round((view.h - thumbH) * (firstRow / scrollMax)) : 0;
   const thumb: Rect = overflow
-    ? { x: scrollbar.x + 1, y: view.y + thumbY, w: MAP_SCROLL_W - 2, h: thumbH }
+    ? { x: scrollbar.x + 1, y: view.y + thumbY, w: LIST_SCROLL_W - 2, h: thumbH }
     : { x: 0, y: 0, w: 0, h: 0 };
 
   // The card column reserves the scrollbar's column on the opposite side, so a map keeps its grid
   // position as the set grows and cards never slide under the scrollbar.
   const gridW = MAP_GRID_COLS * MAP_CARD_W + (MAP_GRID_COLS - 1) * MAP_CARD_GAP;
-  const contentW = view.w - MAP_SCROLL_W;
-  const contentX = isRtl() ? view.x + MAP_SCROLL_W : view.x;
+  const contentW = view.w - LIST_SCROLL_W;
+  const contentX = isRtl() ? view.x + LIST_SCROLL_W : view.x;
   const ox = contentX + Math.floor((contentW - gridW) / 2);
   const oy = view.y - firstRow * rowStep;
 

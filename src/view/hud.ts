@@ -1,7 +1,6 @@
 import { towerName, enemyName, pointerName, modifierName } from '../i18n/names.ts';
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { bevel, CONTROL_BOX_H, CONTROL_BOX_W, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
-import { getArtTexture } from './art.ts';
+import { bevel, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { canAfford, POINTER_KILL_BONUS } from '../core/economy.ts';
 import { formatNumber } from '../core/format.ts';
 import { BUFF_NAMES, buffSecondsLeft, hasUpgrade, revealedUpgrades, upgradeBuff } from '../core/upgrades.ts';
@@ -838,26 +837,9 @@ export class HudView {
     return s;
   }
 
-  /** A Windows checkbox: a white sunken box with the standard tick glyph when checked. */
+  /** A checkbox drawn by the shared chrome primitive (docs/THEMES-2.md). */
   private drawCheckbox(g: Graphics, r: Rect, checked: boolean): void {
-    const box: Rect = { x: isRtl() ? r.x + r.w - 12 : r.x, y: r.y + Math.floor((r.h - 12) / 2), w: 12, h: 12 };
-    bevel(g, box, false, PAL.highlight);
-    if (checked) {
-      const spr = this.checkSprite(this.checkIndex++);
-      const tex = getArtTexture('check', 12);
-      if (tex !== null) {
-        spr.texture = tex;
-        spr.width = 12;
-        spr.height = 12;
-        spr.position.set(box.x + 6, box.y + 6);
-        spr.rotation = 0;
-        spr.alpha = 1;
-        spr.tint = PAL.text;
-      } else {
-        spr.visible = false;
-        g.moveTo(box.x + 2, box.y + 6).lineTo(box.x + 5, box.y + 9).lineTo(box.x + 10, box.y + 3).stroke({ width: 1, color: PAL.text });
-      }
-    }
+    drawCheckbox(g, r, { check: checked, mark: checked ? this.checkSprite(this.checkIndex++) : undefined });
   }
 
   draw(s: RunState, l: Layout, hoverHud: HudAction | null, perf: HudPerf | null = null, helpMode = false): void {
