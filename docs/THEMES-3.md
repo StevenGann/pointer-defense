@@ -195,3 +195,68 @@ Concretely, what "plastic" means in the drawing code:
 
 If a screenshot of the result looks restrained next to a real XP window, it is wrong, and the fix is
 more contrast in the ramps rather than less.
+
+## From XP.css, the values worth stealing
+
+XP.css is a fork of 98.css: its title bar is still the black classic one and its buttons are 98
+buttons in XP colours. It is not a Luna reference for the caption. It is a very good reference for
+the *client area*, and these are the numbers taken from it verbatim.
+
+**The scrollbar** — the most visible thing still wrong in our XP theme:
+
+- 17 px wide, 17 px arrow buttons, `#dfdfdf` corner block.
+- Track `#f4f3ee` with a 1 px `#eeede5` edge down each side — light, not white with a dark bevel.
+- Thumb `#c8d6fb`, 1 px white border, **2 px corner radius**, `inset -3px 0 #bad1fc` and
+  `inset 1px 1px #b7caf5`, with a grip pattern of `#eef4fe` lines every two pixels down the middle.
+  A pale blue rounded thumb with a light grip is the single most recognisable Luna client-area
+  detail, and no bevel appears anywhere in it.
+
+**Borders and panels**
+
+- Group box, tab panel and field borders are `#919b9c`, not `#ACA899`. The warm grey is for
+  separators and shadow lines only.
+- A tab panel's surface is `linear-gradient(180deg, #fcfcfe, #f4f3ee)` — a two-stop vertical ramp,
+  lighter at the top, and it sits *inside* the border rather than under it.
+- A selected tab takes the face colour `#ECE9D8` and rides one pixel up and two pixels out of the
+  strip, which is what makes a tab look attached to its panel rather than pasted on it.
+
+**Controls**
+
+- A push button is 75 × 23 with 12 px of horizontal padding at default size — ours are sized by the
+  game's layout, so take the ratio, not the number.
+- Focus is a 1 px dotted rectangle inset 4 px inside a button, and inset 2 px inside a list row.
+- A radio is a 12 px ring with a 5 px dot; a checkbox well is 13 px square with the mark inset 1 px.
+
+If these disagree with anything earlier in this document, these win: they are measured off a
+working implementation rather than fitted by eye.
+
+## Caption buttons, measured
+
+Measured against a 2.1× crop of a pixel-accurate Luna window (44 px buttons ⇒ 21 px native), and
+against our own render, which is where the difference shows.
+
+**Our buttons are square in code and squashed in pixels.** `metrics.controlBoxW/H` is 21 in the theme
+and the drawn box is 21 × 17 — the caption's inner height clamps it. That single fact is why they read
+as rectangles rather than buttons, and it is the first thing to fix: 21 × 21, vertically centred in
+the 25 px caption, two pixels of blue above and below.
+
+**The box**
+
+- 21 × 21 including a 1 px border; **2 px corner radius**, not 3.
+- Blue buttons: top edge `#004E9D`, ramp `#82AEE3 → #113A81` over the interior, bottom edge `#0E377F`.
+- Close: top edge `#9E4632`, ramp `#DD9680 → #A12F18`, bottom edge `#7A2822`.
+- Two pixels of caption blue between adjacent buttons, and four pixels from the caption's right edge.
+- No centred gloss. The highlight is a **short near-white streak on the upper-left inner edge**
+  (`#E8F4FF` blue, `#FFD8CC` close), three or four pixels long, plus a one-pixel pale top rim. The
+  lower-right inner edge is one step darker than the ramp at that height.
+
+**The glyphs**, white, centred, on the button's own centre line:
+
+- Minimise: a solid bar **8 × 2**, sitting one pixel below centre.
+- Maximise: a hollow square **8 × 8**, one-pixel stroke, button colour showing through the middle.
+- Close: an X **9 × 9**, **two-pixel** strokes. Our current X is drawn at one pixel and reads thin
+  next to the reference.
+
+**What this means for the skin API.** `captionButton(g, r, kind, state)` receives a rect that is
+already 21 × 21 with the whole button inside it; the skin draws the border inside that rect and knows
+nothing about the caption height. The clamp belongs in layout, where it can be fixed once.
