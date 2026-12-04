@@ -157,7 +157,7 @@ import {
 import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
-import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects } from '../src/view/chrome.ts';
+import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
@@ -15712,7 +15712,7 @@ const pageText = (id) => pageById(id).body.join('\n');
   let complete = true;
   for (const id of THEME_ORDER) {
     const theme = THEMES[id];
-    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box'].includes(theme.chrome)) complete = false;
+    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box', 'luna'].includes(theme.chrome)) complete = false;
     if (typeof theme.colors.cursor !== 'number') complete = false;
     for (const k of METRIC_KEYS) {
       const v = theme.metrics[k];
@@ -15770,6 +15770,77 @@ const pageText = (id) => pageById(id).body.join('\n');
     if (captureLine !== null) break;
   }
   check(captureLine === null, captureLine === null ? 'themes 2a: no module-level capture of a theme value' : `themes 2a: module-level capture (${captureLine})`);
+}
+
+// --- Themes, phase 3 (docs/THEMES-3.md) ---------------------------------------------------------
+{
+  // 1. winxp is chrome 'luna', its caption carries all four stops and a captionFont.
+  const xp = THEMES.winxp;
+  check(xp.chrome === 'luna', `themes 3: winxp chrome is 'luna' (${xp.chrome})`);
+  check(
+    typeof xp.captionFont === 'string' && xp.captionFont.length > 0,
+    'themes 3: winxp defines a captionFont',
+  );
+  const cap = xp.caption;
+  check(
+    cap !== undefined &&
+      typeof cap.top === 'number' &&
+      typeof cap.peak === 'number' &&
+      typeof cap.foot === 'number' &&
+      typeof cap.peakAt === 'number',
+    'themes 3: winxp caption has top, peak, foot and peakAt',
+  );
+
+  // 2. setTheme('winxp') sets TITLE_H 25 / CONTROL_BOX_W 21; setTheme('win95') restores 22 / 16.
+  setTheme('winxp');
+  check(TITLE_H === 25 && CONTROL_BOX_W === 21, `themes 3: winxp sets TITLE_H 25 and CONTROL_BOX_W 21 (${TITLE_H}/${CONTROL_BOX_W})`);
+  check(CHROME === 'luna', 'themes 3: setTheme("winxp") activates the luna chrome');
+  setTheme('win95');
+  check(TITLE_H === 22 && CONTROL_BOX_W === 16, `themes 3: win95 restores TITLE_H 22 and CONTROL_BOX_W 16 (${TITLE_H}/${CONTROL_BOX_W})`);
+  check(CHROME === 'bevel', 'themes 3: setTheme("win95") restores the bevel chrome');
+
+  // 3. The caption gradient returns the three declared stops at 0, peakAt and 1, and is monotone.
+  const g = THEMES.winxp.caption;
+  check(lunaCaptionColor(0, g) === g.top, `themes 3: caption gradient returns the top stop at 0 (${lunaCaptionColor(0, g).toString(16)})`);
+  check(lunaCaptionColor(g.peakAt, g) === g.peak, `themes 3: caption gradient returns the peak stop at peakAt (${lunaCaptionColor(g.peakAt, g).toString(16)})`);
+  check(lunaCaptionColor(1, g) === g.foot, `themes 3: caption gradient returns the foot stop at 1 (${lunaCaptionColor(1, g).toString(16)})`);
+  {
+    const samples = 101;
+    let rise = true;
+    let fall = true;
+    let prev = lunaCaptionColor(0, g);
+    for (let i = 1; i <= samples; i++) {
+      const t = i / samples;
+      const c = lunaCaptionColor(t, g);
+      if (t <= g.peakAt) {
+        if (c < prev) rise = false;
+      } else {
+        if (c > prev) fall = false;
+      }
+      prev = c;
+    }
+    check(rise, 'themes 3: caption gradient rises monotonically to the peak');
+    check(fall, 'themes 3: caption gradient falls monotonically from the peak');
+  }
+
+  // 4. frameKind classification: the three data wells resolve to 'field'; a control resolves to 'raised'.
+  check(frameKind('board-well') === 'field', 'themes 3: the board well resolves to field');
+  check(frameKind('status-pane') === 'field', 'themes 3: the status panes resolve to field');
+  check(frameKind('map-list') === 'field', 'themes 3: the map list resolves to field');
+  check(frameKind('button') === 'raised', 'themes 3: a HUD tower button resolves to raised');
+  check(frameKind('list-panel') === 'field', 'themes 3: a list panel resolves to field');
+
+  // A luna field draws a flat white panel with a 1 px #7F9DB9 border; a luna button draws the ramp.
+  setTheme('winxp');
+  const fieldG = new Graphics();
+  frame(fieldG, { x: 0, y: 0, w: 40, h: 24 }, 'field', PAL.face);
+  const fieldSig = JSON.stringify(fieldG.context.instructions.map((i) => [i.action, i.data.style.color]));
+  check(fieldSig.includes('8363449'), 'themes 3: a luna field carries the 1px #7F9DB9 border');
+  const btnG = new Graphics();
+  frame(btnG, { x: 0, y: 0, w: 40, h: 24 }, 'raised', PAL.face);
+  const btnSig = JSON.stringify(btnG.context.instructions.map((i) => [i.action, i.data.style.color]));
+  check(btnSig.includes('15476'), 'themes 3: a luna button carries the #003C74 border');
+  setTheme('win95');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

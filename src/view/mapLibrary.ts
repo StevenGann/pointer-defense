@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { bevel, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { bevel, FONT, FONT_SIZE, frame, frameKind, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { isRtl, mirrorIfRtl, textX } from './direction.ts';
 import type { EditorMapEntry } from '../core/editorstore.ts';
@@ -189,7 +189,7 @@ export class MapLibraryView {
     this.title.text = mode === 'open' ? t('dlg.mapLibrary.openTitle') : t('dlg.mapLibrary.replaceTitle');
     this.title.position.set(d.rect.x + 6, d.rect.y + 2 + DLG_TITLE_H / 2);
 
-    bevel(g, d.list, false, PAL.face);
+    frame(g, d.list, frameKind('map-list'), PAL.face);
 
     // Only fully-visible rows are drawn, like the achievements grid.
     let visible = 0;

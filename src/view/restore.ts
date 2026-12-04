@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import {
+  applyCaptionStyle,
   bevel,
   CHROME,
   computeListView,
@@ -459,7 +460,7 @@ export class RestoreView {
     const rl = computeRestoreLayout(l, profile, s, session);
     const chromeGeom = drawWindowChrome(g, rl.window, { close: true, minimize: false, maximize: false });
     this.titleText.text = t('dlg.restore.title');
-    this.titleText.style.fill = chromeGeom.titleTextColor;
+    applyCaptionStyle(this.titleText, chromeGeom);
     if (CHROME === 'rule') {
       this.titleText.anchor.x = 0;
       const pos = drawRuleTitlePlate(g, rl.titleBar, this.titleText.text);

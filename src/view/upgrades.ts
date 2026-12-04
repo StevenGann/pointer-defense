@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
+  applyCaptionStyle,
   bevel,
   CHROME,
   computeListView,
@@ -430,7 +431,7 @@ export class UpgradesView {
 
     const chromeGeom = drawWindowChrome(g, ul.window, { close: true, minimize: false, maximize: false });
     this.titleText.text = t('dlg.upgrades.title');
-    this.titleText.style.fill = chromeGeom.titleTextColor;
+    applyCaptionStyle(this.titleText, chromeGeom);
     if (CHROME === 'rule') {
       this.titleText.anchor.x = 0;
       const pos = drawRuleTitlePlate(g, ul.titleBar, this.titleText.text);

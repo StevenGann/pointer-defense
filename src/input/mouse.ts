@@ -1,7 +1,7 @@
 import { towerName } from '../i18n/names.ts';
 import type { Application } from 'pixi.js';
 import { claimTray, hasUpgrade } from '../core/upgrades.ts';
-import { computeTitleControls, menuItemAt, menuNameAt, pixelToWorld, pointInRect, type Layout, type MenuName } from '../view/chrome.ts';
+import { computeTitleControls, computeWindowChromeGeom, menuItemAt, menuNameAt, pixelToWorld, pointInRect, type Layout, type MenuName } from '../view/chrome.ts';
 import { hudButtonAt, hudControlAt, modalMenuAt, victoryButtonAt, type HudAction } from '../view/hud.ts';
 import { adCloseRect, trayHit } from '../view/ad.ts';
 import { advanceSubmenu, computeMenu, menuItemIdAt, SUBMENU_OPEN_MS, type OpenMenu, type SubmenuTimerState } from '../view/menu.ts';
@@ -86,6 +86,8 @@ export interface HoverState {
   worldX: number;
   worldY: number;
   overModalMenu: boolean;
+  /** The caption control under the pointer (min / max / close / help), for the Luna hot state. */
+  titleControl: 'min' | 'max' | 'close' | 'help' | null;
 }
 
 export interface MouseContext {
@@ -180,6 +182,7 @@ export class MouseController {
     worldX: 0,
     worldY: 0,
     overModalMenu: false,
+    titleControl: null,
   };
 
   private readonly ctx: MouseContext;
@@ -213,6 +216,16 @@ export class MouseController {
     this.hover.worldX = w.x;
     this.hover.worldY = w.y;
     this.hover.menuItem = menuItemAt(l.menu, x, y);
+    const titleControls = computeTitleControls(computeWindowChromeGeom(l.window).titleBar);
+    this.hover.titleControl = titleControls.close && pointInRect(titleControls.close, x, y)
+      ? 'close'
+      : titleControls.maximize && pointInRect(titleControls.maximize, x, y)
+        ? 'max'
+        : titleControls.minimize && pointInRect(titleControls.minimize, x, y)
+          ? 'min'
+          : titleControls.help && pointInRect(titleControls.help, x, y)
+            ? 'help'
+            : null;
     if (this.ctx.screen() !== 'run') {
       this.hover.menuHover = null;
       this.hover.dialogButton = null;
@@ -221,6 +234,7 @@ export class MouseController {
       this.hover.col = -1;
       this.hover.row = -1;
       this.hover.overModalMenu = false;
+      this.hover.titleControl = null;
       return;
     }
     if (this.ctx.helpOpen()) this.ctx.helpPointerMove(x, y);

@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { artNameForBranch, artNameForTowerBase, artNameForTowerTurret, artSpriteSize, enemyArtNames, frameTexture, frameTextureFor, getArtFrames, getArtTexture, hasArt } from './art.ts';
 import { lifetimeFrame } from './anim.ts';
-import { bevel, FONT, FONT_SIZE, PAL, type BoardGeometry, type Layout } from './chrome.ts';
+import { bevel, FONT, FONT_SIZE, PAL, selColor, type BoardGeometry, type Layout } from './chrome.ts';
 import {
   enemyAt,
   canPlace,
@@ -867,7 +867,7 @@ export class BoardView {
       } else {
         this.overlay
           .rect(sx, sy, cell - 1, cell - 1)
-          .stroke({ width: 1, color: PAL.title });
+          .stroke({ width: 1, color: selColor() });
       }
     }
 

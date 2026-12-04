@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
+  applyCaptionStyle,
   bevel,
   CHROME,
   computeTitleControls,
@@ -540,7 +541,7 @@ export class MenuScreenView {
 
     // --- The window.
     const chromeGeom = drawWindowChrome(g, win.window, { close: true, minimize: false, maximize: false, help: true });
-    this.titleBarText.style.fill = chromeGeom.titleTextColor;
+    applyCaptionStyle(this.titleBarText, chromeGeom);
     if (CHROME === 'rule') {
       this.titleBarText.anchor.x = 0;
       const pos = drawRuleTitlePlate(g, win.titleBar, this.titleBarText.text);

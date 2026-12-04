@@ -1,6 +1,6 @@
 import { towerName, enemyName, pointerName, modifierName } from '../i18n/names.ts';
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { bevel, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { bevel, CHROME, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, frame, lunaDisabledButton, lunaDisabledText, lunaHoverRing, PAL, pointInRect, selColor, type Layout, type Rect } from './chrome.ts';
 import { canAfford, POINTER_KILL_BONUS } from '../core/economy.ts';
 import { formatNumber } from '../core/format.ts';
 import { BUFF_NAMES, buffSecondsLeft, hasUpgrade, revealedUpgrades, upgradeBuff } from '../core/upgrades.ts';
@@ -954,7 +954,7 @@ export class HudView {
         s.phase === 'build'
           ? t('hud.startWave', { wave: s.wave + 1 })
           : t('hud.callWave', { wave: s.wave + 1, bonus: earlyCallBonus(s.waveTick, s.wave + 1) });
-      this.waveButton.style.fill = enabled ? PAL.text : PAL.shadow;
+      this.waveButton.style.fill = enabled ? PAL.text : lunaDisabledText();
       const wv = textX(h.wave, 'start');
       this.waveButton.anchor.x = wv.anchor;
       this.waveButton.position.set(wv.x, h.wave.y + Math.floor(h.wave.h / 2));
@@ -1081,12 +1081,12 @@ export class HudView {
         const fixed = frozen || TOWER_STATS[tower.kind].targetLock !== null || tower.kind === 'cursor';
         drawButton(g, d.target, !fixed, hoverHud === 'target' && !fixed);
         this.targetButton.text = t('hud.target');
-        this.targetButton.style.fill = fixed ? PAL.shadow : PAL.text;
+        this.targetButton.style.fill = fixed ? lunaDisabledText() : PAL.text;
         const tgb = textX(d.target, 'start');
         this.targetButton.anchor.x = tgb.anchor;
         this.targetButton.position.set(tgb.x, d.target.y + Math.floor(d.target.h / 2));
         this.targetValue.text = targetModeDisplay(tower);
-        this.targetValue.style.fill = fixed ? PAL.shadow : PAL.text;
+        this.targetValue.style.fill = fixed ? lunaDisabledText() : PAL.text;
         const tgv = textX(d.target, 'end');
         this.targetValue.anchor.x = tgv.anchor;
         this.targetValue.position.set(tgv.x, d.target.y + Math.floor(d.target.h / 2));
@@ -1100,7 +1100,7 @@ export class HudView {
         const enabled = !frozen && canAfford(s.economy, price);
         drawButton(g, d.upgrade, enabled, hoverHud === 'upgrade');
         this.upgradeButton.text = t('hud.upgrade', { cost: formatNumber(price) });
-        this.upgradeButton.style.fill = enabled ? PAL.text : PAL.shadow;
+        this.upgradeButton.style.fill = enabled ? PAL.text : lunaDisabledText();
         const up = textX(d.upgrade, 'start');
         this.upgradeButton.anchor.x = up.anchor;
         this.upgradeButton.position.set(up.x, d.upgrade.y + Math.floor(d.upgrade.h / 2));
@@ -1123,7 +1123,7 @@ export class HudView {
           hoverHud === (b.branch === BRANCHES[0] ? 'branchA' : b.branch === BRANCHES[1] ? 'branchB' : 'branchC'),
         );
         text.text = b.label;
-        text.style.fill = enabled ? PAL.text : PAL.shadow;
+        text.style.fill = enabled ? PAL.text : lunaDisabledText();
         text.position.set(b.rect.x + b.rect.w / 2, b.rect.y + Math.floor(b.rect.h / 2));
       }
 
@@ -1138,7 +1138,7 @@ export class HudView {
           : hp <= 0
             ? t('hud.noDamage')
             : t('hud.repair', { hp: Math.ceil(hp), cost: formatNumber(cost) });
-        this.repairButton.style.fill = enabled ? PAL.text : PAL.shadow;
+        this.repairButton.style.fill = enabled ? PAL.text : lunaDisabledText();
         const rp = textX(d.repair, 'start');
         this.repairButton.anchor.x = rp.anchor;
         this.repairButton.position.set(rp.x, d.repair.y + Math.floor(d.repair.h / 2));
@@ -1148,7 +1148,7 @@ export class HudView {
 
       drawButton(g, d.sell, !frozen, hoverHud === 'sell');
       this.sellButton.text = t('hud.sell', { amount: formatNumber(sellValue(tower, s.treeEffects.sellRefund)) });
-      this.sellButton.style.fill = frozen ? PAL.shadow : PAL.text;
+      this.sellButton.style.fill = frozen ? lunaDisabledText() : PAL.text;
       const sl = textX(d.sell, 'start');
       this.sellButton.anchor.x = sl.anchor;
       this.sellButton.position.set(sl.x, d.sell.y + Math.floor(d.sell.h / 2));
@@ -1194,7 +1194,7 @@ export class HudView {
       }
       const btn = this.towerButtons[i];
       btn.text = t('hud.towerButton', { name: towerName(kind), cost: formatNumber(towerCost(s, kind)) });
-      btn.style.fill = enabled ? (armed ? PAL.title : PAL.text) : PAL.shadow;
+      btn.style.fill = enabled ? (armed ? selColor() : PAL.text) : lunaDisabledText();
       const bp = textX(rect, 'start');
       btn.anchor.x = bp.anchor;
       btn.position.set(bp.x, rect.y + Math.floor(rect.h / 2));
@@ -1244,7 +1244,7 @@ export class HudView {
     }
     drawButton(g, rp.pointer.upgrade, rp.pointer.upgradeEnabled, hoverHud === 'pointer');
     this.pointerButton.text = rp.pointer.upgradeText;
-    this.pointerButton.style.fill = rp.pointer.upgradeEnabled ? PAL.text : PAL.shadow;
+    this.pointerButton.style.fill = rp.pointer.upgradeEnabled ? PAL.text : lunaDisabledText();
     const pb = textX(rp.pointer.upgrade, 'start');
     this.pointerButton.anchor.x = pb.anchor;
     this.pointerButton.position.set(
@@ -1352,6 +1352,15 @@ export class HudView {
 }
 
 function drawButton(g: Graphics, r: Rect, enabled: boolean, hovered: boolean, pressed = false): void {
+  if (CHROME === 'luna') {
+    if (enabled) {
+      frame(g, r, pressed ? 'sunken' : 'raised', PAL.face);
+    } else {
+      lunaDisabledButton(g, r);
+    }
+    if (hovered && enabled) lunaHoverRing(g, r);
+    return;
+  }
   if (enabled) {
     bevel(g, r, !pressed, PAL.face);
   } else {

@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import {
+  applyCaptionStyle,
   bevel,
   CHROME,
   CODE_FONT,
@@ -14,6 +15,7 @@ import {
   FONT_SIZE,
   PAL,
   pointInRect,
+  selColor,
   TITLE_H,
   type Layout,
   type Rect,
@@ -1039,7 +1041,7 @@ export class HelpView {
     // Frame, title bar and close box.
     const chromeGeom = drawWindowChrome(g, hl.window, { close: true, minimize: false, maximize: false });
     this.titleText.text = t('screen.help.title');
-    this.titleText.style.fill = chromeGeom.titleTextColor;
+    applyCaptionStyle(this.titleText, chromeGeom);
     if (CHROME === 'rule') {
       this.titleText.anchor.x = 0;
       const pos = drawRuleTitlePlate(g, hl.title, this.titleText.text);
@@ -1165,7 +1167,7 @@ export class HelpView {
       for (let i = 0; i < menu.items.length; i++) {
         const item = menu.items[i];
         const hovered = pointInRect(item.rect, hoverX, hoverY) && item.enabled;
-        if (hovered) og.rect(item.rect.x, item.rect.y, item.rect.w, item.rect.h).fill(PAL.title);
+        if (hovered) og.rect(item.rect.x, item.rect.y, item.rect.w, item.rect.h).fill(selColor());
         const t = this.menuTextAt(i);
         t.text = item.label;
         t.style.fill = item.enabled ? (hovered ? PAL.titleInverse : PAL.text) : PAL.shadow;
@@ -1179,7 +1181,7 @@ export class HelpView {
       for (let i = 0; i < menu.items.length; i++) {
         const item = menu.items[i];
         const hovered = pointInRect(item.rect, hoverX, hoverY);
-        if (hovered) og.rect(item.rect.x, item.rect.y, item.rect.w, item.rect.h).fill(PAL.title);
+        if (hovered) og.rect(item.rect.x, item.rect.y, item.rect.w, item.rect.h).fill(selColor());
         const t = this.menuTextAt(i);
         t.text = item.label;
         t.style.fill = hovered ? PAL.titleInverse : PAL.text;
@@ -1255,7 +1257,7 @@ export class HelpView {
       const selected = keyboardSelected || (session.treeSelected < 0 && openPage);
       const rowHovered = i === hoverRow;
 
-      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(PAL.title);
+      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(selColor());
       else if (rowHovered && (row.kind === 'chapter' || !row.locked)) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(PAL.highlight);
 
       if (row.kind === 'chapter') {
@@ -1293,7 +1295,7 @@ export class HelpView {
       const y = hl.indexList.y + i * HELP_TREE_ROW_H;
       if (y + HELP_TREE_ROW_H > hl.navTabStrip.y) break;
       const selected = session.pageId === list[i].id;
-      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(PAL.title);
+      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(selColor());
       const t = this.treeTextAt(i);
       t.text = list[i].title;
       t.style.fill = selected ? PAL.titleInverse : PAL.text;
@@ -1327,7 +1329,7 @@ export class HelpView {
     for (let i = 0; i < results.length; i++) {
       if (y + HELP_TREE_ROW_H > hl.navTabStrip.y) break;
       const selected = session.pageId === results[i].id;
-      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(PAL.title);
+      if (selected) g.rect(hl.treePanel.x + 2, y, hl.treePanel.w - 4, HELP_TREE_ROW_H).fill(selColor());
       const t = this.treeTextAt(i);
       t.text = results[i].title;
       t.style.fill = selected ? PAL.titleInverse : PAL.text;
