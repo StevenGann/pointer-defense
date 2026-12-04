@@ -511,8 +511,9 @@ export function menuItems(): readonly MenuItem[] {
 /**
  * Hit rectangles for the menu words. On the bevel/box/rule styles a word is its text, left-padded
  * 8px, left at x+6 (right edge first in RTL). Luna draws a native menu band (docs/THEMES-3.md):
- * each word carries ~7px of horizontal padding inside its rect, the first rect starts flush at the
- * window's content inset, and there are no separators between words.
+ * each word carries ~7px of horizontal padding inside its rect, the first word drops its left
+ * padding so it starts flush at the window's content inset (the menu and the list share a left
+ * edge), and there are no separators between words.
  */
 export function menuWordRects(menu: Rect): Rect[] {
   const out: Rect[] = [];
@@ -530,8 +531,11 @@ export function menuWordRects(menu: Rect): Rect[] {
     return out;
   }
   let x = menu.x + (luna ? 0 : 6);
-  for (const item of items) {
-    const width = textWidth(item.label, FONT_SIZE.body) + pad * 2;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    // The first word drops its left padding so it sits flush at the content inset and the menu and
+    // the list share a left edge; every other word keeps 7 px of horizontal padding (docs/THEMES-3.md).
+    const width = textWidth(item.label, FONT_SIZE.body) + (luna ? (i === 0 ? pad : pad * 2) : 0);
     out.push({ x, y: menu.y, w: width, h: menu.h });
     x += width + (luna ? 0 : 8);
   }
@@ -855,7 +859,8 @@ export class ChromeView {
         else SKIN.menuItem(g, { x: r.x - 3, y: r.y, w: r.w + 6, h: r.h }, 'hot');
       }
       this.menuTexts[i].style.fill = hovered ? SKIN.textColor('inverse') : PAL.text;
-      this.menuTexts[i].position.set(r.x + (lunaMenu ? 7 : 0), r.y + Math.floor(r.h / 2));
+      const leftPad = lunaMenu ? (i === 0 && !isRtl() ? 0 : 7) : 0;
+      this.menuTexts[i].position.set(r.x + leftPad, r.y + Math.floor(r.h / 2));
     }
 
     // Client area: flat build and info panels flanking the sunken board well. The map gallery paints

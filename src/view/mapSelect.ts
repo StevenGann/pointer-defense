@@ -16,7 +16,7 @@ export const MAP_GRID_COLS = 3;
 export const MAP_NAME_SIZE = FONT_SIZE.body;
 export const MAP_HISTORY_SIZE = FONT_SIZE.small;
 
-/** The gap below the "Select a map" title (centred at client.y + 14) to the first card row. */
+/** The gap below the "Select a map" title (centred at client.y + 14, Luna + 17) to the first card row. */
 const MAP_VIEW_TOP = 28;
 /** The gap above the client's bottom edge the last visible row keeps clear. */
 const MAP_VIEW_BOTTOM = 8;

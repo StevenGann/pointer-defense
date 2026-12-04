@@ -50,7 +50,14 @@ const LUNA_TICK = 0x21a121;
  * no renderer and simply falls back to the vector path).
  */
 let atlasRenderer: Renderer | null = null;
-const ATLAS_DEBUG_OFF = true; // RenderTexture atlas renders blank cells; see THEMES-3.md. Vector path is the truth until it is reworked with a 2D canvas.
+/**
+ * The antialiased atlas stays switched off (docs/THEMES-3.md): the RenderTexture bake renders blank
+ * cells and a blank blit once took the caption buttons with it. Every caller now draws its vector
+ * glyph first and only blits the atlas over it, so re-enabling the atlas can never hide the button —
+ * a blank bake simply leaves the vector on screen. The bake is reworked on a 2D canvas before this
+ * flips to true.
+ */
+const ATLAS_ENABLED = false;
 let atlas: Texture | null = null;
 const atlasCells = new Map<number, Texture>();
 
@@ -76,12 +83,11 @@ function arrowAtlasKey(dir: 'up' | 'down' | 'left' | 'right', state: 'normal' | 
   return 9 + d * 2 + s;
 }
 
-function blitAtlasCell(g: Graphics, key: number, r: Rect): boolean {
-  if (ATLAS_DEBUG_OFF) return false;
+function blitAtlasCell(g: Graphics, key: number, r: Rect): void {
+  if (!ATLAS_ENABLED) return;
   const tex = atlasCells.get(key);
-  if (!tex) return false;
+  if (!tex) return;
   g.texture(tex, 0xffffff, r.x, r.y, r.w, r.h);
-  return true;
 }
 
 /** Linear mix of two packed RGB colours at `t` in [0,1]. */
@@ -433,7 +439,7 @@ export function rebuildLunaAtlas(): void {
     atlas.destroy(true);
     atlas = null;
   }
-  if (!atlasRenderer || CHROME !== 'luna') return;
+  if (!ATLAS_ENABLED || !atlasRenderer || CHROME !== 'luna') return;
   const renderer = atlasRenderer;
   const CAP = 21;
   const ARR = 17;
@@ -502,8 +508,8 @@ export const lunaSkin: Skin = {
   },
   captionButton(g, r, kind, state) {
     const s = state === 'hot' ? 'hot' : state === 'pressed' ? 'pressed' : 'normal';
-    if (blitAtlasCell(g, captionAtlasKey(kind, s), r)) return;
     drawLunaCaptionButton(g, r, kind, state);
+    blitAtlasCell(g, captionAtlasKey(kind, s), r);
   },
 
   surface(g, r, face, state) {
@@ -573,11 +579,13 @@ export const lunaSkin: Skin = {
     lunaDiagonal(g, r, 0xdcdcd7, 0xffffff);
     g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: LUNA_FIELD_BORDER });
     if (opts.filled) {
-      if (!blitAtlasCell(g, ATLAS_CHECK_FILLED, r)) drawLunaFilled(g, r);
+      drawLunaFilled(g, r);
+      blitAtlasCell(g, ATLAS_CHECK_FILLED, r);
       return;
     }
     if (opts.check) {
-      if (!blitAtlasCell(g, ATLAS_CHECK_TICK, r)) drawLunaTick(g, r);
+      drawLunaTick(g, r);
+      blitAtlasCell(g, ATLAS_CHECK_TICK, r);
     }
   },
   radio(g, r, on, state) {
@@ -599,7 +607,8 @@ export const lunaSkin: Skin = {
     }
     g.circle(cx, cy, radius).stroke({ width: 1, color: LUNA_FIELD_BORDER });
     if (on) {
-      if (!blitAtlasCell(g, ATLAS_RADIO_DOT, r)) g.circle(cx, cy, 2.5).fill(LUNA_TICK);
+      g.circle(cx, cy, 2.5).fill(LUNA_TICK);
+      blitAtlasCell(g, ATLAS_RADIO_DOT, r);
     }
   },
   focusRing: drawLunaFocusRing,
@@ -625,8 +634,8 @@ export const lunaSkin: Skin = {
   },
   scrollArrow(g, r, dir, state) {
     const s = state === 'hot' ? 'hot' : 'normal';
-    if (blitAtlasCell(g, arrowAtlasKey(dir, s), r)) return;
     drawLunaArrowButton(g, r, dir, state);
+    blitAtlasCell(g, arrowAtlasKey(dir, s), r);
   },
 
   menuBar(g, r) {

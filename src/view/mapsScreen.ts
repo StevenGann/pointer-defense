@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, Text, Texture, TextureSource } from 'pixi.
 import { CHROME, dottedLine, SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { levelName } from '../i18n/names.ts';
-import { isRtl } from './direction.ts';
+import { isRtl, textX } from './direction.ts';
 import { COLS, ROWS } from '../core/grid.ts';
 import { LEVELS, type Level } from '../core/levels.ts';
 import { levelThumbnail, type ThumbCell } from '../core/thumb.ts';
@@ -29,6 +29,18 @@ const THUMB_CELL = 6;
 const THUMB_W = COLS * THUMB_CELL;
 const THUMB_H = ROWS * THUMB_CELL;
 const CARD_PAD = 8;
+
+/**
+ * The label row below a thumbnail (docs/THEMES-3.md). One shared source for the selection fill and
+ * the two text lines, so a highlighted card's label occupies exactly the box an unselected card's
+ * does — same x, same y, same height, same baseline — with only the fill and marquee added.
+ */
+const LABEL_FILL_DY = CARD_PAD + THUMB_H + 3;
+const LABEL_FILL_H = 34;
+/** The name line's centre, measured from the card top. */
+const LABEL_NAME_DY = LABEL_FILL_DY + 8;
+/** The history line's centre, measured from the card top. */
+const LABEL_HISTORY_DY = LABEL_FILL_DY + 24;
 
 const thumbTextures = new Map<string, Texture>();
 
@@ -126,6 +138,9 @@ export class MapsScreenView {
   private readonly thumbSprites: Sprite[] = [];
   private readonly nameTexts: Text[] = [];
   private readonly historyTexts: Text[] = [];
+  /** Status-bar text: the focused map's name and the shipped map count (docs/MAP-SELECT.md). */
+  private readonly statusName: Text;
+  private readonly statusCount: Text;
   /** Pre-allocated card positions, written each frame so a draw never allocates an array. */
   private readonly cardXs: number[] = new Array<number>(LEVELS.length);
   private readonly cardYs: number[] = new Array<number>(LEVELS.length);
@@ -135,6 +150,13 @@ export class MapsScreenView {
     this.titleText = makeText(t('shell.maps.title'), PAL.accent, true);
     this.titleText.anchor.set(0.5, 0.5);
     this.root.addChild(this.titleText);
+
+    this.statusName = makeText('', PAL.text);
+    this.statusName.anchor.set(0, 0.5);
+    this.root.addChild(this.statusName);
+    this.statusCount = makeText('', PAL.text);
+    this.statusCount.anchor.set(0, 0.5);
+    this.root.addChild(this.statusCount);
 
     this.cardsLayer.addChild(this.cardGfx);
     for (let i = 0; i < LEVELS.length; i++) {
@@ -161,7 +183,10 @@ export class MapsScreenView {
     this.listGfx.clear();
 
     this.titleText.text = t('shell.maps.title');
-    this.titleText.position.set(l.client.x + Math.floor(l.client.w / 2), l.client.y + 14);
+    // Luna's menu bar rides a little lower, so the heading drops 3 px to keep it from crowding the
+    // menu band; the bevel styles keep their original 14 px offset (docs/THEMES-3.md).
+    const titleDy = CHROME === 'luna' ? 17 : 14;
+    this.titleText.position.set(l.client.x + Math.floor(l.client.w / 2), l.client.y + titleDy);
 
     const m = mapGridMetrics(l.client, LEVELS.length, scroll);
 
@@ -199,7 +224,7 @@ export class MapsScreenView {
       } else if (selected) {
         // Selection is the label row alone: a #316AC5 fill with white text and a dotted focus
         // marquee inset 2px, leaving the thumbnail un-tinted (docs/THEMES-3.md).
-        const labelRow: Rect = { x: rect.x, y: rect.y + CARD_PAD + THUMB_H + 3, w: rect.w, h: 34 };
+        const labelRow: Rect = { x: rect.x, y: rect.y + LABEL_FILL_DY, w: rect.w, h: LABEL_FILL_H };
         SKIN.selection(g, labelRow);
         const mq: Rect = { x: labelRow.x + 2, y: labelRow.y + 2, w: labelRow.w - 4, h: labelRow.h - 4 };
         dottedLine(g, mq.x, mq.y, mq.x + mq.w, mq.y, 0xffffff);
@@ -216,17 +241,35 @@ export class MapsScreenView {
 
       this.nameTexts[i].text = levelName(level.id);
       this.nameTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.text;
-      this.nameTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + CARD_PAD + THUMB_H + 11);
+      this.nameTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + LABEL_NAME_DY);
 
       const wave = best.get(level.id);
       this.historyTexts[i].text = wave === undefined ? t('shell.maps.best.none') : t('shell.maps.best', { n: wave });
       this.historyTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.shadow;
-      this.historyTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + CARD_PAD + THUMB_H + 27);
+      this.historyTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + LABEL_HISTORY_DY);
     }
 
     if (m.overflow) {
       SKIN.scrollTrack(this.scrollGfx, m.scrollbar);
       SKIN.scrollThumb(this.scrollGfx, m.thumb, 'normal');
+    }
+
+    // Status bar: the focused map's name and the shipped map count. Luna's gallery is the screen whose
+    // panes were empty decoration (docs/MAP-SELECT.md); the bevel styles keep their own empty panes so
+    // Windows 95 stays pixel-identical.
+    if (CHROME === 'luna') {
+      const sp = l.statusPanes;
+      this.statusName.text = levelName(LEVELS[focus].id);
+      const np = textX(sp.left, 'start', 4);
+      this.statusName.anchor.x = np.anchor;
+      this.statusName.position.set(np.x, sp.left.y + Math.floor(sp.left.h / 2));
+      this.statusCount.text = t('shell.maps.count', { n: LEVELS.length });
+      const cp = textX(sp.middle, 'start', 4);
+      this.statusCount.anchor.x = cp.anchor;
+      this.statusCount.position.set(cp.x, sp.middle.y + Math.floor(sp.middle.h / 2));
+    } else {
+      this.statusName.text = '';
+      this.statusCount.text = '';
     }
   }
 }
