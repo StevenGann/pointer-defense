@@ -104,7 +104,19 @@ the page: the article states `c_M = 10^12 · p(p+1)/2` and solves the quadratic,
 LaTeX renders mangled. The AdVenture Capitalist formula is quoted as the page prints it, with the
 same caveat.
 
-**Ours** is `rp = floor(2.2 · sqrt(totalSalvageEarned / 900))` — a square root, in the Realm
+In his GDC talk — the transcript, not the article — Pecorella names the moment the loop needs the
+reset, and it is a feeling rather than a number:
+
+> "this is not a hard wall the game is not saying you have to progress but it's going to start
+> feeling slower and slower and the player is going to be getting a little bit bored until they get
+> the option to do a prestige"
+
+He returns to that "not a hard wall" framing when discussing how a game ends a session: the player
+decides to leave, "the game is not saying you can't do anything else", and that ownership is what
+makes the decision feel clean rather than forced
+([*Idle Games: The Mechanics and Monetization of Self-Playing Games*, GDC 2015](https://www.youtube.com/watch?v=Lu-RjxeDpU8)).
+
+**Our** prestige is gated at wave 50 and priced as `rp = floor(2.2 · sqrt(totalSalvageEarned / 900))` — a square root, in the Realm
 Grinder and AdVenture Capitalist family, not Cookie Clicker's cube root. The consequence is
 arithmetic: **salvage must quadruple for the next reboot to pay double.** §12.1's own table shows
 20,000 → 10 RP and 500,000 → 51 RP, a 25× increase in salvage for a 5.1× increase in points, which
@@ -175,7 +187,37 @@ describes the work that mattered:
 The lesson across all three: the numbers are the floor, not the ceiling. What people remember is
 whether the shape of the experience was authored.
 
-### 3.1 Three more voices, and the ending question
+### 3.1 How a studio actually balances: Slay the Spire
+
+Anthony Giovannetti's GDC talk on **Slay the Spire** is the most useful thing in this bibliography
+about the *practice* of balance, and it transfers to a tower defense wholesale
+([*Metrics Driven Design and Balance*, GDC 2019](https://www.youtube.com/watch?v=7rqfbvnO_H0)).
+
+His definition of the goal is the sentence to hold on to:
+
+> "by balanced what we mean is that every card should have its place and this extends to everything
+> not just cards but the relics the events the monsters in the game… note that 'have a place' is very
+> different than everything should be equal to each other"
+
+That is exactly the standard rule 3 needs. A tier that is weaker but situationally correct has a
+place; a tier that is never correct does not, and is a balance bug rather than a design choice.
+
+Three practices come with it:
+
+- **An in-house metrics server.** On death or victory an anonymous run report is sent back: the
+  enemies, cards, relics, events, choices, and how long the run took. Decisions are made against it
+  rather than against arguments.
+- **A caveat about it.** "metrics are just one tool in your designers toolbox… sometimes other
+  factors can cause the data to lie to you." His example is a card that looked over-picked in the
+  data because it was *offered* more often, not because it was strong.
+- **A difficulty ladder as content.** Twenty Ascension levels unlocked one at a time, so "as players
+  skill improves so too will they climb up the ascension" — progression that measures the player
+  rather than rewarding the account.
+
+For a game with a hundred waves, a Restore tree and an endless annex, the run record is already the
+instrument. The missing half is that nothing currently reads it. **(inference)**
+
+### 3.2 Three more voices, and the ending question
 
 **Pedro Furtado, *Lessons of my first incremental game*** (Game Developer, 2018). His retrospective
 is mostly a list of things he would do differently, and the largest is ordering:
@@ -295,6 +337,14 @@ We chose mazing, with pathfinding that recomputes and a no-build rule to prevent
 is the DTD answer, and DTD's own success (15.7 million plays in four months) says the choice is not
 a niche one.
 
+Ironhide's own account of how the series stays alive is a rule about what a sequel owes the last
+one: "All Kingdom Rush need to have something fresh compared to the last one"
+([Game World Observer, 2018](https://gameworldobserver.com/2018/12/06/ironhide-long-fans-love-kingdom-rush-will-continue-working)).
+For *Vengeance* the fresh thing was structural rather than cosmetic: "players can choose and combine
+up to 16 different new towers" before the battle, chosen from a larger pool. Restricting what is
+available per level is one of the few reliable answers to the one-optimal-build problem, and it is
+cheap to copy — our tower roster could be a per-map choice rather than a global menu. **(inference)**
+
 ### 6.3 Plants vs. Zombies — the onboarding school
 
 George Fan's GDC 2012 talk, *How I Got My Mom to Play Through Plants vs. Zombies*, is the best
@@ -386,6 +436,22 @@ whether the tree is carrying a boring board. **(inference)**
 Also worth noting for tone: Ninja Kiwi told press the game needed an "extensive balance and test
 period" because of its "immense scale and strategic depth". The largest game in the genre describes
 its own balancing as extensive rather than clever.
+
+Their update notes are the better evidence, because they are the studio talking to its own players
+after a change has landed. Two excerpts are worth keeping:
+
+On adding a tower at all — the policy, from the 44.0 notes: "We are committed to adding new towers
+to the game when we see genuine spaces for unique tower design and gaps in existing tower synergies,
+especially in different game modes and Events." A tower is added to fill a gap in the answer space,
+not to sell a pack.
+
+On a balance change that went wrong, from 33.1: the paragon limit was raised after feedback, and
+then — "We have heard even more clearly from the community that this was a frustrating change, even
+for players who didn't push for multiple paragons. We're certainly not happy that our balance-focused
+decision has created such concern." A "balance-focused decision" is described as having created
+concern, and reverted inside a point release. Balance changes land as feelings; the studio that ships
+fastest treats a revert as cheap.
+([Steam news, app 960090](https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=960090))
 
 ### 6.6 The rule space, and which rules we bought
 
@@ -494,6 +560,22 @@ things correctly. But it's fundamentally about these evolved traits that are imp
 **Flow.** Challenge tracking skill, with clear goals and immediate feedback. Useful as a description
 of a good wave; not a mechanism you can install.
 
+**Goal-gradient, and it does hold up.** Kivetz, Urminsky and Zheng ran field experiments on real
+reward programmes rather than lab games: café customers "purchase coffee more frequently the closer
+they are to earning a free coffee", and — the striking one — customers given a 12-stamp card with
+two stamps already filled "complete the 10 required purchases faster than customers who receive a
+'regular' 10-stamp card". Effort tracks the proportion of the distance already covered, and a
+stronger gradient predicted better retention
+([*Journal of Marketing Research* 43(1), 2006](https://journals.sagepub.com/doi/10.1509/jmkr.43.1.39)).
+
+Note what the stamps actually do: they are a truthful display of progress already earned, presented
+so the remaining distance is legible. The same paper's "illusionary goal progress" is the part to
+refuse — inventing a head start is manufacturing a feeling rather than showing one. For us the
+honest version is free: the Restore tree, the wave counter and the tier ladder can all show distance
+covered, and the last two waves before a threshold are where a player is most willing to spend.
+
+
+
 ### 7.2 What is folklore
 
 **The Zeigarnik effect.** The claim that interrupted tasks are remembered better is repeated
@@ -552,10 +634,13 @@ Each is written so that failing it is detectable, not so that it sounds good.
 8. **Every threat is legible at 1:1.** Each enemy class must be identifiable by silhouette and value
    alone, against a beige desktop, with no tooltip and no legend. If two classes read alike, the
    board is broken before the balance is.
-9. **Nothing is lost by stopping.** No streak loss, no decay, no FOMO window. The daily challenge is
+9. **Every change cites a run.** Balance changes name the metric that motivated them, and the run
+   record is the instrument that provides it. A change justified only by argument is a hypothesis,
+   not a fix. (Giovannetti's metric server, scaled down to one player's run history.)
+10. **Nothing is lost by stopping.** No streak loss, no decay, no FOMO window. The daily challenge is
    an offer, not an obligation (§ doc: DAILY.md).
 
-Rules 5–7 and 9 are the anti-Schüll set: no appointment mechanics, no loss aversion as a retention lever.
+Rules 5–7 and 10 are the anti-Schüll set: no appointment mechanics, no loss aversion as a retention lever.
 
 ---
 
@@ -590,6 +675,15 @@ Each has a default so it can be answered by silence.
   [II](https://www.kongregate.com/en/pages/the-math-of-idle-games-part-ii),
   [III](https://kongregatedev.ghost.io/the-math-of-idle-games-part-iii/) — models:
   [archive.org](https://archive.org/details/idlegameworksheets)
+- Anthony Pecorella, *Idle Games: The Mechanics and Monetization of Self-Playing Games*, GDC 2015 —
+  transcript read directly: [YouTube](https://www.youtube.com/watch?v=Lu-RjxeDpU8)
+- Anthony Giovannetti, *Slay the Spire: Metrics Driven Design and Balance*, GDC 2019 — transcript:
+  [YouTube](https://www.youtube.com/watch?v=7rqfbvnO_H0)
+- Ninja Kiwi, Bloons TD 6 update notes (44.0, 33.1) via the Steam news API:
+  [app 960090](https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=960090)
+- Ironhide Game Studio interview: [Game World Observer, 2018](https://gameworldobserver.com/2018/12/06/ironhide-long-fans-love-kingdom-rush-will-continue-working)
+- Kivetz, Urminsky & Zheng, *The Goal-Gradient Hypothesis Resurrected*, JMR 43(1), 2006:
+  [SAGE](https://journals.sagepub.com/doi/10.1509/jmkr.43.1.39)
 - Simon Parkin on Pecorella's GDC 2015 talk, *The rise of games you (mostly) don't play*:
   [Game Developer](https://www.gamedeveloper.com/design/the-rise-of-games-you-mostly-don-t-play)
 - Orteil interviewed by Waypoint: [Vice, 2021](https://www.vice.com/en/article/cookie-clicker-wasnt-meant-to-be-fun-why-is-it-so-popular-8-years-later/)
@@ -642,7 +736,12 @@ Each has a default so it can be answered by silence.
 
 ## Appendix: sources supplied but not retrievable
 
-Two URLs were given for this pass and could not be read from this network:
+Two YouTube talks were also attempted and blocked by the transcript service: *The Psychology of Idle
+Games* (`QXXLbS6yklQ`) and a four-part *Game Design Principles — Tower Defense* series
+(`DL4tiI53IW4`, `g8zXctCVe0M`). Two other talks — Pecorella's GDC 2015 and Giovannetti's GDC 2019 —
+were transcribed in full and are quoted above, so the video gap is partly closed rather than open.
+
+Two web URLs were given for this pass and could not be read from this network:
 
 - `allbitsequal.medium.com/taking-games-apart-how-to-design-a-simple-idle-clicker-6ca196ef90d6` —
   Cloudflare blocks the request, and the only Wayback capture is client-rendered and yields no text.
