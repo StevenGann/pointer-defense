@@ -20,11 +20,9 @@ Cow Clicker, Candy Box, and Cookie Clicker, which was itself "a parody of Candy 
 ([Game Developer, 2015](https://www.gamedeveloper.com/design/the-rise-of-games-you-mostly-don-t-play)).
 Tower defense began with Desktop Tower Defense in March 2007, built in Flash by Paul Preece, played
 15.7 million times by July that year
-([Wikipedia](https://en.wikipedia.org/wiki/Desktop_Tower_Defense)) — though its lineage runs back
-further: Space Invaders (1978) already had shields used to obstruct, and Missile Command (1980) gave
-them a strategic role with "multiple attack paths in each attack wave" and bases rather than a
-player character as the thing being defended
-([Wikipedia](https://en.wikipedia.org/wiki/Tower_defense)).
+([Wikipedia](https://en.wikipedia.org/wiki/Desktop_Tower_Defense)). Where the genre *began* is
+contested — three accounts are in play, and §6.8 sets them against each other because the argument is
+really about what counts as a tower defense.
 
 Both genres are usually described as jokes that got out of hand. Ours is a Win95 desktop that is
 also a game, so the joke is in the same family. That is worth remembering when the design gets
@@ -428,6 +426,44 @@ familiar one — "Gold per creep goes up with each level (linearly), and creep h
 with each level" — which is our `valueScale` against our `hpScale` almost exactly. The features were
 there. The fun was not, and no amount of features was going to add it.
 
+### 6.8 Three origin stories, and the definition that decides them
+
+Shuohan Chen's 2023 paper on a Unity tower defense opens by claiming the genre is stale — "in recent
+years, most tower defense games lack innovation, and the level game play is monotonous. Players are
+beginning to get tired of the gameplay of classic tower defense games, and their popularity has begun
+to decline" — and proposes the same remedy we chose: import another genre's verb. His are UGC and
+RTS; he gives the player deployable, movable soldiers alongside fixed defences
+(*Frontiers in Computing and Intelligent Systems*, vol. 6 no. 1, 2023, ISSN 2832-6024; the PDF was
+supplied directly and no stable DOI is recorded here rather than guessing one).
+
+On the way there he gives a different origin from Wikipedia's, and the disagreement is instructive.
+Chen nominates the 1990 arcade game *Fortress*, because it "finally eliminated the action or shooting
+elements… allowing players to set up their own turrets", and then, applying a stricter definition —
+build defences, spend resources, stop enemies on a fixed line — concludes that "the TD gameplay that
+originated in the map editor of Warcraft III: Reign of Chaos is the true ancestor of tower defense",
+with *Element TD* as the exemplar.
+
+Wikipedia instead traces the lineage through Space Invaders' obstructive shields (1978) and Missile
+Command's strategic shields (1980), where bases rather than a player character are the thing
+defended.
+
+Three answers, and each one is a definition wearing a date:
+
+- **Defended position** gives you Space Invaders, 1978.
+- **Defended position plus fixed emplacements** gives you Fortress, 1990.
+- **Defended position plus an economy spent on emplacements** gives you Warcraft III's map editor,
+  and Element TD before Desktop Tower Defense.
+
+By the third definition — the one that matches how the genre is played now — Desktop Tower Defense is
+not the origin at all; it is the point where a mod scene's convention became a standalone product and
+found fifteen million players. That is worth knowing when we argue about genre purity: the argument is
+usually about which definition the speaker is using, not about the facts. **(inference)**
+
+The paper's own design work is engineering rather than design — scene flow, UGUI components, C#
+— and its most transferable detail is the justification for a persistent HUD, which it traces to
+military heads-up displays: state that must be read without leaving the field of view. That is the
+same argument for our status bar, and it is the argument against putting wave state behind a tab.
+
 ## 7. The psychology, and how much of it to believe
 
 ### 7.1 What is reasonably established
@@ -579,6 +615,8 @@ Each has a default so it can be answered by silence.
   [Game Developer, 2017](https://www.gamedeveloper.com/design/tower-defense-game-rules-part-1-)
 - Wesley, *From Chaos to Clarity: Visual Hierarchy in Tower Defense Design*:
   [wesplays.com](https://www.wesplays.com/blog/from-chaos-to-clarity-visual-hierarchy-in-tower-defense-design)
+- Shuohan Chen, *Tower Defense Game Design based on Unity3D*, Frontiers in Computing and Intelligent
+  Systems 6(1), 2023 — origin claims, the stale-genre diagnosis, and the HUD rationale
 - Will Larson, *Design of Processed Tower Defense*:
   [lethain.com](https://lethain.com/design-of-processed-tower-defense/)
 - Vlad Ogir, *Demystifying Tower Defence Game Architecture* (implementation, not design):
