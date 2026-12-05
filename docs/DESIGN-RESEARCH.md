@@ -114,6 +114,27 @@ up. If it does not, the tree stalls and the fix is the exponent, not the payout.
 
 ---
 
+### 2.4 How big a step has to be seen
+
+Eric Guan's *Idle Game Design Principles* puts a number on something most designs leave to feel:
+perception is logarithmic, so a gain only registers against its own baseline if it clears a
+just-noticeable difference — his figure is about 20%, illustrated with beans: 5 to 6 is obvious,
+100 to 101 is not, and 100 to 120 is the same 1.2× as 5 to 6
+([Substack](https://ericguan.substack.com/p/idle-game-design-principles)).
+
+His own numbers are worth recording along with the objection a commenter raised against them: he
+scales production worth by ×1.1 per level and cost by ×1.15 per level. A reader immediately pointed
+out that if 20% is the perceptual floor, ×1.1 is below it. He defends the pair as a tuning ratio
+rather than a perception claim, and the exchange is the most useful part of the piece.
+
+**What this means for us.** §12.2's spec tracks give "+2% tower damage" per point. One purchase is a
+tenth of a just-noticeable difference: a player who buys one CPU level cannot feel it. Twenty levels
+is +40%, which is felt. That is an argument for presenting the track's total and the breakpoint
+("CPU 20/20 — +40% tower damage") rather than the increment, and for keeping the *perceptible* unit
+of purchase at the tier upgrade, where the change is qualitative.
+
+It is also an argument against adding more +small% nodes. **(inference)**
+
 ## 3. What the makers say about why any of this works
 
 **Orteil, on Cookie Clicker** — the most useful admission in the genre:
@@ -151,6 +172,43 @@ describes the work that mattered:
 
 The lesson across all three: the numbers are the floor, not the ceiling. What people remember is
 whether the shape of the experience was authored.
+
+### 3.1 Three more voices, and the ending question
+
+**Pedro Furtado, *Lessons of my first incremental game*** (Game Developer, 2018). His retrospective
+is mostly a list of things he would do differently, and the largest is ordering:
+
+> "The other one thing I would change is to forbid myself from giving the game a context and story
+> until I knew I had: Meaningful gameplay / Complex enough mechanics that makes content take time to
+> consume / Ease of content creation."
+
+He adds that in his case "the story was carrying the game". For us that is a check on the Win95
+fiction: the desktop is a strong frame, and a strong frame will cover for weak mechanics for about
+an hour. **(inference)**
+
+**Rambling About Games, *The Wide World of Incremental Games*.** A long critical survey whose
+closing judgement is the sharpest sentence in this bibliography:
+
+> "It should probably have an ending. It seems like pretty consistently, the games that are meant to
+> end, are the ones that end up being the best… Any progress-based game will go off the rails if
+> left without content updates for long enough… We should derive value in meaningful interactions
+> between the player and the software, not how big the number on the screen gets."
+
+That is the same conclusion Orteil reaches from the inside ("I don't think I'm very good with
+endings") and Lantz reaches by design. Three sources, one answer: **a wall is a feature**. Our run
+already has one — 100 waves, then endless — and the endless mode should be an optional annex, not
+the intended destination.
+
+**Eric Guan, *Idle Game Design Principles*.** His design uses "clocks" to set a return cadence:
+"Cows cap every 20 minutes. Cheese-producing Creameries cap every 5 hours. Engine-producing Shipyards
+cap every 2 days", deliberately spaced so a player can succeed at some and fail at others and still
+feel competent. It is a clean solution to a real problem, and it is exactly what rule 5 in §8
+refuses: a clock that punishes absence is an appointment mechanic wearing a different hat.
+
+If we refuse clocks, the cadence has to come from somewhere else. Ours is the run: a 45–90 minute
+sit-down with a definite end, and a daily challenge that is an offer. That is a different shape of
+retention — session-based rather than check-in-based — and it is the honest reason our player counts
+will never look like an idle game's.
 
 ---
 
@@ -385,7 +443,10 @@ Each has a default so it can be answered by silence.
    it does not, reduce the RP exponent before touching payouts.
 4. **Should the first three waves be click-only by rule?** Default: yes — no towers affordable until
    wave 2, and wave 1 winnable by pointer alone.
-5. **Does the Help window undermine the tutorial?** Fan's talk implies a game that teaches well
+5. **Is any purchase below the perceptual floor?** Default: no node may promise less than a ×1.2
+   step unless the UI shows the compounded total it contributes to. §12.2's +2% spec points pass
+   only because they are shown as a track.
+6. **Does the Help window undermine the tutorial?** Fan's talk implies a game that teaches well
    needs no manual. Default: keep Help as reference, but no wave may *require* reading it.
 
 ---
@@ -403,6 +464,16 @@ Each has a default so it can be answered by silence.
 - Orteil interviewed by Waypoint: [Vice, 2021](https://www.vice.com/en/article/cookie-clicker-wasnt-meant-to-be-fun-why-is-it-so-popular-8-years-later/)
 - Frank Lantz, Universal Paperclips: [PCGamesInsider, 2017](https://www.pcgamesinsider.biz/interviews-and-opinion/66271/interview-paperclips-developer/)
 - *Shedding light: The making of A Dark Room*: [Pocket Gamer Biz](https://www.pocketgamer.biz/shedding-light-the-making-of-a-dark-room/)
+- Pedro Furtado, *Lessons of my first incremental game*: [Game Developer, 2018](https://www.gamedeveloper.com/design/lessons-of-my-first-incremental-game)
+- Josh DeWolfe, *The Wide World of Incremental Games*: [Rambling About Games](https://www.ramblingaboutgames.com/blog/incremental-games)
+- Eric Guan, *Idle Game Design Principles*: [Substack](https://ericguan.substack.com/p/idle-game-design-principles)
+- *Incremental game*: [Wikipedia](https://en.wikipedia.org/wiki/Incremental_game), which points to
+  Alharthi, Toups Dugas, Alsaedi, Tanenbaum & Hammer, *The Pleasure of Playing Less: A Study of
+  Incremental Games through the Lens of Kittens* (CMU ETC Press, 2018),
+  [doi:10.1184/R1/6686957](https://doi.org/10.1184/R1/6686957)
+- Adjust, *How to make an idle game*: [adjust.com](https://www.adjust.com/blog/how-to-make-an-idle-game/)
+  — vendor analytics, not research. Claims idle games reach "a stickiness rate of up to 18% vs. hyper
+  casual's 10.5%"; quoted as an industry figure, not a finding.
 - r/incremental_games design thread (Dec 2021), archived:
   [thread](https://www.reddit.com/r/incremental_games/comments/rpo5ap/incremental_game_design_and_best_practices/)
 
@@ -422,3 +493,16 @@ Each has a default so it can be answered by silence.
 - Zagal, Björk & Lewis, *Dark Patterns in the Design of Games*, FDG 2013:
   [PDF](https://core.ac.uk/download/pdf/301007767.pdf)
 - Ian Bogost on Cow Clicker: [Game Developer](https://www.gamedeveloper.com/game-platforms/gdc-online-ian-bogost-s-troubling-experiences-with)
+
+---
+
+## Appendix: sources supplied but not retrievable
+
+Two URLs were given for this pass and could not be read from this network:
+
+- `allbitsequal.medium.com/taking-games-apart-how-to-design-a-simple-idle-clicker-6ca196ef90d6` —
+  Cloudflare blocks the request, and the only Wayback capture is client-rendered and yields no text.
+- `forum.btwce.com/viewtopic.php?t=9033` — Cloudflare verification, and no archive exists.
+
+They are listed here rather than silently dropped. If either matters, the text needs to come through
+a browser session that can pass the challenge, or be pasted in.
