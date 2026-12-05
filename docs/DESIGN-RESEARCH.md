@@ -1,0 +1,424 @@
+# Pointer Defense — design research
+
+What the two genres and the psychology literature actually say, and what it obliges this game to do.
+
+Status: research, 2026-12-05. This is not the specification. `docs/design.md` is the specification.
+Where this document and that one disagree, the specification wins and this document is wrong until
+it is corrected with an argument.
+
+Every claim carries a source. A sentence marked **(inference)** is mine and no source says it.
+
+---
+
+## 1. What this game is, in the genre's terms
+
+Pointer Defense sits between two genres that both descend from a joke.
+
+Incremental games began with Progress Quest (2002), "a self-playing RPG that cannot be affected by
+the player" — the GDC 2015 account of the genre's history gives that as the origin, followed by
+Cow Clicker, Candy Box, and Cookie Clicker, which was itself "a parody of Candy Box"
+([Game Developer, 2015](https://www.gamedeveloper.com/design/the-rise-of-games-you-mostly-don-t-play)).
+Tower defense began with Desktop Tower Defense in March 2007, built in Flash by Paul Preece, played
+15.7 million times by July that year
+([Wikipedia](https://en.wikipedia.org/wiki/Desktop_Tower_Defense)).
+
+Both genres are usually described as jokes that got out of hand. Ours is a Win95 desktop that is
+also a game, so the joke is in the same family. That is worth remembering when the design gets
+heavy: the genre's best work is not solemn.
+
+---
+
+## 2. The maths of an incremental economy
+
+### 2.1 The seesaw
+
+Anthony Pecorella's three-part *The Math of Idle Games* (Kongregate, MIGS 2016) is the standard
+reference. It states the core relation plainly: costs grow exponentially while production grows
+linearly or polynomially.
+
+```
+cost_next        = cost_base × rate_growth^owned
+production_total = (production_base × owned) × multipliers
+```
+
+AdVenture Capitalist's Lemonade Stand, as published: `rate_growth = 1.07`, `cost_base = 4`,
+`production_base = 1.67/sec`. Owning ten gives `cost_next = 4 × 1.07^10 = 7.87` against
+`16.7/sec` of income
+([Part I](https://www.gamedeveloper.com/design/the-math-of-idle-games-part-i)).
+
+He also publishes the closed forms for buying in bulk, which are worth having because they remove a
+loop from the hot path:
+
+```
+cost of n more   = b · r^k (r^n − 1) / (r − 1)
+max affordable   = floor( log_r( c(r − 1)/(b·r^k) + 1 ) )
+```
+
+with `b` base price, `r` growth rate, `k` owned, `c` currency on hand, `n` to buy.
+
+**Where Pointer Defense already sits.** Our upgrade costs step by `base × {0.9, 1.6, 2.9, 5.2}` —
+each tier roughly 1.8× the last, a far steeper curve than AdCap's 1.07 per generator. Our income is
+polynomial (`valueScale` is `1 + 0.06·(w−1)` to wave 50) while enemy HP compounds past wave 20
+(`4.42 × 1.015^(w−20)`). That is the seesaw, deliberately tipped: HP outgrows value, and
+`docs/design.md` §8.3 says so.
+
+### 2.2 The newest generator always wins
+
+The finding with the most direct consequence for a tower ladder is buried in Part I. Simulating
+AdVenture Capitalist's five generators under optimal buying:
+
+> "the newest generator is nearly always dominant once it can be purchased. That's not very
+> interesting for the player, though. It means that older generators are largely irrelevant and
+> removes any interesting decisions."
+
+His fix is not to change the cost curve. It is to vary the milestone-multiplier schedule per
+generator, so that "different generators take priority and have the biggest impact on income… The
+player gets to try to identify these priorities (they won't always be obvious right away), and this
+provides more variety and less predictability."
+
+**This is the argument against a pure tier ladder.** §6.2 gives every tower the same ladder, and if
+tier 4 is always better than tier 3 per salvage spent, the board collapses into "build the best
+tower". Branching (§6.3) is the stronger answer than multipliers, because a branch is a change in
+kind rather than a change in magnitude — but the ladder still needs its own schedule, and that
+schedule should be checked rather than assumed. **(inference)**
+
+### 2.3 Prestige
+
+Pecorella gives two purposes and three published formulas
+([Part III](https://kongregatedev.ghost.io/the-math-of-idle-games-part-iii/)):
+
+- The ladder: "It gives players the ability to reset with a huge boost that gives a sense of power
+  and progress."
+- The rein: "They rein growth back into a more manageable number."
+
+| Game | Formula | Currency base | Doubling requires |
+|---|---|---|---|
+| Realm Grinder | `p = (√(1 + 8·c_M/10^12) − 1) / 2` | max earned | 4× earnings |
+| AdVenture Capitalist | `p = 150·(c_L/10^15)^0.5` | lifetime | ~3–4× |
+| Cookie Clicker | `p = (c_L/10^12)^(1/3)` | lifetime | ~8× |
+
+The Realm Grinder formula is reconstructed from the derivation Pecorella gives rather than read off
+the page: the article states `c_M = 10^12 · p(p+1)/2` and solves the quadratic, and the archived
+LaTeX renders mangled. The AdVenture Capitalist formula is quoted as the page prints it, with the
+same caveat.
+
+**Ours** is `rp = floor(2.2 · sqrt(totalSalvageEarned / 900))` — a square root, in the Realm
+Grinder and AdVenture Capitalist family, not Cookie Clicker's cube root. The consequence is
+arithmetic: **salvage must quadruple for the next reboot to pay double.** §12.1's own table shows
+20,000 → 10 RP and 500,000 → 51 RP, a 25× increase in salvage for a 5.1× increase in points, which
+is the square root doing its job.
+
+Whether that is the right steepness is a question for the harness, not for prose: the test is
+whether a competent player's salvage actually quadruples across the band the tree is meant to open
+up. If it does not, the tree stalls and the fix is the exponent, not the payout. **(inference)**
+
+---
+
+## 3. What the makers say about why any of this works
+
+**Orteil, on Cookie Clicker** — the most useful admission in the genre:
+
+> "Cookie Clicker was made as a joke but took off almost immediately, which perplexed us very much
+> at first. It wasn't meant to be fun! We just tapped into the core psychological appeal behind a
+> lot of games: getting something done."
+
+And the sentence that explains the whole genre's audience:
+
+> "Life is a confusing mess where progress is often unclear and unrewarding, but video games make
+> goals much more explicit; for idle games it's as bare-bones as making a number go up."
+> ([Vice, 2021](https://www.vice.com/en/article/cookie-clicker-wasnt-meant-to-be-fun-why-is-it-so-popular-8-years-later/))
+
+The same piece contains the cost. A player with thousands of hours: "I love the feeling of gradual
+progression and unlocking things with minimum input… they were too consuming of my time. They're
+designed to be played for long periods of time and they do their jobs a little too well." And
+Orteil on endings: "I don't think I'm very good with endings."
+
+**Frank Lantz, on Universal Paperclips**, is the counter-example — a clicker with a designed ending
+and a thesis:
+
+> "I want the game to be a bit of 'playable philosophy' in the sense that it gives you direct,
+> first-hand experience of what it means to pursue an arbitrary goal with dogged determination and
+> with all your imagination and creativity and cleverness."
+> ([PCGamesInsider, 2017](https://www.pcgamesinsider.biz/interviews-and-opinion/66271/interview-paperclips-developer/))
+
+**A Dark Room** was built in "a few months" by one person, inspired by Candy Box, and its iOS porter
+describes the work that mattered:
+
+> "If the pacing wasn't perfect, gamers would lose interest and delete the app. I playtested the
+> game, over, and over again. I was painfully critical about the lulls in the gameplay and thought
+> hard about what parts of the game needed to change to keep the player curious."
+> ([Pocket Gamer Biz](https://www.pocketgamer.biz/shedding-light-the-making-of-a-dark-room/))
+
+The lesson across all three: the numbers are the floor, not the ceiling. What people remember is
+whether the shape of the experience was authored.
+
+---
+
+## 4. What the incremental community insists on
+
+The subreddit's own design thread, recovered from the Wayback Machine (17 archived comments, Dec
+2021, [thread](https://www.reddit.com/r/incremental_games/comments/rpo5ap/incremental_game_design_and_best_practices/)).
+These are players, not developers, and they are blunt:
+
+- "Don't use click/tapping as a mechanic. It's universally hated and just forced people to use
+  auto-click or tappers."
+- "if you have to mash that button many times in a row to make anything meaningful, you fucked up."
+- "make sure to have 'enough' unlocks in the first 10 minutes then first hour."
+- "when I say unlocked I mean unlocked not technically you can now open the tab but it won't do
+  anything practical for another 16 hours."
+- "nothing worse then the end of the game being waiting for a basically timer to go off."
+- "If the player does the same thing alot, make it automatable later on."
+- "Numbers growing up are good, but numbers changing would around them is better."
+
+The first two matter to us more than the rest, and §5 deals with them.
+
+---
+
+## 5. The clicking problem, stated honestly
+
+The most common advice in the genre is that our core verb is bad. That advice is correct **for an
+idle game**, and the reason is precise: in an idle game a click is a *rate* with no decision in it.
+Nothing about where you click or when changes the outcome, so the optimal play is to automate the
+click away. A mechanic whose best case is its own removal is not a mechanic.
+
+Pointer Defense's click is a different object. It has a target, a weak point, a crit and a
+1.5×/2× premium; it is aimed rather than repeated. But the community's complaint still converts
+into a test we can run on ourselves:
+
+> **If a player could install an autoclicker and the game got better, the click was a treadmill.**
+
+Our answer has to be structural, not rhetorical. §9.2's overclock ladder automates the *rate* while
+the mark (§9.4) and Manual Override (§9.5) demand the *aim*. The design holds only if the click's
+share of income decays as automation rises while its share of *skill expression* does not.
+**(inference)**
+
+This is the highest-risk assumption in the game and it deserves a harness check rather than a
+paragraph.
+
+---
+
+## 6. Tower defense: two schools, and where we sit
+
+### 6.1 Desktop Tower Defense (2007) — the mazing school
+
+The original is almost exactly our board's ancestor. Its Wikipedia entry describes the geometry we
+use:
+
+> "Unlike many other tower defense games, the path of the creeps themselves is not set; instead, the
+> towers built determine the path of the creeps, who take the shortest path they can find to the
+> exit. The game does not allow the player to make an exit completely inaccessible, but key
+> strategies revolve around guiding creeps into lengthy, meandering corridors."
+
+It also has the features we inherited: waves with immunities and resistances, **flyers that ignore
+the maze**, boss waves of one or two large creeps, three difficulties, and challenge modes — "The
+100", where the player defeats 100 levels of successively difficult creeps, and "3K Fixed", a
+fixed-budget build. Lives are not regenerated.
+
+That last detail is our integrity rule, fifteen years earlier: §11's "Integrity never regenerates:
+the run's mistake budget is spent, not healed."
+
+### 6.2 Kingdom Rush (2011) — the fixed-lane school
+
+Ironhide's game went the other way: "Each level is composed of a number of pre-set roads, which the
+player can place defensive towers around" ([Wikipedia](https://en.wikipedia.org/wiki/Kingdom_Rush)).
+Built in six months by three people in Uruguay, it became the reference implementation of the
+opposite philosophy.
+
+The trade is now clear, and it has not changed in fifteen years:
+
+- **Mazing** makes the board the puzzle and the player's creativity the content. It also produces a
+  degenerate optimum — the longest corridor — which the designer must forbid somewhere.
+- **Fixed lanes** make tower choice the puzzle and the designer's level the content. It removes the
+  degenerate optimum and also removes the discovery.
+
+We chose mazing, with pathfinding that recomputes and a no-build rule to prevent a sealed exit. That
+is the DTD answer, and DTD's own success (15.7 million plays in four months) says the choice is not
+a niche one.
+
+### 6.3 Plants vs. Zombies — the onboarding school
+
+George Fan's GDC 2012 talk, *How I Got My Mom to Play Through Plants vs. Zombies*, is the best
+published account of teaching a defense game to someone who does not play them. The talk's own
+summary, and its transcript, give six takeaways
+([Game Industry Library](https://gameindustrylibrary.com/documents/how-i-got-my-mom-to-play-through-plants-vs-zombies)):
+
+1. Put instruction inside the loop, not in text before it.
+2. Introduce mechanics only when they are immediately relevant.
+3. Use real-world analogies to cut cognitive load.
+4. Use economic constraints to nudge players toward the right strategy without telling them.
+5. Keep text minimal and direct.
+6. Communicate with icons and shapes rather than dialogue.
+
+His concrete example is worth quoting because it is the same problem we have:
+
+> "the idea of an economy in a video game is not someone and it's not something that everyone
+> understands… she would neglect planting sunflowers and her lawn would look something more like
+> this and this is fine for the early levels in the game but it's not you're not going to beat the
+> game playing playing this way"
+
+Their candidate fixes were: make resources drop from kills like a normal tower defense; explain in
+plain language; start the level with a column of sunflowers already planted; or reserve lawn space
+for them. Note that the first option — collapsing the economy into kill-income — is what our design
+deliberately refuses, because the separate click economy is what makes the game ours.
+
+And the outcome: "I felt we did such a good job of teaching the game, we didn't need a help section."
+
+**Pointer Defense has the sunflower problem.** A new player will build towers and ignore clicking,
+because building is the legible action and clicking feels like busywork. Waves 1–10 are where that
+gets fixed, and §3's hybrid rule is the mechanism: the first waves must be survivable by clicking
+alone, so that clicking is *seen* to pay.
+
+### 6.4 Bloons TD 6 — the scale school
+
+BTD6 is the genre's commercial peak: 2018, Ninja Kiwi, 3D, co-op for four, still shipping updates
+in 2026 ([Wikipedia](https://en.wikipedia.org/wiki/Bloons_TD_6)). Its relevance is not any single
+mechanic but the demonstration that a tower defense can carry years of content by adding towers,
+heroes, maps and difficulty tiers on top of one unchanged loop.
+
+That is a warning as much as a model: content volume substitutes for design only while the loop
+holds.
+
+---
+
+## 7. The psychology, and how much of it to believe
+
+### 7.1 What is reasonably established
+
+**Self-determination theory applied to games.** Ryan, Rigby and Przybylski (2006) found that
+enjoyment and persistence were predicted by satisfaction of autonomy, competence and relatedness
+during play. The factors that served those needs, per the SDT centre's own summary: "having
+controls that were easily mastered; feedback that was clear and consistent; choices regarding goals
+and strategies; and, opportunities for cooperative social interaction"
+([selfdeterminationtheory.org](https://selfdeterminationtheory.org/player-experience-of-needs-satisfaction-pens/)).
+
+For a single-player defense game, relatedness drops out and the other two carry the weight:
+**competence** (the player can tell that they are getting better) and **autonomy** (the player
+chooses the board, the towers, the order).
+
+**Conditioning explains cadence, not depth.** Jon Radoff's argument against the "games are Skinner
+boxes" line is that operant conditioning accounts for reward frequency but not for why anyone stays:
+
+> "Over and over again you read articles online that tell you that games are Skinner Boxes, and that
+> if you can just figure out the reward system… they will become addicted and they will play forever
+> and ever."
+
+His position is to use it for cadence and nothing else: "Think about the Skinnerian stuff in the
+process of maybe reinforcing the pattern and frequency of rewards that tell [players they're] doing
+things correctly. But it's fundamentally about these evolved traits that are important to people."
+([Game Developer, 2011](https://www.gamedeveloper.com/business/radoff-games-are-not-skinner-boxes))
+
+**Flow.** Challenge tracking skill, with clear goals and immediate feedback. Useful as a description
+of a good wave; not a mechanism you can install.
+
+### 7.2 What is folklore
+
+**The Zeigarnik effect.** The claim that interrupted tasks are remembered better is repeated
+everywhere in game design writing and is weaker than its reputation. MacLeod's 2020 review of the
+original dissertations records that the effect "has been difficult to replicate with unselected
+participants", and that a methodological objection from 1953 — that incomplete and complete tasks
+were not equally learned in the first place — was never fully answered
+([Memory & Cognition, 2020](https://link.springer.com/article/10.3758/s13421-020-01033-5)).
+
+We may still show unfinished goals, because a visible checklist is a good interface. We should not
+claim it exploits a psychological law.
+
+**"Variable ratio reinforcement is why games are addictive."** The schedule is real; the leap from
+pigeons to a tower defense economy is not established by any source here. Treat it as a design
+truism, not evidence.
+
+### 7.3 What is predatory
+
+Natasha Dow Schüll's *Addiction by Design* (Princeton, 2012) is the standard account of slot
+machines engineered so the player enters a "machine zone" where time and money stop mattering. The
+design techniques it documents — near-miss, loss disguised as win, speed without pause, the removal
+of any natural stopping point — are the ones to refuse by name.
+
+The literature on dark patterns in games (Zagal, Björk and Lewis, *Dark Patterns in the Design of
+Games*, FDG 2013) catalogues the same moves as game mechanics rather than casino mechanics:
+grinding, playing by appointment, monetised traps, temporal walls.
+
+Cookie Clicker is the honest warning here. Its author describes it as a treadmill he keeps
+extending, and says "I don't think I'm very good with endings." A game with no ending does not need
+dark patterns to consume time; it only needs to never conclude.
+
+---
+
+## 8. Rules this game will hold itself to
+
+Each is written so that failing it is detectable, not so that it sounds good.
+
+1. **No dead unlock.** Every unlock must do something practical within one wave of appearing. The
+   community's version — "not technically you can now open the tab" — is the test.
+2. **The first ten waves teach by constraint.** Waves 1–10 must be survivable by clicking alone and
+   must pay better for clicking than for idling, so the hybrid rule is learned rather than read.
+   (Fan's strategic-constraint technique.)
+3. **Every tier stays buyable.** After tier N+1 unlocks, a tier-N-only board must still be able to
+   clear some wave band. If it cannot, the ladder is a queue and needs the multiplier schedule
+   Pecorella describes.
+4. **The click must survive the autoclicker test.** If automating the click makes the game better,
+   the click is a treadmill. Measured in the harness: income share from clicks should fall with
+   overclock level; skill share (weak-point hits, marks) should not.
+5. **No timer walls.** Nothing in the game resolves by waiting. Offline progress may exist; "come
+   back in sixteen hours" may not.
+6. **The run ends by a decision or a named wall.** Defeat must be attributable — the status bar says
+   what leaked and when (§4's aftermath phase already does this). A player must never lose without
+   knowing which choice did it.
+7. **Prestige pays for progress, not for time.** RP is `sqrt(totalSalvageEarned)`; salvage is earned
+   by play. A player who leaves the game open earns nothing.
+8. **Nothing is lost by stopping.** No streak loss, no decay, no FOMO window. The daily challenge is
+   an offer, not an obligation (§ doc: DAILY.md).
+
+Rules 5–8 are the anti-Schüll set: no appointment mechanics, no loss aversion as a retention lever.
+
+---
+
+## 9. Open questions this research raises
+
+Each has a default so it can be answered by silence.
+
+1. **Is the tier ladder worth buying at every rung?** Default: run the harness with a forced
+   single-tier build per tower and record which tiers are ever correct. If a tier is never correct,
+   change its schedule rather than its damage.
+2. **Where should the click's income share land at wave 100?** Default: no lower than 15% of total
+   salvage on a competent run, since below that the hybrid rule is decorative.
+3. **Does salvage actually quadruple across the prestige band?** Default: verify in the harness; if
+   it does not, reduce the RP exponent before touching payouts.
+4. **Should the first three waves be click-only by rule?** Default: yes — no towers affordable until
+   wave 2, and wave 1 winnable by pointer alone.
+5. **Does the Help window undermine the tutorial?** Fan's talk implies a game that teaches well
+   needs no manual. Default: keep Help as reference, but no wave may *require* reading it.
+
+---
+
+## 10. Sources
+
+**Incremental**
+- Anthony Pecorella, *The Math of Idle Games* I–III (Kongregate / Game Developer, 2016):
+  [I](https://www.gamedeveloper.com/design/the-math-of-idle-games-part-i),
+  [II](https://www.kongregate.com/en/pages/the-math-of-idle-games-part-ii),
+  [III](https://kongregatedev.ghost.io/the-math-of-idle-games-part-iii/) — models:
+  [archive.org](https://archive.org/details/idlegameworksheets)
+- Simon Parkin on Pecorella's GDC 2015 talk, *The rise of games you (mostly) don't play*:
+  [Game Developer](https://www.gamedeveloper.com/design/the-rise-of-games-you-mostly-don-t-play)
+- Orteil interviewed by Waypoint: [Vice, 2021](https://www.vice.com/en/article/cookie-clicker-wasnt-meant-to-be-fun-why-is-it-so-popular-8-years-later/)
+- Frank Lantz, Universal Paperclips: [PCGamesInsider, 2017](https://www.pcgamesinsider.biz/interviews-and-opinion/66271/interview-paperclips-developer/)
+- *Shedding light: The making of A Dark Room*: [Pocket Gamer Biz](https://www.pocketgamer.biz/shedding-light-the-making-of-a-dark-room/)
+- r/incremental_games design thread (Dec 2021), archived:
+  [thread](https://www.reddit.com/r/incremental_games/comments/rpo5ap/incremental_game_design_and_best_practices/)
+
+**Tower defense**
+- *Desktop Tower Defense*: [Wikipedia](https://en.wikipedia.org/wiki/Desktop_Tower_Defense)
+- *Kingdom Rush*: [Wikipedia](https://en.wikipedia.org/wiki/Kingdom_Rush)
+- *Bloons TD 6*: [Wikipedia](https://en.wikipedia.org/wiki/Bloons_TD_6)
+- George Fan, *How I Got My Mom to Play Through Plants vs. Zombies* (GDC 2012), transcript and
+  summary: [Game Industry Library](https://gameindustrylibrary.com/documents/how-i-got-my-mom-to-play-through-plants-vs-zombies)
+- Jack James's summary of the same talk: [UX Collective](https://uxdesign.cc/lessons-in-onboarding-from-plants-vs-zombies-d936d58c10c)
+
+**Psychology**
+- Ryan, Rigby & Przybylski (2006), PENS: [selfdeterminationtheory.org](https://selfdeterminationtheory.org/player-experience-of-needs-satisfaction-pens/)
+- Jon Radoff, *Games Are Not Skinner Boxes*: [Game Developer, 2011](https://www.gamedeveloper.com/business/radoff-games-are-not-skinner-boxes)
+- MacLeod (2020), *Zeigarnik and von Restorff*: [Memory & Cognition](https://link.springer.com/article/10.3758/s13421-020-01033-5)
+- Natasha Dow Schüll, *Addiction by Design*, Princeton UP, 2012
+- Zagal, Björk & Lewis, *Dark Patterns in the Design of Games*, FDG 2013:
+  [PDF](https://core.ac.uk/download/pdf/301007767.pdf)
+- Ian Bogost on Cow Clicker: [Game Developer](https://www.gamedeveloper.com/game-platforms/gdc-online-ian-bogost-s-troubling-experiences-with)
