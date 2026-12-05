@@ -326,17 +326,64 @@ because building is the legible action and clicking feels like busywork. Waves 1
 gets fixed, and §3's hybrid rule is the mechanism: the first waves must be survivable by clicking
 alone, so that clicking is *seen* to pay.
 
-### 6.4 Bloons TD 6 — the scale school
+### 6.4 The hybrid precedent: Sanctum (2011)
 
-BTD6 is the genre's commercial peak: 2018, Ninja Kiwi, 3D, co-op for four, still shipping updates
-in 2026 ([Wikipedia](https://en.wikipedia.org/wiki/Bloons_TD_6)). Its relevance is not any single
-mechanic but the demonstration that a tower defense can carry years of content by adding towers,
-heroes, maps and difficulty tiers on top of one unchanged loop.
+Sanctum is the closest published relative to what we are building, and its designer names our exact
+problem. Asked why put a tower defense in first person, Coffee Stain's Anton Westbergh answered:
 
-That is a warning as much as a model: content volume substitutes for design only while the loop
-holds.
+> "A common critique about Tower Defense games is that you're just a spectator. The first person
+> perspective changes this and engages the player to become an important part of the defense.
+> Sanctum gives a new level of depth as you always have to consider whether to upgrade your own
+> weapons or the towers."
+> ([Fragtopia interview, 2011, archived](https://web.archive.org/web/20121216002747/http://fragtopia.com/wordpress/?page_id=1316))
 
----
+Two things follow. First, the complaint being answered — "you're just a spectator" — is the same
+complaint our hybrid rule exists to answer, and it is a complaint about the genre, not about one
+game. Second, the decision it creates is the right shape: **your own power or the towers**, every
+wave, with a fixed budget. That is §3's hybrid rule with the sign flipped: they spend on themselves
+with aim, we spend on ourselves with clicks.
+
+The difference matters. In Sanctum the body on the board is a gun, so being present is immediately
+fun. In Pointer Defense the body on the board is a cursor that earns, so being present has to be
+made worth it by the economy rather than by the verb. If clicking ever stops paying, the player will
+correctly conclude they should be watching. **(inference)**
+
+### 6.5 Bloons TD 6, as a set of solved problems
+
+BTD6 is the genre's commercial peak — 2018, Ninja Kiwi, 3D, four-player co-op, still shipping updates
+in 2026 — and every one of its systems has been iterated in public for eight years
+([Wikipedia](https://en.wikipedia.org/wiki/Bloons_TD_6)). Its relevance is not any single mechanic but
+the demonstration that a tower defense can carry years of content by adding towers, heroes, maps and
+difficulty tiers on top of one unchanged loop. That is a warning as much as a model: content volume
+substitutes for design only while the loop holds. As a set of solved problems, its systems are worth
+reading one by one:
+
+- **Upgrade paths are capped asymmetrically:** "up to five times in one path, and 2 in another."
+  That cap is what makes a tower's identity legible — you cannot have everything, so the choice of
+  path is the build.
+- **Upgrades must be unlocked by XP** before they can be bought, so the ladder advances on play
+  rather than on currency alone.
+- **Damage types have counters:** Bloons "may have properties resistant to certain effects, such as
+  explosions, ice, or magic, with some being immune to more than one." That is the anti-one-build
+  mechanism, and it is applied at the enemy rather than at the tower.
+- **Bosses arrive on a schedule:** "once every 20 rounds, starting at round 40."
+- **Paragons are the endgame sink:** they "require one of each tier 5 variant of a tower… and will
+  sacrifice all other towers of its type." A sink that eats your board is a real decision, not a
+  purchase.
+- **Freeplay is an annex:** after winning, "the player has the option to exit directly back to the
+  home screen, or go into an endless Freeplay mode." The designed ending comes first.
+- **CHIMPS is the purity test:** a mode "where most unlockable (and all paid) features are
+  restricted and subsequently limits players to focus on the underlying concept of creating the
+  optimal tower combinations in each stage."
+
+That last one is the most useful idea in the list and the cheapest to copy: a mode that removes the
+meta-progression and asks whether the tower design stands on its own. For a game with a Restore tree
+that compounds +0.5% per level forever, that test is not optional — it is the only way to find out
+whether the tree is carrying a boring board. **(inference)**
+
+Also worth noting for tone: Ninja Kiwi told press the game needed an "extensive balance and test
+period" because of its "immense scale and strategic depth". The largest game in the genre describes
+its own balancing as extensive rather than clever.
 
 ## 7. The psychology, and how much of it to believe
 
@@ -446,7 +493,9 @@ Each has a default so it can be answered by silence.
 5. **Is any purchase below the perceptual floor?** Default: no node may promise less than a ×1.2
    step unless the UI shows the compounded total it contributes to. §12.2's +2% spec points pass
    only because they are shown as a track.
-6. **Does the Help window undermine the tutorial?** Fan's talk implies a game that teaches well
+6. **Should there be a no-tree mode?** Default: yes — a challenge mode with the Restore tree and
+   cheats disabled, on the BTD6 CHIMPS model. It is the only honest measurement of the tower design.
+7. **Does the Help window undermine the tutorial?** Fan's talk implies a game that teaches well
    needs no manual. Default: keep Help as reference, but no wave may *require* reading it.
 
 ---
