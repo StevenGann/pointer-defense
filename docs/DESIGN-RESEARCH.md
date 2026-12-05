@@ -20,7 +20,11 @@ Cow Clicker, Candy Box, and Cookie Clicker, which was itself "a parody of Candy 
 ([Game Developer, 2015](https://www.gamedeveloper.com/design/the-rise-of-games-you-mostly-don-t-play)).
 Tower defense began with Desktop Tower Defense in March 2007, built in Flash by Paul Preece, played
 15.7 million times by July that year
-([Wikipedia](https://en.wikipedia.org/wiki/Desktop_Tower_Defense)).
+([Wikipedia](https://en.wikipedia.org/wiki/Desktop_Tower_Defense)) — though its lineage runs back
+further: Space Invaders (1978) already had shields used to obstruct, and Missile Command (1980) gave
+them a strategic role with "multiple attack paths in each attack wave" and bases rather than a
+player character as the thing being defended
+([Wikipedia](https://en.wikipedia.org/wiki/Tower_defense)).
 
 Both genres are usually described as jokes that got out of hand. Ours is a Win95 desktop that is
 also a game, so the joke is in the same family. That is worth remembering when the design gets
@@ -385,6 +389,45 @@ Also worth noting for tone: Ninja Kiwi told press the game needed an "extensive 
 period" because of its "immense scale and strategic depth". The largest game in the genre describes
 its own balancing as extensive rather than clever.
 
+### 6.6 The rule space, and which rules we bought
+
+Teddy Phan's *Tower Defense Game Rules* is a taxonomy rather than an argument, and that is its value:
+it lays out the choices most games make without ever deciding they made them
+([Game Developer, 2017](https://www.gamedeveloper.com/design/tower-defense-game-rules-part-1-)).
+
+- **What a leak costs.** Two families: the enemy reaching the exit subtracts lives (his Rule 1.1), or
+  the enemy attacks a goal object with attack and speed of its own (Rule 1.2). Ours is the first,
+  with the addition that bosses take more than one.
+- **What flying means.** His Rule 5.3 describes the cheap version: "the Fly tag does not have as much
+  sense of movement as the flying units still follow the same route as the infantry units. The only
+  difference is that they are only hitted by a number of anti-aircraft Towers." Our flyers ignore the
+  maze entirely, which is the expensive version. It costs more pathfinding work and buys a genuinely
+  different threat: the player's maze stops being the answer.
+
+That is the useful thing about a taxonomy. It shows that each rule is a purchase with a price, and
+that our choices — leak-to-integrity, flyers-over-the-maze, mazing — were bought rather than
+inherited. **(inference)**
+
+### 6.7 Readability is a mechanic
+
+Wesley's analysis of visual design in the genre is short and concrete: Kingdom Rush separates enemy
+types by silhouette and colour so that flyers are "immediately recognizable", and keeps "the darkest
+and lightest values for their enemies, while maintaining a more muted value range on the
+backgrounds" ([wesplays](https://www.wesplays.com/blog/from-chaos-to-clarity-visual-hierarchy-in-tower-defense-design)).
+
+For Pointer Defense this is a live risk rather than a general principle. Our board sits on a Windows
+95 desktop — beige, grey, and deliberately low-contrast — and our enemies have to be legible against
+it at 1:1 with no tooltip, while the pointer effect and the weak-point mark are also competing for
+attention. Value separation is the only tool that survives that palette.
+
+The cautionary note comes from an actual postmortem. Will Larson, writing up four days spent
+building a tower defense in Processing.js, describes the result as "a full featured although not
+particularly fun game"
+([lethain.com](https://lethain.com/design-of-processed-tower-defense/)). His economy was already the
+familiar one — "Gold per creep goes up with each level (linearly), and creep hp goes up exponentially
+with each level" — which is our `valueScale` against our `hpScale` almost exactly. The features were
+there. The fun was not, and no amount of features was going to add it.
+
 ## 7. The psychology, and how much of it to believe
 
 ### 7.1 What is reasonably established
@@ -470,10 +513,13 @@ Each is written so that failing it is detectable, not so that it sounds good.
    knowing which choice did it.
 7. **Prestige pays for progress, not for time.** RP is `sqrt(totalSalvageEarned)`; salvage is earned
    by play. A player who leaves the game open earns nothing.
-8. **Nothing is lost by stopping.** No streak loss, no decay, no FOMO window. The daily challenge is
+8. **Every threat is legible at 1:1.** Each enemy class must be identifiable by silhouette and value
+   alone, against a beige desktop, with no tooltip and no legend. If two classes read alike, the
+   board is broken before the balance is.
+9. **Nothing is lost by stopping.** No streak loss, no decay, no FOMO window. The daily challenge is
    an offer, not an obligation (§ doc: DAILY.md).
 
-Rules 5–8 are the anti-Schüll set: no appointment mechanics, no loss aversion as a retention lever.
+Rules 5–7 and 9 are the anti-Schüll set: no appointment mechanics, no loss aversion as a retention lever.
 
 ---
 
@@ -527,7 +573,18 @@ Each has a default so it can be answered by silence.
   [thread](https://www.reddit.com/r/incremental_games/comments/rpo5ap/incremental_game_design_and_best_practices/)
 
 **Tower defense**
+- *Tower defense* (history and lineage): [Wikipedia](https://en.wikipedia.org/wiki/Tower_defense)
 - *Desktop Tower Defense*: [Wikipedia](https://en.wikipedia.org/wiki/Desktop_Tower_Defense)
+- Teddy Phan, *Tower Defense Game Rules (Part 1)*:
+  [Game Developer, 2017](https://www.gamedeveloper.com/design/tower-defense-game-rules-part-1-)
+- Wesley, *From Chaos to Clarity: Visual Hierarchy in Tower Defense Design*:
+  [wesplays.com](https://www.wesplays.com/blog/from-chaos-to-clarity-visual-hierarchy-in-tower-defense-design)
+- Will Larson, *Design of Processed Tower Defense*:
+  [lethain.com](https://lethain.com/design-of-processed-tower-defense/)
+- Vlad Ogir, *Demystifying Tower Defence Game Architecture* (implementation, not design):
+  [Medium](https://softwarefaster.medium.com/demystifying-tower-defence-game-architecture-a-practical-guide-65d10e48de4a)
+- *Tower Defense Design* (a 13-page student GDD on Scribd) — read as a format example, not a source
+  of findings: [Scribd](https://www.scribd.com/document/660865435/GDD)
 - *Kingdom Rush*: [Wikipedia](https://en.wikipedia.org/wiki/Kingdom_Rush)
 - *Bloons TD 6*: [Wikipedia](https://en.wikipedia.org/wiki/Bloons_TD_6)
 - George Fan, *How I Got My Mom to Play Through Plants vs. Zombies* (GDC 2012), transcript and
