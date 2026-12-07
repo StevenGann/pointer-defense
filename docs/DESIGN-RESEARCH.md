@@ -2,7 +2,7 @@
 
 What the two genres and the psychology literature actually say, and what it obliges this game to do.
 
-Status: research, 2026-12-05. This is not the specification. `docs/design.md` is the specification.
+Status: research, 2026-12-05, revised 2026-12-07 (ownership and loss). This is not the specification. `docs/design.md` is the specification.
 Where this document and that one disagree, the specification wins and this document is wrong until
 it is corrected with an argument.
 
@@ -607,6 +607,75 @@ Cookie Clicker is the honest warning here. Its author describes it as a treadmil
 extending, and says "I don't think I'm very good with endings." A game with no ending does not need
 dark patterns to consume time; it only needs to never conclude.
 
+### 7.4 What a player owns, and what it costs to take it away
+
+Two findings sit under most retention advice in games. Both are weaker than the advice assumes, and
+our own rules — the 70% refund, the prestige wipe — are already bets on them, so they belong here
+rather than in a footnote.
+
+**Loss aversion has a number, and the number does not survive contact with the literature.** Tversky
+and Kahneman put λ at 2.25: a loss weighted a bit over twice an equivalent gain. Brown, Imai,
+Vieider and Camerer meta-analysed 607 estimates from 150 articles across economics, psychology and
+neuroscience and reported a mean of **λ = 1.955, 95% CI [1.820, 2.102]**, adding that "few
+characteristics are substantially correlated with differences in the mean estimates"
+(*Journal of Economic Literature* 62(2):485–516, 2024). That is a large mean and almost nothing that
+predicts when it will be smaller.
+
+Walasek, Mullett and Stewart fitted cumulative prospect theory to individual choices between mixed
+gambles rather than averaging reported coefficients: **λ = 1.31, 95% CI [1.10, 1.53]**, noting
+that "much of the data are of poor quality, making it impossible to obtain precise estimates of the
+prospect theory's parameters" (*Journal of Economic Psychology* 103:102740, 2024). Zeif and Yechiam
+then re-analysed Brown et al.'s own dataset, separating symmetric from asymmetric gains and losses,
+and ordered presentation from unordered: for symmetric, unordered designs the estimate was
+**λ ≈ 1.07, not significantly above 1.0**, and they conclude "the findings thus suggest that loss
+aversion is not a robust phenomenon" (*Journal of Economic Psychology* 107:102801, 2025).
+
+Mrkva, Johnson, Gächter and Herrmann answer that the effect has moderators rather than a death
+certificate: across five samples totalling **N = 17,720**, "more domain knowledge and experience were
+associated with lower loss aversion", while older consumers were more loss averse across measures
+(*Journal of Consumer Psychology* 30(3):407–428, 2020). Gal and Rucker's *The Loss of Loss Aversion*
+is the paper that opened the argument (*JCP* 28:497, 2018).
+
+What survives is narrower than the folklore and more useful: **loss framing moves people when the
+reference point is clear and the loss is concrete.** That is a claim about presentation, not a
+multiplier available for a payout formula.
+
+**Owning something makes it worth more, and digital goods more than physical ones.** Białek, Gao, Yao
+and Feldman's pre-registered meta-analysis of the mere ownership effect — 26 samples, N = 3,024 —
+gives **g = 0.57 [0.46, 0.69]** (*European Journal of Social Psychology* 53(1):90–107, 2023). Nguyen
+and Wang's meta-analysis of 598 observations across 129 articles finds that non-physical goods
+produce **significantly larger** seller–buyer valuation gaps than physical ones (*JCP*, 2024) —
+towers and upgrades are the non-physical case. The IKEA effect, valuing what you assembled, now has
+its own meta-analysis at **d = 0.57 (k = 55, N = 5,454)**, which held "in the face of various
+moderators" (Pelled, Demetriades & Walter, *Psychology & Marketing*, 2026).
+
+**Sized against us.** Three places this lands, each with a number from this repo.
+
+1. **The 70% refund.** `sellValue()` returns `floor(tower.spent * 0.7)` and walls return nothing
+   (`src/core/towers.ts:763`). Because `spent` includes every upgrade, the haircut applies to the
+   whole build rather than the tower's base price. For a player who owns the tower and assembled it,
+   that 30% is charged against a price they have already inflated twice over. Rule 3 needs players
+   to rebuild; a refund set this way discourages exactly that. The measurement: count sells per run
+   and, separately, how many sells are followed by a rebuild on the same board within that run. If
+   sells cluster in the first two waves' mistakes and mid-run rebuilding is rare, the refund is too
+   low, and the fix is the refund rather than tower prices. **(inference)**
+
+2. **The prestige wipe is the largest forced loss in the game.** `rp = 2.2·sqrt(totalSalvage / 900)`
+   is arithmetic; the experience is a board the player built disappearing at wave 50. Our mitigation
+   already exists and is the one the literature endorses: **licences and tree nodes are the
+   carry-over** — permanent ownership that survives the reset (`docs/PRESTIGE.md`). That is worth
+   naming as a principle: the reset takes the run, not the collection. **(inference)**
+
+3. **Losing must be legible, not merely painful.** Zeif and Yechiam's null for unordered symmetric
+   designs is a warning about vague losses. Rule 6 and §6.7 already require the status bar to name
+   what leaked and when; that requirement is now the mechanism, not a courtesy.
+
+**What the refusal costs.** Rule 10 bans loss-framed retention: streak decay, FOMO windows, "come
+back or lose X". The research says the refusal is close to free — the multiplier forgone is smaller
+and less reliable than the design literature claims, and it bites only when the loss is made
+concrete, which is the move we are declining. The ethical and the mechanical conclusions agree here,
+and that convergence is the strongest claim in this section.
+
 ---
 
 ## 8. Rules this game will hold itself to
@@ -664,6 +733,13 @@ Each has a default so it can be answered by silence.
    cheats disabled, on the BTD6 CHIMPS model. It is the only honest measurement of the tower design.
 7. **Does the Help window undermine the tutorial?** Fan's talk implies a game that teaches well
    needs no manual. Default: keep Help as reference, but no wave may *require* reading it.
+8. **Is the 70% sell refund right?** Default: instrument sells and rebuilds per run; if fewer than
+   one in five sells is followed by a rebuild in the same run, raise the refund before touching
+   tower prices (§7.4).
+9. **Does the prestige reset read as a loss or a step?** Default: measure how faithfully and how
+   fast the player rebuilds their previous tower set in the run after a reset. A faithful rebuild
+   within two waves says the reset read as progress; a slow, different board says it read as
+   deprivation (§7.4).
 
 ---
 
@@ -731,6 +807,28 @@ Each has a default so it can be answered by silence.
 - Zagal, Björk & Lewis, *Dark Patterns in the Design of Games*, FDG 2013:
   [PDF](https://core.ac.uk/download/pdf/301007767.pdf)
 - Ian Bogost on Cow Clicker: [Game Developer](https://www.gamedeveloper.com/game-platforms/gdc-online-ian-bogost-s-troubling-experiences-with)
+- Brown, Imai, Vieider & Camerer, *Meta-analysis of Empirical Estimates of Loss Aversion*,
+  *Journal of Economic Literature* 62(2):485–516, 2024:
+  [AEA](https://pubs.aeaweb.org/doi/pdf/10.1257/jel.20221698)
+- Walasek, Mullett & Stewart, *A meta-analysis of loss aversion in risky contexts*,
+  *Journal of Economic Psychology* 103:102740, 2024:
+  [Warwick](https://wrap.warwick.ac.uk/id/eprint/185745/)
+- Zeif & Yechiam, *Loss aversion is not robust: A re-meta-analysis*, *Journal of Economic
+  Psychology* 107:102801, 2025:
+  [ScienceDirect](https://www.sciencedirect.com/science/article/abs/pii/S0167487025000133)
+- Mrkva, Johnson, Gächter & Herrmann, *Moderating Loss Aversion: Loss Aversion Has Moderators, But
+  Reports of its Death are Greatly Exaggerated*, *Journal of Consumer Psychology* 30(3):407–428,
+  2020: [Bath](https://researchportal.bath.ac.uk/en/publications/moderating-loss-aversion-loss-aversion-has-moderators-but-reports/)
+- Gal & Rucker, *The Loss of Loss Aversion: Will It Loom Larger Than Its Gain?*, *Journal of
+  Consumer Psychology* 28:497, 2018: [Wiley](https://myscp.onlinelibrary.wiley.com/doi/10.1002/jcpy.1047)
+- Białek, Gao, Yao & Feldman, *Owning leads to valuing: Meta-analysis of the mere ownership
+  effect*, *European Journal of Social Psychology* 53(1):90–107, 2023:
+  [Lingnan](https://scholars.ln.edu.hk/en/publications/owning-leads-to-valuing-metaanalysis-of-the-mere-ownership-effect/)
+- Nguyen & Wang, *The influence of non-physicality of goods on disparities in seller–buyer
+  valuations: A meta-analysis*, *Journal of Consumer Psychology*, 2024:
+  [Wiley](https://myscp.onlinelibrary.wiley.com/doi/10.1002/jcpy.1367)
+- Pelled, Demetriades & Walter, *Labor Leads to Love, Right? A Meta-Analysis of the IKEA Effect*,
+  *Psychology & Marketing*, 2026: [Wiley](https://onlinelibrary.wiley.com/doi/abs/10.1002/mar.70064)
 
 ---
 
