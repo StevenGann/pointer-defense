@@ -59,25 +59,27 @@ Two groups, in this order:
    than 8, spawned at that kind's usual interval — a mass of one creep rather than a mixed wave.
    Typical sizes, from the current `totalCount` bands (30/42/52/60/66): 18 at wave 20,
    31 at wave 60, 40 at wave 100.
-2. **The tail.** `1 + floor(rand * sqrt(wave))` boss versions of the same kind, spawned together
-   after the body, with a `2 s` lead so the player sees them arrive.
+2. **The tail.** `1 + floor(rand * floor(sqrt(wave / 5)))` boss versions of the same kind, spawned
+   together after the body, with a `2 s` lead so the player sees them arrive.
 
-The square root flattens the curve as the run goes on. What it actually produces:
+The maximum steps up at fixed waves and stays flat between them:
 
-| Wave | `sqrt(wave)` | Tail | Mean tail |
+| Wave | `floor(sqrt(wave/5))` | Tail | Mean tail |
 |---|---|---|---|
-| 10 | 3.16 | 1–4 | 2.6 |
-| 25 | 5.00 | 1–6 | 3.5 |
-| 50 | 7.07 | 1–8 | 4.5 |
-| 75 | 8.66 | 1–9 | 5.3 |
-| 100 | 10.00 | 1–11 | 6.0 |
+| 10–19 | 1 | 1 | 1.0 |
+| 20–44 | 2 | 1–2 | 1.5 |
+| 45–79 | 3 | 1–3 | 2.0 |
+| 80–124 | 4 | 1–4 | 2.5 |
+| 125–179 | 5 | 1–5 | 3.0 |
+| 180+ | 6 | 1–6 | 3.5 |
 
-It is not a reduction at the top: `sqrt(wave)` and `wave/10` both give 1–11 at wave 100. The
-difference is the shape — the square root is heavier than the old linear formula below 100 (wave 50:
-1–8 against 1–6) and much lighter above it (wave 200: 15 against 21).
+Flooring the root gives a stable stretch at each size rather than a new number every wave, and the
+stretches get longer as the run goes on (ten waves at size 1, twenty-five at size 2, thirty-five at
+size 3, forty-five at size 4). A hundred-wave run therefore ends with a tail of at most four, and
+the body is what carries the late-game threat.
 
-There is no per-theme cap. A Ram tail of eleven is survivable because the *damage* is bounded, not
-the headcount: see the two-wreck budget below.
+There is no per-theme cap. Boss *damage* is bounded by the two-wreck budget below; boss *count* is
+bounded by this curve.
 
 Total spawns in a surge — body plus tail — must respect `WAVE_ENEMY_CAP` (110). If the body would
 cross it, the body is reduced, never the tail.
@@ -136,7 +138,8 @@ game can do, and it stays a good mechanic only while the player can see it, pric
 - Two different seeds produce different sequences (over a hundred waves, not by luck).
 - No surge before wave 10; wave 10 is always a surge.
 - A surge spawns exactly one creep kind in its body.
-- The tail equals `1 + floor(rand * sqrt(wave))` and a surge never crosses `WAVE_ENEMY_CAP`.
+- The tail equals `1 + floor(rand * floor(sqrt(wave / 5)))` and never crosses `WAVE_ENEMY_CAP`.
+- The tail maximum steps at waves 20, 45, 80, 125 and 180 and is flat between them.
 - A theme whose boss has not unlocked spawns no tail.
 - Total spawns in a surge — body plus tail — fit the wave's cap.
 - A Ram wrecks at most one tower per appearance and at most two towers per wave.
