@@ -22,7 +22,7 @@ import {
   upgradeTower,
   type RunState,
 } from '../core/state.ts';
-import { levelById } from '../core/levels.ts';
+import { levelById, type Level } from '../core/levels.ts';
 import { WAVE_COUNT } from '../core/waves.ts';
 import { TICK_HZ } from '../core/time.ts';
 import { defaultProfile } from '../core/save.ts';
@@ -54,6 +54,8 @@ export interface RunTask {
   policyId: string;
   params?: PolicyParams;
   seed: number;
+  /** An explicit level for generated/loaded maps; authored maps fall back to `levelById`. */
+  level?: Level;
 }
 
 /** Total salvage currently invested in the board (the "board value"). */
@@ -149,7 +151,7 @@ function runWavePhase(s: RunState, policy: Policy, ctx: PolicyContext, params: P
 export function runOne(task: RunTask): RunRecord {
   const policy = getPolicy(task.policyId);
   const params = resolveParams(task.policyId, task.params);
-  const level = levelById(task.mapId);
+  const level = task.level ?? levelById(task.mapId);
   const s = createRunState(defaultProfile(), level, { seed: task.seed });
   const ctx = policy.createContext(params, task.seed);
 

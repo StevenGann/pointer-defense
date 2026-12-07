@@ -5,11 +5,12 @@
 //
 //   node scripts/sim.mjs --maps authored --policies spread,clicker --seeds 3 --jobs 8 --out runs.jsonl
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { runOne } from '../src/sim/run.ts';
 import { LEVELS } from '../src/core/levels.ts';
+import { generateCorpus } from '../src/sim/maps.ts';
 
 const args = process.argv.slice(2);
 function flag(name, fallback) {
@@ -22,22 +23,41 @@ const policiesFlag = flag('--policies', 'spread');
 const seedsN = Math.max(1, parseInt(flag('--seeds', '1'), 10) || 1);
 const outPath = flag('--out', 'runs.jsonl');
 const jobs = Math.max(1, parseInt(flag('--jobs', String(cpus().length)), 10) || 1);
+const mapOutPath = flag('--map-out', null);
+const count = Math.max(1, parseInt(flag('--count', '256'), 10) || 1);
+const mapSeed = parseInt(flag('--map-seed', '1'), 10) || 1;
 
 // `authored` is every level the game ships (what scripts/balance.mjs also runs by default). A comma
-// list narrows it.
+// list narrows it. `generated` builds a corpus in-process; a `.json` argument loads a corpus that was
+// previously written with --map-out.
 const AUTHORED = LEVELS.map((l) => l.id);
-const maps = mapsFlag === 'authored' ? AUTHORED : mapsFlag.split(',').map((s) => s.trim()).filter(Boolean);
 
+/** Resolved map list: each entry carries an id and, for generated/loaded maps, the level itself. */
+let mapLevels;
+if (mapsFlag === 'authored') {
+  mapLevels = AUTHORED.map((id) => ({ id }));
+} else if (mapsFlag === 'generated') {
+  const corpus = generateCorpus(count, mapSeed);
+  if (mapOutPath) writeFileSync(mapOutPath, JSON.stringify(corpus, null, 2) + '\n');
+  mapLevels = corpus.map((lvl) => ({ id: lvl.id, level: lvl }));
+} else if (mapsFlag.endsWith('.json')) {
+  const corpus = JSON.parse(readFileSync(mapsFlag, 'utf8'));
+  mapLevels = corpus.map((lvl) => ({ id: lvl.id, level: lvl }));
+} else {
+  mapLevels = mapsFlag.split(',').map((s) => s.trim()).filter(Boolean).map((id) => ({ id }));
+}
+
+const maps = mapLevels.map((m) => m.id);
 const policies = policiesFlag.split(',').map((s) => s.trim()).filter(Boolean);
 const seeds = Array.from({ length: seedsN }, (_, i) => i + 1);
 
 // The complete task list up front: maps x policies x seeds, in that order. The final file order is
 // exactly this order, so it is stable no matter how tasks are dispatched or completed.
 const tasks = [];
-for (const mapId of maps) {
+for (const { id, level } of mapLevels) {
   for (const policyId of policies) {
     for (const seed of seeds) {
-      tasks.push({ mapId, policyId, seed });
+      tasks.push(level ? { mapId: id, policyId, seed, level } : { mapId: id, policyId, seed });
     }
   }
 }
