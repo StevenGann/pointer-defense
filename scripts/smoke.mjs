@@ -8264,9 +8264,9 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   const notACode = decodeCode('hello world');
   check(!notACode.ok && notACode.reason === 'that code is not a valid share code', `a non-code string is rejected (${notACode.reason})`);
 
-  // A version byte above 2 fails with a version message, with a valid checksum.
+  // A version byte above 3 fails with a version message, with a valid checksum.
   const futureBytes = encodeBytes(emptyLevel);
-  futureBytes[0] = 3;
+  futureBytes[0] = 4;
   let futureSum = 0;
   for (const b of futureBytes) futureSum += b;
   futureBytes.push(futureSum % 251);

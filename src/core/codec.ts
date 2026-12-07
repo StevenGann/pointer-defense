@@ -1,5 +1,13 @@
 import { COLS, ROWS, type Tile } from './grid.ts';
-import { levelFingerprint, levelProblemMessage, MAX_TOGGLES, validateLevel, type Level, type LevelToggle } from './levels.ts';
+import {
+  levelFingerprint,
+  levelProblemMessage,
+  MAX_TOGGLES,
+  validateLevel,
+  type Level,
+  type LevelToggle,
+  type Route,
+} from './levelCore.ts';
 
 /**
  * The `PD2.` share code: a map serialised into a string a person can paste into a chat message.
@@ -7,7 +15,7 @@ import { levelFingerprint, levelProblemMessage, MAX_TOGGLES, validateLevel, type
  * A code is `PD2.` followed by the base64url of a byte string, no padding. The byte layout is the
  * contract (docs/design.md §20); every field is little-endian where it has a width:
  *
- *   0          version (uint8) = 2
+ *   0          version (uint8) = 2 or 3
  *   1          cols    (uint8)
  *   2          rows    (uint8)
  *   3..        bitfield: 2 bits per tile, 4 tiles per byte, row-major, low bits first
@@ -16,14 +24,22 @@ import { levelFingerprint, levelProblemMessage, MAX_TOGGLES, validateLevel, type
  *   then       exit  col, row (uint16 each, LE)
  *   then       shutter count (uint8), then per shutter:
  *              col, row, periodTicks, openTicks, phaseTicks (uint16 each, LE)
+ *   v3 only    route count (uint8), then per route:
+ *              tile count (uint8), then that many (col uint8, row uint8) pairs
  *   then       name length (uint8), then the UTF-8 bytes (printable, at most 24 bytes)
  *   last       checksum (uint8): sum of all preceding bytes mod 251
  *
+ * A level with authored routes serialises as version 3; one without keeps version 2, so a plain
+ * map's code stays exactly the length it was before routes existed. Both versions decode; only v3
+ * carries routes.
+ *
  * The code is the transport: there is no server, and a bad code is refused with a plain message, never
- * a parse error. Decoding a version other than 2 fails with a version message, not a crash.
+ * a parse error. Decoding a version other than 2 or 3 fails with a version message, not a crash.
  */
 
-export const CODEC_VERSION = 2;
+export const CODEC_VERSION = 3;
+/** The version written for a level with no routes, and the oldest version this build still reads. */
+const CODEC_VERSION_NO_ROUTES = 2;
 export const CODEC_PREFIX = 'PD2.';
 export const CODEC_NAME_MAX_BYTES = 24;
 const CHECKSUM_MOD = 251;
@@ -80,10 +96,15 @@ function decodeBase64Url(s: string): number[] | null {
   return out;
 }
 
+/** Whether a level has authored routes, which selects the codec version. */
+function hasRoutes(level: Level): boolean {
+  return (level.routes?.length ?? 0) > 0;
+}
+
 /** The bytes a level serialises to, before the checksum byte. */
 export function encodeBytes(level: Level): number[] {
   const bytes: number[] = [];
-  bytes.push(CODEC_VERSION, COLS, ROWS);
+  bytes.push(hasRoutes(level) ? CODEC_VERSION : CODEC_VERSION_NO_ROUTES, COLS, ROWS);
 
   // Bitfield: 4 tiles per byte, low 2 bits first.
   const n = COLS * ROWS;
@@ -108,6 +129,17 @@ export function encodeBytes(level: Level): number[] {
     pushUint16(bytes, t.periodTicks);
     pushUint16(bytes, t.openTicks);
     pushUint16(bytes, t.phaseTicks);
+  }
+
+  if (hasRoutes(level)) {
+    const routes = level.routes ?? [];
+    bytes.push(routes.length);
+    for (const route of routes) {
+      bytes.push(route.length);
+      for (const t of route) {
+        bytes.push(t.col, t.row);
+      }
+    }
   }
 
   const name = sanitizeName(level.name);
@@ -148,7 +180,7 @@ export function decodeCode(code: string): DecodeResult {
   const body = bytes.slice(0, bytes.length - 1);
   if (body.length < 3) return fail('that code is incomplete');
   const version = body[0];
-  if (version < CODEC_VERSION) return fail('that code is from an older version');
+  if (version < CODEC_VERSION_NO_ROUTES) return fail('that code is from an older version');
   if (version > CODEC_VERSION) return fail('that code is from a newer version');
 
   const cols = body[1];
@@ -206,6 +238,28 @@ export function decodeCode(code: string): DecodeResult {
     if (tiles[i] === 2 && !shutterSet.has(i)) return fail('a shutter is misplaced');
   }
 
+  // v3: routes after the shutter table, before the name.
+  let routes: readonly Route[] = [];
+  if (version >= CODEC_VERSION) {
+    if (body.length < p + 1) return fail('that code is incomplete');
+    const routeCount = body[p++];
+    const parsed: Route[] = [];
+    for (let i = 0; i < routeCount; i++) {
+      if (body.length < p + 1) return fail('that code is incomplete');
+      const tileCount = body[p++];
+      if (body.length < p + tileCount * 2) return fail('that code is incomplete');
+      const route: Tile[] = [];
+      for (let j = 0; j < tileCount; j++) {
+        const col = body[p++];
+        const row = body[p++];
+        if (col >= cols || row >= rows) return fail('a route tile is out of bounds');
+        route.push({ col, row });
+      }
+      parsed.push(route);
+    }
+    routes = parsed;
+  }
+
   if (body.length < p + 1) return fail('that code is incomplete');
   const nameLen = body[p++];
   if (nameLen > CODEC_NAME_MAX_BYTES || body.length < p + nameLen) return fail('that code is incomplete');
@@ -228,6 +282,7 @@ export function decodeCode(code: string): DecodeResult {
     starts: [start],
     exits: [exit],
     toggles,
+    routes,
   };
 
   const reason = validateLevel(level);

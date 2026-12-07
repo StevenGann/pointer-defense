@@ -1525,7 +1525,7 @@ exactly:
 
 | Byte(s) | Field | Type |
 |---|---|---|
-| 0 | version | `uint8`, always `2` |
+| 0 | version | `uint8`, `2` or `3` |
 | 1 | `cols` | `uint8` |
 | 2 | `rows` | `uint8` |
 | 3 … 3 + ⌈cols·rows/4⌉ − 1 | bitfield | 2 bits per tile, 4 tiles per byte, row-major, low 2 bits first; `0` floor, `1` wall, `2` shutter, `3` reserved |
@@ -1535,14 +1535,17 @@ exactly:
 | next 2 | exit `row` | `uint16` |
 | next 1 | shutter count | `uint8` |
 | next 10 × count | per shutter: `col`, `row`, `periodTicks`, `openTicks`, `phaseTicks` | each `uint16` |
+| v3: next 1 | route count | `uint8` |
+| v3: next 1 per route | tile count | `uint8` |
+| v3: next 2 × tile count | per tile: `col`, `row` | each `uint8` |
 | next 1 | name length (bytes) | `uint8` |
 | next length | name | UTF-8, printable characters, at most 24 bytes |
 | last 1 | checksum | `uint8`, `sum of all preceding bytes mod 251` |
 
 Design rules:
 
-- **version** — byte 0 is `2`. A `PD1.` code or a version above `2` fails with a plain message, never
-  a parse error.
+- **version** — byte 0 is `2` or `3`. A `PD1.` code or a version above `3` fails with a plain message,
+  never a parse error.
 - **dimensions** — `cols`/`rows` are carried so the format is not welded to 20 × 12; the current game
   only accepts the 20 × 12 board and rejects other sizes as a newer version.
 - **bitfield** — one tile per 2 bits, row-major, 4 tiles per byte, padded at the end. `3` is reserved
@@ -1550,6 +1553,10 @@ Design rules:
 - **start / exit** — `col, row` pairs, exactly one each.
 - **shutter table** — a count, then per shutter `col, row, periodTicks, openTicks, phaseTicks`, each
   `uint16`. Durations are whole ticks, matching `LevelToggle`.
+- **routes** — version 3 only, after the shutter table and before the name: a route count, then per
+  route a tile count and that many `col, row` pairs, each `uint8`. A level with authored routes writes
+  version 3; one without writes version 2, so a plain map's code stays the length it was. Only the two
+  versions decode, and both reproduce their level exactly.
 - **name** — length-prefixed UTF-8, capped at 24 bytes and sanitised to printable characters. A name
   is a convenience, never a reason to reject a map.
 - **checksum** — one byte, the sum of all preceding bytes mod 251, so a truncated paste is rejected
