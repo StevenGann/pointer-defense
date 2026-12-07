@@ -305,7 +305,7 @@ function laserScore(path: Tile[], c: number, r: number, range: number): number {
   return best;
 }
 
-function taserScore(path: Tile[], c: number, r: number, range: number, cornerSet: Set<number>): number {
+function taserScore(c: number, r: number, range: number, cornerSet: Set<number>): number {
   let n = 0;
   for (const key of cornerSet) {
     const col = key % COLS;
@@ -333,7 +333,7 @@ function chooseLaserTile(s: RunState, path: Tile[]): Tile | null {
 
 function chooseTaserTile(s: RunState, path: Tile[]): Tile | null {
   const corners = pathCorners(path);
-  return bestTile(adjacentCandidates(s, path), (c, r) => taserScore(path, c, r, TOWER_STATS.taser.range, corners));
+  return bestTile(adjacentCandidates(s, path), (c, r) => taserScore(c, r, TOWER_STATS.taser.range, corners));
 }
 
 function chooseBeaconTile(s: RunState, path: Tile[]): Tile | null {

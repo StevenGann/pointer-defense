@@ -26,7 +26,7 @@ import { levelById, type Level } from '../core/levels.ts';
 import { WAVE_COUNT } from '../core/waves.ts';
 import { TICK_HZ } from '../core/time.ts';
 import { defaultProfile } from '../core/save.ts';
-import { getPolicy, resolveParams, type BuildAction, type PolicyContext, type PolicyParams, type TickAction } from './policies.ts';
+import { getPolicy, resolveParams, type BuildAction, type Policy, type PolicyContext, type PolicyParams, type TickAction } from './policies.ts';
 import type { Enemy } from '../core/enemies.ts';
 
 export interface RunRecord {
