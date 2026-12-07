@@ -81,6 +81,25 @@ the body is what carries the late-game threat.
 There is no per-theme cap. Boss *damage* is bounded by the two-wreck budget below; boss *count* is
 bounded by this curve.
 
+### Why the divisor is 5 and not 2
+
+A boss is worth 5 to 12 times the creep it fronts: Ram 440 HP against Breacher 55, Carrier 96 against
+Flyer 8, Dreadnought 405 against Armoured 45. The tail therefore carries a large share of the wave's
+hit points even when it is short, and the divisor decides whether the wave is a flood or a boss
+parade. At wave 100, with the body at 60% of the wave's normal count:
+
+| Theme | Tail HP share at `wave/5` | at `wave/2` |
+|---|---|---|
+| Grunt (Sergeant) | 32% | 46% |
+| Saboteur (Wirecutter) | 33% | 47% |
+| Breacher (Ram) | 44% | 58% |
+| Armoured (Dreadnought) | 47% | 61% |
+| Flyer (Carrier) | 55% | 68% |
+
+At `wave/2` a late Flyer surge is two-thirds Carrier, and the forty-flyer body is decoration. The
+divisor is the knob that keeps the creep mass primary; `wave/3` (tail 1–5 at wave 100) is the
+heavier option if the late game turns out too soft.
+
 Total spawns in a surge — body plus tail — must respect `WAVE_ENEMY_CAP` (110). If the body would
 cross it, the body is reduced, never the tail.
 
