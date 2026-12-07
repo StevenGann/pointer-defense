@@ -43,7 +43,44 @@ frame is 6.4 ms with all three, against 7.1 ms without them in the same session.
   0.35 at full health, 0.81 at half, 1 at zero. A shielded enemy's cyan shield ring is now visible
   under its arc; before, the solid green arc covered it.
 
-## The one sim change
+## Hit flash
+
+An enemy that is hit flashes in the colour of the hit type.
+
+| Hit type | Colour | Dealt by |
+|---|---|---|
+| `plain` | white `0xffffff` | every tower but the Frost, the pointer, the Cursor tower, mines, the screensaver ad |
+| `frost` | light blue `0x9fd8ff` | the Frost tower, including the pulse that only slows |
+
+- **To add a type:** add it to `DamageType` and `TOWER_DAMAGE_TYPE` in `src/core/towers.ts`, and
+  give it a colour in `HIT_FLASH_COLOR` in `src/view/effects.ts`. A type with no colour does not compile.
+- **Shape.** The flash starts at 75 % alpha and falls to nothing in 6 ticks (0.1 s).
+- **No strobe.** An enemy flashes again only 20 ticks after its last flash began: at most 3 flashes
+  a second per enemy. Hits in between hold a steady 22 % glow, which fades 8 ticks after the last
+  hit. A Laser on a target gives a glow with a soft pulse, not a flicker.
+- **How it is drawn.** A sprite tint can only darken, so the body cannot be tinted white. The flash is
+  the body's silhouette, filled white once per body texture on a canvas, tinted with the flash
+  colour and laid over the body in the `enemyFlash` layer. No filter and no blend mode.
+- **Caps.** At most 128 flashes are drawn in a frame at `full`, 64 at `no-shadows`, none at `lean`.
+  Enemies are served in draw order; past the cap an enemy does not flash. At most 3 silhouettes are
+  built in a frame, and a body whose silhouette is not built yet skips its flash for that frame.
+- **Cost.** Each flash is one more sprite with its own texture. Uncapped, 800 enemies under fire
+  took the frame from 6.4 ms to 14 ms. Capped, measured in one session at 800 enemies and 43
+  towers: 10.1 and 11.1 ms with the flash, 8.2 and 9.9 ms with the cap set to 0. At 300 enemies the
+  cost is inside the noise (4.4 and 4.7 ms with, 5.1 ms on the build before).
+- **Not drawn for:** pop-up windows and procedural fallback bodies.
+- **Open question.** A Frost pulse hits every enemy in its radius on the same tick, so a crowd
+  flashes light blue together every 0.6 s. If that is too strong, lower `FLASH_PEAK`.
+- **Not typed yet.** The Chill synergy (an AA beside a Frost slows flyers) flashes white, because the
+  type comes from the tower that dealt the hit.
+
+## The sim changes
+
+`damage` events carry `damageType`, and a Frost pulse that only slows pushes
+`{ type: 'hit', id, damageType }` for each enemy it reaches. Nothing in the sim reads either. A
+state hash over 300 ticks is the same as before these fields existed.
+
+## The burst event
 
 `burstShell` in `src/core/state.ts` pushes `{ type: 'burst', x, y, radius }`. Nothing in the sim
 reads it. Before this there was no event for a shell landing, only for it being fired.
@@ -62,6 +99,8 @@ reads it. Before this there was no event for a shell landing, only for it being 
 5. `particleTravel` starts at 0, never runs backward and stops at `life / 2`.
 6. Section 37i.0b: plain hits on one enemy merge inside the window; crits, weak hits and hits with
    no id do not; the label trails the sum by at most 6 ticks; arc strength rises with damage.
+7. Section 37i.0c: colours per type; the flash only fades after one hit; continuous fire holds the
+   glow and peaks 20 ticks apart; a slowing Frost pulse emits frost hits; every damage event is typed.
 
 ## Undo
 

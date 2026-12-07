@@ -120,6 +120,8 @@ import {
   repairHpToRestore,
   TOGGLE_LOCK_TICKS,
   TOWER_KINDS,
+  TOWER_DAMAGE_TYPE,
+  type DamageType,
   TOWER_STATS,
   sellValue,
   upgradeCost,
@@ -291,7 +293,9 @@ export type GameEvent =
   | { type: 'popupEscaped'; x: number; y: number }
   | { type: 'shot'; towerId: number; x: number; y: number; splash: number }
   | { type: 'click'; x: number; y: number; hit: boolean }
-  | { type: 'damage'; x: number; y: number; amount: number; weak: boolean; crit?: boolean; marked?: boolean; id: number; dirX?: number; dirY?: number }
+  | { type: 'damage'; x: number; y: number; amount: number; weak: boolean; crit?: boolean; marked?: boolean; id: number; dirX?: number; dirY?: number; damageType: DamageType }
+  /** A hit that dealt no damage (a Frost pulse that only slows). View-only: nothing in the sim reads it back. */
+  | { type: 'hit'; id: number; damageType: DamageType }
   | { type: 'shieldHit'; x: number; y: number; absorbed: number; left: number }
   | { type: 'waveStarted'; wave: number }
   | { type: 'waveCleared'; wave: number; bonus: number }
@@ -3129,7 +3133,10 @@ function hitEnemy(s: RunState, t: Tower, st: EffectiveStats, e: Enemy, dmg: numb
  */
 function fireFrostPulse(s: RunState, t: Tower, st: EffectiveStats, targets: Enemy[], dmg: number): void {
   if (st.slowFactor < 1 && st.slowTicks > 0) {
-    for (const e of targets) applySlow(s, e, st.slowFactor, st.slowTicks);
+    for (const e of targets) {
+      applySlow(s, e, st.slowFactor, st.slowTicks);
+      s.events.push({ type: 'hit', id: e.id, damageType: TOWER_DAMAGE_TYPE[t.kind] });
+    }
     return;
   }
   for (const e of targets) hitEnemy(s, t, st, e, dmg);
@@ -4281,7 +4288,7 @@ function damageEnemy(
       dirY = dy / d;
     }
   }
-  s.events.push({ type: 'damage', x: e.x, y: e.y, amount: dmg, weak: source === 'pointer' && weak, crit: crit && source === 'pointer', marked: marked && source === 'pointer', id: e.id, dirX, dirY });
+  s.events.push({ type: 'damage', x: e.x, y: e.y, amount: dmg, weak: source === 'pointer' && weak, crit: crit && source === 'pointer', marked: marked && source === 'pointer', id: e.id, dirX, dirY, damageType: tower ? TOWER_DAMAGE_TYPE[tower.kind] : 'plain' });
   if (e.hp <= 1e-9) {
     e.hp = 0;
     e.dead = true;

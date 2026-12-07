@@ -4,6 +4,28 @@ export type TowerKind = 'gun' | 'cannon' | 'taser' | 'frost' | 'laser' | 'aa' | 
 
 export type Branch = 'A' | 'B' | 'C';
 
+/**
+ * What kind of hit a tower lands. The sim does not branch on it: it rides on the `damage` and `hit`
+ * events so the view can colour the hit flash (docs/COMBAT-FX.md, 'Hit flash'). To add a type, add
+ * it here, give the towers that deal it an entry in `TOWER_DAMAGE_TYPE`, and give it a colour in
+ * `HIT_FLASH_COLOR` in src/view/effects.ts. The compiler rejects a type with no colour.
+ */
+export type DamageType = 'plain' | 'frost';
+
+/** Data, not code: the hit type each tower kind deals. The pointer and the ads deal `plain`. */
+export const TOWER_DAMAGE_TYPE: Readonly<Record<TowerKind, DamageType>> = {
+  gun: 'plain',
+  cannon: 'plain',
+  taser: 'plain',
+  frost: 'frost',
+  laser: 'plain',
+  aa: 'plain',
+  beacon: 'plain',
+  repair: 'plain',
+  wall: 'plain',
+  cursor: 'plain',
+};
+
 /** Every branch identifier in order, for the HUD's branch buttons and any branch sweep. */
 export const BRANCHES: readonly Branch[] = ['A', 'B', 'C'];
 

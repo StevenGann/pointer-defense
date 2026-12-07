@@ -286,7 +286,7 @@ export function enemyHealthBarVisible(e: Enemy): boolean {
  */
 export const BOARD_LAYER_ORDER = Object.freeze([
   'tileSprites', 'tiles', 'path', 'shadows', 'mines', 'mineArt', 'shutterSprites', 'toggles', 'synergy', 'towerBases', 'shots', 'towerSprites',
-  'towers', 'auras', 'wrenches', 'pulses', 'popups', 'enemies', 'enemyBodies', 'enemyFx', 'healthArcs', 'cursorArrows', 'ghost', 'overlay',
+  'towers', 'auras', 'wrenches', 'pulses', 'popups', 'enemies', 'enemyFlash', 'enemyBodies', 'enemyFx', 'healthArcs', 'cursorArrows', 'ghost', 'overlay',
   'projectileArt',
 ] as const);
 export type BoardLayerName = (typeof BOARD_LAYER_ORDER)[number];
@@ -352,6 +352,8 @@ export class BoardView {
   private readonly enemyBodies = new Graphics();
   private readonly enemyFx = new Graphics();
   private readonly enemySprites: Sprite[] = [];
+  private readonly enemyFlash = new Container();
+  private readonly enemyFlashSprites: Sprite[] = [];
   private readonly healthArcs = new Container();
   private readonly healthArcSprites: Sprite[] = [];
   private readonly cursorArrows = new Container();
@@ -412,6 +414,7 @@ export class BoardView {
       pulses: this.pulses,
       popups: this.popups,
       enemies: this.enemies,
+      enemyFlash: this.enemyFlash,
       enemyBodies: this.enemyBodies,
       enemyFx: this.enemyFx,
       healthArcs: this.healthArcs,
@@ -471,6 +474,19 @@ export class BoardView {
       s.anchor.set(0.5, 0.5);
       this.enemySprites.push(s);
       this.enemies.addChild(s);
+    }
+    s.visible = true;
+    return s;
+  }
+
+  /** The pooled hit-flash sprite for the `index`-th flashing enemy this frame, grown on demand. */
+  private enemyFlashSprite(index: number): Sprite {
+    let s = this.enemyFlashSprites[index];
+    if (!s) {
+      s = new Sprite();
+      s.anchor.set(0.5, 0.5);
+      this.enemyFlashSprites.push(s);
+      this.enemyFlash.addChild(s);
     }
     s.visible = true;
     return s;
@@ -672,6 +688,7 @@ export class BoardView {
     knockbackFor?: (id: number, tick: number) => { dx: number; dy: number } | null,
     quality: QualityLevel = 'full',
     showSynergy: boolean = true,
+    flashFor?: (id: number, tick: number) => { color: number; alpha: number } | null,
   ): void {
     const { board } = l;
     const cell = board.cell;
@@ -924,6 +941,9 @@ export class BoardView {
     let spriteIndex = 0;
     let shadowIndex = 0;
     let arcIndex = 0;
+    let flashIndex = 0;
+    silhouetteBudget = SILHOUETTES_PER_FRAME;
+    const flashCap = flashFor !== undefined ? FLASH_CAP[quality] : 0;
     const nextArc = (): Sprite => this.healthArcSprite(arcIndex++);
     const drawShadows = !PERF_HIDDEN.has('shadows');
     for (const e of layers.others) {
@@ -932,6 +952,22 @@ export class BoardView {
       const body = this.enemySprite(spriteIndex);
       drawEnemy(body, this.enemyBodies, this.enemyFx, e, board, cell, alpha, state.tick < e.slowUntilTick, state.tick, kb, nextArc);
       spriteIndex++;
+      // The hit flash: the body's silhouette in the hit type's colour, laid over the body. It only
+      // exists for a sprite-backed body, and lean quality skips it.
+      if (flashIndex < flashCap && flashFor !== undefined && body.visible) {
+        const flash = flashFor(e.id, state.tick);
+        const sil = flash !== null ? silhouetteOf(body.texture) : null;
+        if (flash !== null && sil !== null) {
+          const fl = this.enemyFlashSprite(flashIndex++);
+          fl.texture = sil;
+          fl.width = body.width;
+          fl.height = body.height;
+          fl.rotation = body.rotation;
+          fl.position.set(body.position.x, body.position.y);
+          fl.tint = flash.color;
+          fl.alpha = flash.alpha;
+        }
+      }
       // The shadow copies the body sprite exactly (same frame texture, size, rotation, knockback-
       // adjusted position) and is only cast when the body is sprite-backed; a procedural fallback
       // has no texture to copy.
@@ -954,6 +990,9 @@ export class BoardView {
     }
     for (let i = shadowIndex; i < this.shadowSprites.length; i++) {
       this.shadowSprites[i].visible = false;
+    }
+    for (let i = flashIndex; i < this.enemyFlashSprites.length; i++) {
+      this.enemyFlashSprites[i].visible = false;
     }
     for (let i = arcIndex; i < this.healthArcSprites.length; i++) {
       this.healthArcSprites[i].visible = false;
@@ -1027,6 +1066,9 @@ export class BoardView {
 
     this.shadows.removeChildren();
     this.shadowSprites.length = 0;
+
+    this.enemyFlash.removeChildren();
+    this.enemyFlashSprites.length = 0;
 
     this.ghostBase.texture = Texture.EMPTY;
     this.ghostTurret.texture = Texture.EMPTY;
@@ -2496,6 +2538,58 @@ function drawEnemy(
         alpha: healthArcAlpha(ratio),
       });
   }
+}
+
+const silhouettes = new WeakMap<Texture, Texture | null>();
+/**
+ * How many silhouettes one frame may build. Each is a canvas fill and a texture upload, and an
+ * animated enemy has one per frame of its animation: building them all on the first volley cost
+ * 35 ms frames. A body whose silhouette is not built yet skips its flash for that frame.
+ */
+export const SILHOUETTES_PER_FRAME = 3;
+/**
+ * The most hit flashes drawn in one frame, by quality level. Each flash is one more sprite with its
+ * own texture; uncapped, 800 enemies under fire took the frame from 6.4 ms to 14 ms. Enemies are
+ * served in draw order, so in a stacked wave the ones past the cap simply do not flash.
+ */
+export const FLASH_CAP: Readonly<Record<QualityLevel, number>> = { full: 128, 'no-shadows': 64, lean: 0 };
+let silhouetteBudget = SILHOUETTES_PER_FRAME;
+
+/**
+ * A texture's shape filled solid white, for the hit flash. A sprite tint can only darken, so a body
+ * cannot be tinted toward white; a white silhouette tinted with the flash colour and laid over the
+ * body can. Built once per body texture with a canvas `source-in` fill and held weakly, so it goes
+ * when the art is re-rasterised. Null where there is no DOM or the texture has no drawable source.
+ */
+export function silhouetteOf(tex: Texture): Texture | null {
+  const hit = silhouettes.get(tex);
+  if (hit !== undefined) return hit;
+  if (silhouetteBudget <= 0) return null;
+  silhouetteBudget--;
+  let out: Texture | null = null;
+  if (typeof document !== 'undefined') {
+    try {
+      const src = tex.source.resource as CanvasImageSource | null | undefined;
+      const f = tex.frame;
+      const w = Math.round(f.width * tex.source.resolution);
+      const h = Math.round(f.height * tex.source.resolution);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (ctx !== null && src && w > 0 && h > 0) {
+        ctx.drawImage(src, Math.round(f.x * tex.source.resolution), Math.round(f.y * tex.source.resolution), w, h, 0, 0, w, h);
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        out = Texture.from(canvas);
+      }
+    } catch {
+      out = null;
+    }
+  }
+  silhouettes.set(tex, out);
+  return out;
 }
 
 /** How many arc lengths a health-arc atlas holds; an arc is drawn at the next step up. */

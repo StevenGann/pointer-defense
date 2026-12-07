@@ -249,7 +249,9 @@ import {
 } from '../src/core/upgrades.ts';
 import { buffRowText, upgradesRowText, upgradesNewCount } from '../src/view/hud.ts';
 import { escapeAction, escapeTarget } from '../src/input/escape.ts';
-import { EffectsView, muzzleAssetFor, muzzleLife, FIRE_KINDS, particleTravel, shade } from '../src/view/effects.ts';
+import { EffectsView, muzzleAssetFor, muzzleLife, FIRE_KINDS, particleTravel, shade, HIT_FLASH_COLOR, hitFlashAlpha, FLASH_TICKS, FLASH_PEAK, FLASH_REARM_TICKS, FLASH_SUSTAIN, FLASH_SUSTAIN_TICKS } from '../src/view/effects.ts';
+import { TOWER_DAMAGE_TYPE } from '../src/core/towers.ts';
+import { FLASH_CAP, SILHOUETTES_PER_FRAME, silhouetteOf } from '../src/view/board.ts';
 import { HEALTH_ARC_STEPS, healthArcAlpha, healthArcCell, healthArcRadiusKey, healthArcStep } from '../src/view/board.ts';
 
 import { fileURLToPath } from 'node:url';
@@ -7116,6 +7118,82 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   for (let i = 1; i <= 20; i++) if (healthArcAlpha(1 - i / 20) < healthArcAlpha(1 - (i - 1) / 20)) rising = false;
   check(rising, 'health arcs: a more hurt enemy never gets a fainter arc');
   check(healthArcAlpha(2) === healthArcAlpha(1) && healthArcAlpha(-1) === 1, 'health arcs: the strength is clamped');
+}
+
+// --- 37i.0c Hit flash, coloured by hit type (docs/COMBAT-FX.md, 'Hit flash') --------------------
+{
+  check(HIT_FLASH_COLOR.plain === 0xffffff, 'hit flash: a plain hit flashes white');
+  check(HIT_FLASH_COLOR.frost === 0x9fd8ff, 'hit flash: a frost hit flashes light blue');
+  check(TOWER_DAMAGE_TYPE.frost === 'frost' && TOWER_DAMAGE_TYPE.gun === 'plain', 'hit flash: the Frost deals frost, the Gun deals plain');
+  check(TOWER_KINDS.every((k) => HIT_FLASH_COLOR[TOWER_DAMAGE_TYPE[k]] !== undefined), 'hit flash: every tower kind has a hit type with a colour');
+
+  check(hitFlashAlpha(0, 0) === FLASH_PEAK, 'hit flash: a fresh hit is at the peak');
+  check(hitFlashAlpha(FLASH_TICKS, FLASH_SUSTAIN_TICKS) === 0, 'hit flash: a single hit is gone when the pulse and the glow have both run out');
+  let falling = true;
+  for (let t = 1; t <= FLASH_SUSTAIN_TICKS; t++) if (hitFlashAlpha(t, t) > hitFlashAlpha(t - 1, t - 1)) falling = false;
+  check(falling, 'hit flash: a single hit only fades');
+  check(hitFlashAlpha(FLASH_TICKS + 3, 0) === FLASH_SUSTAIN, 'hit flash: a hit during the rearm time holds the steady glow, not a new peak');
+  check(FLASH_REARM_TICKS >= 20, `hit flash: an enemy flashes at most 3 times a second (${FLASH_REARM_TICKS} ticks apart)`);
+
+  const fx = new EffectsView();
+  check(fx.hitFlash(1, 100) === null, 'hit flash: an enemy that was never hit has none');
+  fx.addHitFlash(1, 'plain', 100);
+  const a = fx.hitFlash(1, 100);
+  check(a !== null && a.color === 0xffffff && a.alpha === FLASH_PEAK, 'hit flash: a plain hit starts white at the peak');
+  // A Laser: one hit every tick for a second. The strength must never rise back to the peak before the rearm time.
+  let peaks = 0;
+  let prev = FLASH_PEAK;
+  for (let t = 101; t < 160; t++) {
+    fx.addHitFlash(1, 'plain', t);
+    const f = fx.hitFlash(1, t);
+    const now = f === null ? 0 : f.alpha;
+    if (now === FLASH_PEAK && prev < FLASH_PEAK) peaks++;
+    check(now >= FLASH_SUSTAIN, `hit flash: continuous fire never drops below the glow (tick ${t})`);
+    prev = now;
+  }
+  check(peaks === 2, `hit flash: 59 ticks of continuous fire give 2 more peaks, 20 ticks apart (${peaks})`);
+  fx.addHitFlash(1, 'frost', 160);
+  check(fx.hitFlash(1, 160).color === 0x9fd8ff, 'hit flash: the colour follows the newest hit type');
+  check(fx.hitFlash(1, 160 + FLASH_REARM_TICKS) === null, 'hit flash: it ends after the last hit');
+  fx.addHitFlash(2, 'frost', 200);
+  fx.reset();
+  check(fx.hitFlash(2, 200) === null, 'hit flash: reset clears it');
+
+  check(FLASH_CAP.lean === 0 && FLASH_CAP['no-shadows'] > 0 && FLASH_CAP.full > FLASH_CAP['no-shadows'], 'hit flash: the cap falls with quality and lean draws none');
+  check(SILHOUETTES_PER_FRAME >= 1 && SILHOUETTES_PER_FRAME <= 8, `hit flash: a frame builds only a few silhouettes (${SILHOUETTES_PER_FRAME})`);
+  check(silhouetteOf(new Texture({ width: 4, height: 4 })) === null, 'hit flash: without a DOM there is no silhouette, so no flash sprite');
+
+  // The sim reports the type: a Frost pulse that only slows still emits a hit, typed frost.
+  const s = createRunState();
+  s.wave = 60;
+  s.economy.salvage = 1e6;
+  const route = currentPath(s);
+  const onRoute = new Set(route.map((t) => t.col + ',' + t.row));
+  let placedFrost = 0;
+  let placedGuns = 0;
+  for (const t of route) {
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      const c = t.col + dx;
+      const r = t.row + dy;
+      if (onRoute.has(c + ',' + r)) continue;
+      if (placedFrost < 6) { if (placeTower(s, 'frost', c, r)) placedFrost++; }
+      else if (placedGuns < 6 && placeTower(s, 'gun', c, r)) placedGuns++;
+    }
+  }
+  startWave(s);
+  let frostHits = 0;
+  let typedDamage = 0;
+  let untypedDamage = 0;
+  for (let i = 0; i < 900; i++) {
+    tick(s);
+    for (const ev of s.events) {
+      if (ev.type === 'hit' && ev.damageType === 'frost') frostHits++;
+      if (ev.type === 'damage') { if (ev.damageType === undefined) untypedDamage++; else typedDamage++; }
+    }
+    s.events = [];
+  }
+  check(placedFrost > 0 && frostHits > 0, `hit flash: a slowing Frost pulse emits frost hits (${placedFrost} towers, ${frostHits} hits)`);
+  check(typedDamage > 0 && untypedDamage === 0, `hit flash: every damage event carries a hit type (${typedDamage} typed, ${untypedDamage} not)`);
 }
 
 // --- 37i.1 Line-tower tracer colours (docs/LINE-TRACERS.md) -------------------------------------

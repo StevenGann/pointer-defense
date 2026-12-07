@@ -306,7 +306,7 @@ function applyScreensaver(s: RunState): void {
     if (e.kind === 'popup') continue; // the window only dies to its close box
     e.stunUntilTick = s.tick + secondsToTicks(0.5);
     e.hp -= AD_SCREENSAVER_DAMAGE;
-    s.events.push({ type: 'damage', x: e.x, y: e.y, amount: AD_SCREENSAVER_DAMAGE, weak: false, id: e.id });
+    s.events.push({ type: 'damage', x: e.x, y: e.y, amount: AD_SCREENSAVER_DAMAGE, weak: false, id: e.id, damageType: 'plain' });
     if (e.hp <= 1e-9) {
       e.hp = 0;
       e.dead = true;

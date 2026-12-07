@@ -2271,8 +2271,12 @@ function drainEvents(): void {
           effects.addKnockback(ev.id, ev.dirX, ev.dirY, state.tick);
         }
         numbers.addDamage(ev.x, ev.y, ev.amount, ev.weak, !!ev.crit, state.tick, ev.id);
+        effects.addHitFlash(ev.id, ev.damageType, state.tick);
         break;
       }
+      case 'hit':
+        effects.addHitFlash(ev.id, ev.damageType, state.tick);
+        break;
       case 'shieldHit':
         effects.addShieldHit(ev.x, ev.y);
         numbers.addShield(ev.x, ev.y, ev.absorbed, state.tick);
@@ -2440,6 +2444,7 @@ app.ticker.add((ticker) => {
         (id, tick) => effects.knockbackOffset(id, tick),
         quality,
         showSynergyLines,
+        (id, tick) => effects.hitFlash(id, tick),
       ),
     );
     if (!PERF_HIDDEN.has('fx')) pmark('effects', () => effects.draw(state, layout, quality));

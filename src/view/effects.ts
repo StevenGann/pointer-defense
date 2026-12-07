@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { PAL, worldToPixel, type Layout } from './chrome.ts';
 import { ENEMY_STATS, isBossVariant, type EnemyKind } from '../core/enemies.ts';
-import type { Branch, Tower, TowerKind } from '../core/towers.ts';
+import type { Branch, DamageType, Tower, TowerKind } from '../core/towers.ts';
 import type { RunState } from '../core/state.ts';
 import { ENEMY_COLOR, SHIELD_COLOR, TOWER_COLOR, TRACER_COLOR } from './board.ts';
 import { animationOf, artNameForBranch, effectFrameTexture, getArtFrames } from './art.ts';
@@ -28,6 +28,33 @@ const CAP_SPARK = 96;
 const CAP_SHIELD = 96;
 const CAP_DEATH = 96;
 const CAP_PARTICLE = 480;
+
+/**
+ * The flash colour for each hit type. A new `DamageType` does not compile until it has a colour here.
+ */
+export const HIT_FLASH_COLOR: Readonly<Record<DamageType, number>> = {
+  plain: 0xffffff,
+  frost: 0x9fd8ff,
+};
+
+/** A flash falls from its peak to nothing in this many ticks (0.1 s). */
+export const FLASH_TICKS = 6;
+export const FLASH_PEAK = 0.75;
+/**
+ * An enemy flashes again only this long after its last flash began: at most 3 flashes a second per
+ * enemy. Hits in between hold a steady glow instead, so a Laser on a target glows and does not strobe.
+ */
+export const FLASH_REARM_TICKS = 20;
+/** The steady glow under continuous fire, and how long it takes to fade after the last hit. */
+export const FLASH_SUSTAIN = 0.22;
+export const FLASH_SUSTAIN_TICKS = 8;
+
+/** Flash strength, 0 to `FLASH_PEAK`, from the ticks since the flash began and since the last hit. */
+export function hitFlashAlpha(sinceStart: number, sinceLast: number): number {
+  const pulse = sinceStart >= 0 && sinceStart < FLASH_TICKS ? FLASH_PEAK * (1 - sinceStart / FLASH_TICKS) : 0;
+  const glow = sinceLast >= 0 && sinceLast < FLASH_SUSTAIN_TICKS ? FLASH_SUSTAIN * (1 - sinceLast / FLASH_SUSTAIN_TICKS) : 0;
+  return Math.max(pulse, glow);
+}
 const CAP_RING = 48;
 
 /** A burst ring reaches its radius in this many ticks; the white flash under it lasts a third of that. */
@@ -168,6 +195,13 @@ interface Death {
   born: number;
 }
 
+interface HitFlash {
+  color: number;
+  /** The tick the current flash began, and the tick of the newest hit. */
+  start: number;
+  last: number;
+}
+
 interface Knockback {
   dx: number;
   dy: number;
@@ -223,6 +257,9 @@ export class EffectsView {
    */
   private seed = 0x2f6e2b1;
   private readonly knockbacks = new Map<number, Knockback>();
+  private readonly flashes = new Map<number, HitFlash>();
+  /** Reused by `hitFlash` so the board's per-enemy query allocates nothing. */
+  private readonly flashOut = { color: 0xffffff, alpha: 0 };
 
   readonly muzzleSprites: Sprite[] = [];
   readonly sparkSprites: Sprite[] = [];
@@ -373,6 +410,37 @@ export class EffectsView {
     this.burst(x, y, boss ? 22 : 7, [color, shade(color, 0.45), shade(color, -0.35), 0xffffff], boss ? 0.075 : 0.05, boss ? 26 : 18, Math.max(0.06, r * 0.32), dx, dy);
   }
 
+  /**
+   * Note a hit on an enemy for the hit flash. The colour follows the newest hit's type. The flash
+   * restarts only when `FLASH_REARM_TICKS` have passed since it last began; otherwise the hit keeps
+   * the steady glow alive.
+   */
+  addHitFlash(id: number, type: DamageType, tick: number): void {
+    const color = HIT_FLASH_COLOR[type];
+    const f = this.flashes.get(id);
+    if (f === undefined) {
+      this.flashes.set(id, { color, start: tick, last: tick });
+      return;
+    }
+    if (tick - f.start >= FLASH_REARM_TICKS) f.start = tick;
+    f.last = tick;
+    f.color = color;
+  }
+
+  /**
+   * The flash to draw over an enemy this tick, or null. The returned object is reused: read it
+   * before the next call.
+   */
+  hitFlash(id: number, tick: number): { color: number; alpha: number } | null {
+    const f = this.flashes.get(id);
+    if (f === undefined) return null;
+    const alpha = hitFlashAlpha(tick - f.start, tick - f.last);
+    if (alpha <= 0) return null;
+    this.flashOut.color = f.color;
+    this.flashOut.alpha = alpha;
+    return this.flashOut;
+  }
+
   /** A cosmetic 1 px nudge along the shot direction; stored by enemy id for the board draw. */
   addKnockback(id: number, dx: number, dy: number, tick: number): void {
     this.knockbacks.set(id, { dx, dy, born: tick });
@@ -412,6 +480,10 @@ export class EffectsView {
     compact(this.deaths, now, DEATH_TICKS);
     for (const [id, k] of this.knockbacks) {
       if (now - k.born >= KNOCKBACK_TICKS) this.knockbacks.delete(id);
+    }
+    // A flash entry is kept until it can rearm, so a dead enemy's entry is gone within a third of a second.
+    for (const [id, f] of this.flashes) {
+      if (now - f.last >= FLASH_REARM_TICKS) this.flashes.delete(id);
     }
 
     const g = this.g;
@@ -608,6 +680,7 @@ export class EffectsView {
     this.particles.length = 0;
     this.rings.length = 0;
     this.knockbacks.clear();
+    this.flashes.clear();
     this.g.clear();
     this.tracerG.clear();
     hideSprites(this.muzzleSprites, 0);
