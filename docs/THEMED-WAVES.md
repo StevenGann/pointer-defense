@@ -59,18 +59,25 @@ Two groups, in this order:
    than 8, spawned at that kind's usual interval — a mass of one creep rather than a mixed wave.
    Typical sizes, from the current `totalCount` bands (30/42/52/60/66): 18 at wave 20,
    31 at wave 60, 40 at wave 100.
-2. **The tail.** `1 + floor(rand * wave/10)` boss versions of the same kind, spawned together after
-   the body, with a `2 s` lead so the player sees them arrive.
+2. **The tail.** `1 + floor(rand * sqrt(wave))` boss versions of the same kind, spawned together
+   after the body, with a `2 s` lead so the player sees them arrive.
 
-The tail is capped per theme, because `1 + wave/10` at wave 100 is eleven bosses and eleven Rams
-would end a board rather than threaten it:
+The square root flattens the curve as the run goes on. What it actually produces:
 
-| Theme | Boss cap |
-|---|---|
-| Grunt, Runner, Shielded | uncapped (`1 + wave/10`) |
-| Flyer, Armoured | 4 |
-| Saboteur | 3 |
-| Breacher (Ram) | 2 |
+| Wave | `sqrt(wave)` | Tail | Mean tail |
+|---|---|---|---|
+| 10 | 3.16 | 1–4 | 2.6 |
+| 25 | 5.00 | 1–6 | 3.5 |
+| 50 | 7.07 | 1–8 | 4.5 |
+| 75 | 8.66 | 1–9 | 5.3 |
+| 100 | 10.00 | 1–11 | 6.0 |
+
+It is not a reduction at the top: `sqrt(wave)` and `wave/10` both give 1–11 at wave 100. The
+difference is the shape — the square root is heavier than the old linear formula below 100 (wave 50:
+1–8 against 1–6) and much lighter above it (wave 200: 15 against 21).
+
+There is no per-theme cap. A Ram tail of eleven is survivable because the *damage* is bounded, not
+the headcount: see the two-wreck budget below.
 
 Total spawns in a surge — body plus tail — must respect `WAVE_ENEMY_CAP` (110). If the body would
 cross it, the body is reduced, never the tail.
@@ -115,8 +122,8 @@ The Ram (`breacher-boss`) gains a new outcome for towers it reaches: **wrecked**
 - The Ram commits to a target a few seconds before it lands: the target is marked on the board, and
   the marker is what makes the wreck a decision rather than an ambush. Selling the tower before the
   Ram reaches it returns the usual 70%.
-- **At most two towers are wrecked per wave, across all Rams.** A surge can carry two Rams, and two
-  Rams should not be able to take four towers.
+- **At most two towers are wrecked per wave, across all Rams.** This is the budget that bounds a
+  large Ram tail: eleven Rams can wreck two towers, not eleven.
 - Wrecking is refused outright on waves 1–9.
 
 Rationale, from `docs/DESIGN-RESEARCH.md` §7.4: permanent loss is the most quit-inducing thing the
@@ -129,7 +136,7 @@ game can do, and it stays a good mechanic only while the player can see it, pric
 - Two different seeds produce different sequences (over a hundred waves, not by luck).
 - No surge before wave 10; wave 10 is always a surge.
 - A surge spawns exactly one creep kind in its body.
-- The tail never exceeds the theme's cap, and a surge never crosses `WAVE_ENEMY_CAP`.
+- The tail equals `1 + floor(rand * sqrt(wave))` and a surge never crosses `WAVE_ENEMY_CAP`.
 - A theme whose boss has not unlocked spawns no tail.
 - Total spawns in a surge — body plus tail — fit the wave's cap.
 - A Ram wrecks at most one tower per appearance and at most two towers per wave.
