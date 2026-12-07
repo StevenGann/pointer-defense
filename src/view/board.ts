@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { AlphaFilter, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { artNameForBranch, artNameForTowerBase, artNameForTowerTurret, artSpriteSize, enemyArtNames, frameTexture, frameTextureFor, getArtFrames, getArtTexture, hasArt } from './art.ts';
 import { lifetimeFrame } from './anim.ts';
 import { SKIN, applySkinCaptionStyle, FONT, FONT_SIZE, PAL, selColor, type BoardGeometry, type Layout } from './chrome.ts';
@@ -286,7 +286,7 @@ export function enemyHealthBarVisible(e: Enemy): boolean {
  */
 export const BOARD_LAYER_ORDER = Object.freeze([
   'tileSprites', 'tiles', 'path', 'shadows', 'mines', 'mineArt', 'shutterSprites', 'toggles', 'synergy', 'towerBases', 'shots', 'towerSprites',
-  'towers', 'auras', 'wrenches', 'pulses', 'popups', 'enemies', 'enemyBodies', 'enemyFx', 'cursorArrows', 'ghost', 'overlay',
+  'towers', 'auras', 'wrenches', 'pulses', 'popups', 'enemies', 'enemyBodies', 'enemyFx', 'healthArcs', 'cursorArrows', 'ghost', 'overlay',
   'projectileArt',
 ] as const);
 export type BoardLayerName = (typeof BOARD_LAYER_ORDER)[number];
@@ -352,6 +352,8 @@ export class BoardView {
   private readonly enemyBodies = new Graphics();
   private readonly enemyFx = new Graphics();
   private readonly enemySprites: Sprite[] = [];
+  private readonly healthArcs = new Container();
+  private readonly healthArcSprites: Sprite[] = [];
   private readonly cursorArrows = new Container();
   private readonly cursorArrowSprites: Sprite[] = [];
   private readonly cursorFxSprites: Sprite[] = [];
@@ -364,6 +366,9 @@ export class BoardView {
   private readonly projectileArtPool: Sprite[] = [];
   private readonly overlay = new Graphics();
   private readonly popupTexts: { title: Text; message: Text }[] = [];
+
+  /** True when the shadow layer is faded as a whole by a filter; false keeps a per-sprite alpha. */
+  private readonly flatShadows: boolean;
 
   private staticKey = '';
   private pathKey = '';
@@ -381,6 +386,13 @@ export class BoardView {
     this.ghostTurret.visible = false;
     this.ghost.addChild(this.ghostBase, this.ghostTurret);
     this.popups.addChild(this.popupGfx);
+    // Shadows are drawn opaque and the whole layer is faded once. With a per-sprite alpha, shadows
+    // that overlap multiplied: six enemies in a file cast a solid black bar. Now a crowd's shadow is
+    // one flat shape at SHADOW_ALPHA (docs/COMBAT-FX.md, 'Readability in a crowd'). A filter needs
+    // a canvas to compile its shader, so without a DOM (the headless smoke run) each sprite keeps
+    // its own alpha, as before.
+    this.flatShadows = typeof document !== 'undefined';
+    if (this.flatShadows) this.shadows.filters = [new AlphaFilter({ alpha: SHADOW_ALPHA })];
     const layers: Record<BoardLayerName, Container> = {
       tileSprites: this.tileSprites,
       tiles: this.tiles,
@@ -402,6 +414,7 @@ export class BoardView {
       enemies: this.enemies,
       enemyBodies: this.enemyBodies,
       enemyFx: this.enemyFx,
+      healthArcs: this.healthArcs,
       cursorArrows: this.cursorArrows,
       ghost: this.ghost,
       overlay: this.overlay,
@@ -442,7 +455,7 @@ export class BoardView {
       s = new Sprite();
       s.anchor.set(0.5, 0.5);
       s.tint = SHADOW_TINT;
-      s.alpha = SHADOW_ALPHA;
+      s.alpha = this.flatShadows ? 1 : SHADOW_ALPHA;
       this.shadowSprites.push(s);
       this.shadows.addChild(s);
     }
@@ -458,6 +471,19 @@ export class BoardView {
       s.anchor.set(0.5, 0.5);
       this.enemySprites.push(s);
       this.enemies.addChild(s);
+    }
+    s.visible = true;
+    return s;
+  }
+
+  /** The pooled health-arc sprite for the `index`-th damaged enemy this frame, grown on demand. */
+  private healthArcSprite(index: number): Sprite {
+    let s = this.healthArcSprites[index];
+    if (!s) {
+      s = new Sprite();
+      s.anchor.set(0.5, 0.5);
+      this.healthArcSprites.push(s);
+      this.healthArcs.addChild(s);
     }
     s.visible = true;
     return s;
@@ -897,12 +923,14 @@ export class BoardView {
 
     let spriteIndex = 0;
     let shadowIndex = 0;
+    let arcIndex = 0;
+    const nextArc = (): Sprite => this.healthArcSprite(arcIndex++);
     const drawShadows = !PERF_HIDDEN.has('shadows');
     for (const e of layers.others) {
       if (e.dead) continue;
       const kb = knockbackFor ? knockbackFor(e.id, state.tick) : null;
       const body = this.enemySprite(spriteIndex);
-      drawEnemy(body, this.enemyBodies, this.enemyFx, e, board, cell, alpha, state.tick < e.slowUntilTick, state.tick, kb);
+      drawEnemy(body, this.enemyBodies, this.enemyFx, e, board, cell, alpha, state.tick < e.slowUntilTick, state.tick, kb, nextArc);
       spriteIndex++;
       // The shadow copies the body sprite exactly (same frame texture, size, rotation, knockback-
       // adjusted position) and is only cast when the body is sprite-backed; a procedural fallback
@@ -916,14 +944,19 @@ export class BoardView {
         sh.rotation = body.rotation;
         sh.position.set(body.position.x + off.x, body.position.y + off.y);
         sh.tint = SHADOW_TINT;
-        sh.alpha = SHADOW_ALPHA;
+        sh.alpha = this.flatShadows ? 1 : SHADOW_ALPHA;
       }
     }
+    // No shadows this frame (lean quality, or an empty board): skip the layer and its filter pass.
+    this.shadows.visible = shadowIndex > 0;
     for (let i = spriteIndex; i < this.enemySprites.length; i++) {
       this.enemySprites[i].visible = false;
     }
     for (let i = shadowIndex; i < this.shadowSprites.length; i++) {
       this.shadowSprites[i].visible = false;
+    }
+    for (let i = arcIndex; i < this.healthArcSprites.length; i++) {
+      this.healthArcSprites[i].visible = false;
     }
 
     // In-flight projectiles draw above enemies: a small square for a Flak shell, a tapered dart with
@@ -2356,6 +2389,7 @@ function drawEnemy(
   slowed: boolean,
   now: number,
   knockback?: { dx: number; dy: number } | null,
+  arcSprite?: () => Sprite,
 ): void {
   let ex = (e.prevX + (e.x - e.prevX) * alpha) * cell + board.x;
   let ey = (e.prevY + (e.y - e.prevY) * alpha) * cell + board.y;
@@ -2437,6 +2471,21 @@ function drawEnemy(
     fx.rect(ex - bw / 2 + 1, by0 + 1, Math.max(0, (bw - 2) * ratio), 1).fill({ color: healthColor(ratio) });
   } else if (enemyHealthBarVisible(e)) {
     const arcR = r + 4;
+    const radiusKey = healthArcRadiusKey(arcR);
+    const arcs = arcSprite ? healthArcTextures(radiusKey) : null;
+    if (arcSprite && arcs !== null) {
+      // One quad from a small atlas instead of a tessellated stroke: enemies of one size share a
+      // texture, so a stacked wave's health arcs batch with the sprites (docs/PERFORMANCE.md §6).
+      const spr = arcSprite();
+      spr.texture = arcs[healthArcStep(ratio)];
+      const size = healthArcCell(radiusKey);
+      spr.width = size;
+      spr.height = size;
+      spr.position.set(ex, ey);
+      spr.tint = healthColor(ratio);
+      spr.alpha = healthArcAlpha(ratio);
+      return;
+    }
     const a0 = -Math.PI / 2 - Math.PI * ratio;
     const a1 = -Math.PI / 2 + Math.PI * ratio;
     fx.moveTo(ex + Math.cos(a0) * arcR, ey + Math.sin(a0) * arcR)
@@ -2444,8 +2493,89 @@ function drawEnemy(
       .stroke({
         width: 2,
         color: healthColor(ratio),
+        alpha: healthArcAlpha(ratio),
       });
   }
+}
+
+/** How many arc lengths a health-arc atlas holds; an arc is drawn at the next step up. */
+export const HEALTH_ARC_STEPS = 32;
+/** The stroke width in CSS pixels, the same 2 px the Graphics arc used. */
+const HEALTH_ARC_WIDTH = 2;
+const HEALTH_ARC_COLS = 8;
+/** Atlases are drawn at twice their nominal size so the arc stays sharp on a 2x display. */
+const HEALTH_ARC_SUPERSAMPLE = 2;
+/** One atlas per arc radius. Radii come from enemy kinds times the cell size, so the set is small. */
+const HEALTH_ARC_ATLAS_CAP = 48;
+
+/** The atlas frame for a health ratio in (0, 1]: step k shows `(k + 1) / HEALTH_ARC_STEPS` of the ring. */
+export function healthArcStep(ratio: number): number {
+  const k = Math.ceil(Math.max(0, Math.min(1, ratio)) * HEALTH_ARC_STEPS);
+  return Math.max(1, Math.min(HEALTH_ARC_STEPS, k)) - 1;
+}
+
+/**
+ * How strongly a health arc is drawn. A scratched enemy gets a faint arc and a badly hurt one a
+ * solid arc, so in a crowd the eye goes to what is about to die and the art stays visible.
+ * 0.35 at full health, 0.81 at half, 1 at zero.
+ */
+export function healthArcAlpha(ratio: number): number {
+  const missing = 1 - Math.max(0, Math.min(1, ratio));
+  return 0.35 + 0.65 * Math.sqrt(missing);
+}
+
+/** The radius an atlas is built for: the live radius rounded to half a pixel. */
+export function healthArcRadiusKey(arcR: number): number {
+  return Math.max(2, Math.round(arcR * 2) / 2);
+}
+
+/** The edge, in CSS pixels, of one atlas cell (and so of the sprite) for a radius key. */
+export function healthArcCell(radiusKey: number): number {
+  return Math.ceil(radiusKey * 2 + HEALTH_ARC_WIDTH + 4);
+}
+
+const healthArcAtlases = new Map<number, Texture[]>();
+
+/**
+ * White health arcs of every step for one radius, drawn once into one canvas and tinted per sprite.
+ * Null where there is no DOM (the headless smoke run), and the caller then draws with Graphics.
+ */
+function healthArcTextures(radiusKey: number): Texture[] | null {
+  const hit = healthArcAtlases.get(radiusKey);
+  if (hit !== undefined) return hit;
+  if (typeof document === 'undefined') return null;
+  const ss = HEALTH_ARC_SUPERSAMPLE;
+  const cellPx = healthArcCell(radiusKey);
+  const rows = Math.ceil(HEALTH_ARC_STEPS / HEALTH_ARC_COLS);
+  const canvas = document.createElement('canvas');
+  canvas.width = HEALTH_ARC_COLS * cellPx * ss;
+  canvas.height = rows * cellPx * ss;
+  const ctx = canvas.getContext('2d');
+  if (ctx === null) return null;
+  ctx.scale(ss, ss);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = HEALTH_ARC_WIDTH;
+  for (let k = 0; k < HEALTH_ARC_STEPS; k++) {
+    const ratio = (k + 1) / HEALTH_ARC_STEPS;
+    ctx.beginPath();
+    ctx.arc(((k % HEALTH_ARC_COLS) + 0.5) * cellPx, (Math.floor(k / HEALTH_ARC_COLS) + 0.5) * cellPx, radiusKey, -Math.PI / 2 - Math.PI * ratio, -Math.PI / 2 + Math.PI * ratio);
+    ctx.stroke();
+  }
+  const base = Texture.from(canvas);
+  const out: Texture[] = [];
+  for (let k = 0; k < HEALTH_ARC_STEPS; k++) {
+    out.push(new Texture({
+      source: base.source,
+      frame: new Rectangle((k % HEALTH_ARC_COLS) * cellPx * ss, Math.floor(k / HEALTH_ARC_COLS) * cellPx * ss, cellPx * ss, cellPx * ss),
+    }));
+  }
+  // A window resize changes every radius; drop the old atlases instead of keeping them all.
+  if (healthArcAtlases.size >= HEALTH_ARC_ATLAS_CAP) {
+    for (const frames of healthArcAtlases.values()) frames[0].source.destroy();
+    healthArcAtlases.clear();
+  }
+  healthArcAtlases.set(radiusKey, out);
+  return out;
 }
 
 /** A crown/notch tick at the top of a boss-variant silhouette, the runtime "boss" motif. */

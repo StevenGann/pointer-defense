@@ -306,6 +306,8 @@ export type GameEvent =
   | { type: 'toggleChanged'; index: number; open: boolean }
   | { type: 'towerUnlocked'; kinds: TowerKind[] }
   | { type: 'mineDetonated'; x: number; y: number }
+  /** A shell burst at its landing point. View-only: nothing in the sim reads it back. */
+  | { type: 'burst'; x: number; y: number; radius: number }
   | { type: 'enemySpawned'; kind: EnemyKind };
 
 /** One started wave's live spawn queue. Spawn ticks are relative to `startTick`. */
@@ -2892,11 +2894,32 @@ function popupEscaped(s: RunState, e: Enemy): void {
  */
 function shieldedByPopup(s: RunState, e: Enemy): boolean {
   if (isPopupEnemy(e)) return true;
-  for (const p of s.enemies) {
-    if (p.dead || !isPopupEnemy(p)) continue;
+  for (const p of popupsOf(s)) {
+    if (p.dead) continue;
     if (popupCovers(p, e.x, e.y)) return true;
   }
   return false;
+}
+
+/**
+ * The pop-up windows in `s.enemies`, in list order. `shieldedByPopup` runs once per enemy per tower
+ * per tick, so scanning the whole enemy list inside it made targeting O(towers x enemies^2): 39 ms a
+ * tick at 800 enemies and 43 towers (docs/PERFORMANCE.md). The list is rebuilt only when the enemy
+ * array is replaced or grows, which are the only ways it changes: spawns push, the end-of-tick sweep
+ * and a new run assign a fresh array. `dead` and the positions are still read live, so the answer is
+ * the one the full scan gave.
+ */
+let popupListFor: readonly Enemy[] | null = null;
+let popupListLength = -1;
+let popupList: Enemy[] = [];
+function popupsOf(s: RunState): readonly Enemy[] {
+  if (s.enemies !== popupListFor || s.enemies.length !== popupListLength) {
+    popupListFor = s.enemies;
+    popupListLength = s.enemies.length;
+    popupList = [];
+    for (const p of s.enemies) if (isPopupEnemy(p)) popupList.push(p);
+  }
+  return popupList;
 }
 
 /** Towers can hurt this enemy right now (shielded enemies are immune until the shield breaks). */
@@ -4026,6 +4049,7 @@ function burstShell(s: RunState, p: Projectile): void {
   const tower = s.towers.find((t) => t.id === p.towerId);
   if (!tower) return; // the tower was sold mid-flight: the shell fizzles without damage
   const st = effectiveStats(tower);
+  s.events.push({ type: 'burst', x: p.x, y: p.y, radius: st.splash });
   if (tower.kind === 'cannon') {
     fireSplashAt(s, tower, st, p.x, p.y, p.damage);
     return;

@@ -70,7 +70,7 @@ import { sfx, type SoundName } from './audio/sfx.ts';
 import { CameraShake, shakeImpulseFor } from './view/shake.ts';
 import { backingStorePixelSize, cssViewportSize, liveDevicePixelRatio } from './view/screen.ts';
 import { getArtTexture, onArtInvalidate, preloadArt, setArtDpr } from './view/art.ts';
-import { repairHealingCount, TOWER_KINDS, isMortar, type Branch, type TowerKind } from './core/towers.ts';
+import { repairHealingCount, TOWER_KINDS, isMortar, MINE_BLAST_RADIUS, type Branch, type TowerKind } from './core/towers.ts';
 import { isBossVariant, type EnemyKind } from './core/enemies.ts';
 import { encodeLevel, decodeCode } from './core/codec.ts';
 import { nextQuality, qualityFrameMs, qualityPin, type QualityLevel } from './core/quality.ts';
@@ -2270,7 +2270,7 @@ function drainEvents(): void {
         if (ev.dirX !== undefined && ev.dirY !== undefined) {
           effects.addKnockback(ev.id, ev.dirX, ev.dirY, state.tick);
         }
-        numbers.addDamage(ev.x, ev.y, ev.amount, ev.weak, !!ev.crit, state.tick);
+        numbers.addDamage(ev.x, ev.y, ev.amount, ev.weak, !!ev.crit, state.tick, ev.id);
         break;
       }
       case 'shieldHit':
@@ -2278,10 +2278,11 @@ function drainEvents(): void {
         numbers.addShield(ev.x, ev.y, ev.absorbed, state.tick);
         break;
       case 'kill':
-        effects.addDeath(ev.kind, ev.x, ev.y);
+        effects.addDeath(ev.kind, ev.x, ev.y, ev.heading);
         sfx.play('kill', { pitch: 1 + 0.06 * Math.min(state.pointer.combo, 12) });
         break;
       case 'leak':
+        effects.addLeak(ev.x, ev.y);
         sfx.play('leak');
         break;
       case 'popupEscaped':
@@ -2326,8 +2327,12 @@ function drainEvents(): void {
         if (ev.open) hud.showNotice(t('shell.notice.shutterOpen', { index: ev.index }), 120);
         else hud.showNotice(t('shell.notice.shutterClosed', { index: ev.index }), 120);
         break;
+      case 'burst':
+        effects.addBurst(ev.x, ev.y, ev.radius);
+        break;
       case 'mineDetonated':
         effects.addHitSpark(ev.x, ev.y);
+        effects.addBurst(ev.x, ev.y, MINE_BLAST_RADIUS);
         sfx.play('cannon');
         break;
       case 'towerUnlocked':
@@ -2437,7 +2442,7 @@ app.ticker.add((ticker) => {
         showSynergyLines,
       ),
     );
-    if (!PERF_HIDDEN.has('fx')) pmark('effects', () => effects.draw(state, layout));
+    if (!PERF_HIDDEN.has('fx')) pmark('effects', () => effects.draw(state, layout, quality));
     if (!PERF_HIDDEN.has('fx')) pmark('numbers', () => numbers.draw(state, layout));
     pmark('bossBars', () => bossBars.draw(state, layout, profile.shakeOn));
     const frameMs = qualityFrameMs();

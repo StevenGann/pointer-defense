@@ -75,3 +75,31 @@ export function nextQuality(current: QualityLevel, frameMs: number, samples: num
 4. Health bars are drawn for damaged enemies and bosses, not for full-health grunts.
 5. The damage-number cap keeps the newest 40.
 6. A 900-tick determinism hash with the governor pinned to `lean` equals the one at `full`.
+
+## 6. Correction, 2026-12-07: the simulation was the cliff once towers were on the board
+
+The numbers at the top of this file were taken with few towers. Measured again with 43 towers
+(Intel Arc 140T, Edge 158, 1250 x 625 CSS px, frame rate uncapped, `?quality=full`):
+
+| Scene | Before | After |
+|---|---|---|
+| Sim, 800 enemies, no pop-ups | 39.1 ms/tick | 0.68 ms/tick |
+| Sim, 800 enemies, 100 of them pop-ups | 20.5 ms/tick | 3.3 ms/tick |
+| Sim, 300 enemies | 2.38 ms/tick | 0.69 ms/tick |
+| Frame, 800 enemies | 263 to 269 ms | 8.6 to 8.8 ms |
+| Frame, 300 enemies | 11 to 81 ms | 3.9 to 4.4 ms |
+| `renderer.render`, 800 enemies | 10.7 ms | 4.5 ms |
+
+- **Cause.** `shieldedByPopup` scanned the whole enemy list, and it runs once per enemy per tower per
+  tick. Targeting was O(towers x enemies^2). The fix keeps a list of the pop-ups and rebuilds it only
+  when the enemy array grows or is replaced. A state hash over 300 ticks is identical before and after.
+- **Why 300 enemies gave 11 ms or 81 ms.** `step` runs up to 15 ticks to catch up after a slow frame.
+  Once a frame ran long, every later frame had more ticks to run. The frame time had two stable
+  values and a hitch moved it from the low one to the high one.
+- **Health arcs.** With the sim fixed, about 30 % of the CPU time at 800 enemies was Pixi building
+  arc strokes again each frame. An arc is now one sprite from a 32-step atlas (one atlas per enemy
+  size, same 2 px stroke), tinted with the health colour. Bosses keep their bar.
+- **Fill rate.** A 2x backing store cost nothing measurable on this GPU (16.8 ms against 17.6 ms),
+  so the frame was CPU-bound, not pixel-bound. A weaker GPU can differ; that is not measured.
+- **§4 is out of date.** The renderer runs with `antialias: true` (docs/THEMES-3.md, 'Caption
+  buttons, measured'). The cost of MSAA has not been measured since.

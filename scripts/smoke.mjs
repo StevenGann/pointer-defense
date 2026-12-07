@@ -159,7 +159,7 @@ import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPH
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
 import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
-import { FloatingNumbersView } from '../src/view/numbers.ts';
+import { FloatingNumbersView, MERGE_TICKS, REFRESH_TICKS, mergesInto } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
 import { dailyFor, dailyLevel, dailySeed, dailyMenuLabel, dailyAvailable, DAILY_WAVES, hashDaily } from '../src/core/daily.ts';
 import {
@@ -249,7 +249,8 @@ import {
 } from '../src/core/upgrades.ts';
 import { buffRowText, upgradesRowText, upgradesNewCount } from '../src/view/hud.ts';
 import { escapeAction, escapeTarget } from '../src/input/escape.ts';
-import { EffectsView, muzzleAssetFor, muzzleLife, FIRE_KINDS } from '../src/view/effects.ts';
+import { EffectsView, muzzleAssetFor, muzzleLife, FIRE_KINDS, particleTravel, shade } from '../src/view/effects.ts';
+import { HEALTH_ARC_STEPS, healthArcAlpha, healthArcCell, healthArcRadiusKey, healthArcStep } from '../src/view/board.ts';
 
 import { fileURLToPath } from 'node:url';
 import {
@@ -7001,6 +7002,122 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   resetArt();
 }
 
+// --- 37i.0 Combat effects: debris, burst rings, quality scaling (docs/COMBAT-FX.md) -------------
+{
+  const layout = computeLayout(1280, 800);
+  const s = createRunState();
+  s.tick = 10;
+  const live = (fx) => fx.particleSprites.filter((p) => p.visible).length;
+
+  const fx = new EffectsView();
+  fx.draw(s, layout, 'full');
+  fx.addDeath('grunt', 5, 6, 0);
+  fx.draw(s, layout, 'full');
+  check(live(fx) === 7, `combat fx: a grunt death throws 7 debris squares at full quality (${live(fx)})`);
+  check(fx.particleSprites.every((p) => !p.visible || p.texture === Texture.WHITE), 'combat fx: debris is the plain white texture, tinted');
+  check(fx.particleSprites.every((p) => Number.isInteger(p.position.x) && Number.isInteger(p.position.y)), 'combat fx: debris sits on whole pixels');
+  s.tick = 10 + 40;
+  fx.draw(s, layout, 'full');
+  check(live(fx) === 0, 'combat fx: debris is gone after its lifetime');
+
+  const boss = new EffectsView();
+  boss.draw(s, layout, 'full');
+  boss.addDeath('grunt-boss', 5, 6, 0);
+  boss.draw(s, layout, 'full');
+  check(live(boss) === 22, `combat fx: a boss death throws 22 (${live(boss)})`);
+
+  const half = new EffectsView();
+  half.draw(s, layout, 'no-shadows');
+  half.addBurst(5, 6, 1.2);
+  half.draw(s, layout, 'no-shadows');
+  check(live(half) === 5, `combat fx: no-shadows halves a burst's 10 squares (${live(half)})`);
+
+  const lean = new EffectsView();
+  lean.draw(s, layout, 'lean');
+  lean.addDeath('grunt', 5, 6, 0);
+  lean.addBurst(5, 6, 1.2);
+  lean.addLeak(5, 6);
+  lean.draw(s, layout, 'lean');
+  check(live(lean) === 0, 'combat fx: lean quality spawns no debris');
+
+  const capped = new EffectsView();
+  capped.draw(s, layout, 'full');
+  for (let i = 0; i < 100; i++) capped.addDeath('grunt-boss', 5, 6);
+  capped.draw(s, layout, 'full');
+  check(live(capped) === 480, `combat fx: debris is capped at 480 (${live(capped)})`);
+  capped.reset();
+  check(live(capped) === 0, 'combat fx: reset hides every debris sprite');
+
+  // The same effects on two views scatter identically: the scatter never reads Math.random or the sim RNG.
+  const a = new EffectsView();
+  const b = new EffectsView();
+  const before = s.rng ? JSON.stringify(s.rng) : '';
+  for (const v of [a, b]) { v.draw(s, layout, 'full'); v.addDeath('runner', 3, 4, 1); v.draw(s, layout, 'full'); }
+  s.tick += 5;
+  a.draw(s, layout, 'full');
+  b.draw(s, layout, 'full');
+  check(a.particleSprites.every((p, i) => p.position.x === b.particleSprites[i].position.x && p.position.y === b.particleSprites[i].position.y),
+    'combat fx: debris scatter is deterministic');
+  check((s.rng ? JSON.stringify(s.rng) : '') === before, 'combat fx: effects never advance the sim RNG');
+
+  check(particleTravel(0, 18) === 0 && particleTravel(18, 18) === 9 && particleTravel(99, 18) === 9, 'combat fx: travel starts at 0 and stops at life/2');
+  let mono = true;
+  for (let t = 1; t <= 18; t++) if (particleTravel(t, 18) < particleTravel(t - 1, 18)) mono = false;
+  check(mono, 'combat fx: travel never runs backward');
+  check(shade(0x808080, 1) === 0xffffff && shade(0x808080, -1) === 0x000000 && shade(0x123456, 0) === 0x123456, 'combat fx: shade reaches white, black and identity');
+
+  check(healthArcStep(1) === HEALTH_ARC_STEPS - 1 && healthArcStep(0.0001) === 0 && healthArcStep(0) === 0 && healthArcStep(2) === HEALTH_ARC_STEPS - 1,
+    'health arcs: the step is clamped to the atlas');
+  check(healthArcStep(0.5) === HEALTH_ARC_STEPS / 2 - 1, 'health arcs: half health is the half ring');
+  check(healthArcRadiusKey(12.24) === 12 && healthArcRadiusKey(12.26) === 12.5, 'health arcs: radii round to half a pixel');
+  check(healthArcCell(12) >= 12 * 2 + 2, 'health arcs: the cell holds the ring and its stroke');
+}
+
+// --- 37i.0b Readability in a crowd: merged numbers, arc strength (docs/COMBAT-FX.md) ------------
+{
+  const layout = computeLayout(1280, 800);
+  const s = createRunState();
+  const v = new FloatingNumbersView();
+  v.addDamage(4, 5, 2, false, false, 1000, 7);
+  v.addDamage(4, 5, 3, false, false, 1004, 7);
+  check(v.liveCount === 1, `numbers: two plain hits on one enemy inside the window share a number (${v.liveCount})`);
+  v.addDamage(6, 5, 3, false, false, 1004, 8);
+  check(v.liveCount === 2, 'numbers: another enemy gets its own number');
+  v.addDamage(4, 5, 9, true, false, 1005, 7);
+  v.addDamage(4, 5, 9, false, true, 1005, 7);
+  check(v.liveCount === 4, 'numbers: weak-point hits and crits never merge');
+  v.addDamage(4, 5, 1, false, false, 1000 + MERGE_TICKS, 7);
+  check(v.liveCount === 5, 'numbers: a hit after the merge window starts a new number');
+  v.addDamage(4, 5, 1, false, false, 1001);
+  v.addDamage(4, 5, 1, false, false, 1001);
+  check(v.liveCount === 7, 'numbers: a hit with no enemy id never merges');
+  check(mergesInto(1000, 1000) && mergesInto(1000, 1000 + MERGE_TICKS - 1) && !mergesInto(1000, 1000 + MERGE_TICKS) && !mergesInto(1000, 999),
+    'numbers: the merge window is [born, born + MERGE_TICKS)');
+
+  // The text on screen trails the sum by at most REFRESH_TICKS, then shows it exactly.
+  const m = new FloatingNumbersView();
+  m.addDamage(4, 5, 2, false, false, 2000, 1);
+  s.tick = 2000;
+  m.draw(s, layout);
+  check(m.texts[0].text === '2', `numbers: a new number shows its amount (${m.texts[0].text})`);
+  m.addDamage(4, 5, 3, false, false, 2001, 1);
+  s.tick = 2001;
+  m.draw(s, layout);
+  check(m.texts[0].text === '2', 'numbers: a merged sum does not redraw the label on the same frame');
+  s.tick = 2000 + REFRESH_TICKS;
+  m.draw(s, layout);
+  check(m.texts[0].text === '5', `numbers: the label shows the sum once the refresh interval has passed (${m.texts[0].text})`);
+  m.reset();
+  m.addDamage(4, 5, 1, false, false, 2001 + REFRESH_TICKS, 1);
+  check(m.liveCount === 1, 'numbers: reset forgets the merge targets');
+
+  check(Math.abs(healthArcAlpha(1) - 0.35) < 1e-9 && healthArcAlpha(0) === 1, 'health arcs: 0.35 at full health, 1 at zero');
+  let rising = true;
+  for (let i = 1; i <= 20; i++) if (healthArcAlpha(1 - i / 20) < healthArcAlpha(1 - (i - 1) / 20)) rising = false;
+  check(rising, 'health arcs: a more hurt enemy never gets a fainter arc');
+  check(healthArcAlpha(2) === healthArcAlpha(1) && healthArcAlpha(-1) === 1, 'health arcs: the strength is clamped');
+}
+
 // --- 37i.1 Line-tower tracer colours (docs/LINE-TRACERS.md) -------------------------------------
 {
   const fx = new EffectsView();
@@ -11764,7 +11881,8 @@ function levelFixture(name) {
     'editor: Escape leaves via exitEditor while the library keeps its own Escape',
   );
   check(
-    mainSrc.includes('else if (dialog) dialog = null;\n      else exitEditor();'),
+    // A Windows checkout has CRLF line ends; compare on LF so the check reads the code, not the checkout.
+    mainSrc.replace(/\r\n/g, '\n').includes('else if (dialog) dialog = null;\n      else exitEditor();'),
     'editor: a dialog closes on Escape before the editor is left',
   );
 }

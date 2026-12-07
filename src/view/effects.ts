@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { PAL, worldToPixel, type Layout } from './chrome.ts';
 import { ENEMY_STATS, isBossVariant, type EnemyKind } from '../core/enemies.ts';
 import type { Branch, Tower, TowerKind } from '../core/towers.ts';
@@ -6,6 +6,7 @@ import type { RunState } from '../core/state.ts';
 import { ENEMY_COLOR, SHIELD_COLOR, TOWER_COLOR, TRACER_COLOR } from './board.ts';
 import { animationOf, artNameForBranch, effectFrameTexture, getArtFrames } from './art.ts';
 import { secondsToWholeTicks } from './anim.ts';
+import type { QualityLevel } from '../core/quality.ts';
 
 /**
  * Short-lived combat effects, timed in fixed ticks so a 30 fps and a 60 fps frame show the same
@@ -26,6 +27,38 @@ const CAP_TRACER = 256;
 const CAP_SPARK = 96;
 const CAP_SHIELD = 96;
 const CAP_DEATH = 96;
+const CAP_PARTICLE = 480;
+const CAP_RING = 48;
+
+/** A burst ring reaches its radius in this many ticks; the white flash under it lasts a third of that. */
+const RING_TICKS = 12;
+/** Debris colours for a shell or mine burst: a hot core, the orange body, and soot. */
+const BURST_COLORS = [0xfff2c0, 0xffa030, 0xff6a00, 0x404040] as const;
+const LEAK_COLOR = 0xd00000;
+
+/** How many debris squares each quality level may spawn, as a fraction of the full count. */
+const PARTICLE_SHARE: Readonly<Record<QualityLevel, number>> = { full: 1, 'no-shadows': 0.5, lean: 0 };
+
+/** Lighten or darken a colour toward white (t > 0) or black (t < 0); t is clamped to [-1, 1]. */
+export function shade(color: number, t: number): number {
+  const k = Math.max(-1, Math.min(1, t));
+  const to = k >= 0 ? 255 : 0;
+  const a = Math.abs(k);
+  const r = Math.round(((color >> 16) & 0xff) * (1 - a) + to * a);
+  const g = Math.round(((color >> 8) & 0xff) * (1 - a) + to * a);
+  const b = Math.round((color & 0xff) * (1 - a) + to * a);
+  return (r << 16) | (g << 8) | b;
+}
+
+/**
+ * How far a debris square has travelled at `age` of `life` ticks, as a multiple of its launch
+ * speed. It leaves fast and coasts to a stop (a quadratic ease-out), so a burst reads as a pop and
+ * not as a drift.
+ */
+export function particleTravel(age: number, life: number): number {
+  const u = Math.max(0, Math.min(1, age / Math.max(1, life)));
+  return life * 0.5 * (1 - (1 - u) * (1 - u));
+}
 
 /**
  * The fire-effect asset for a tower. A branched tower resolves its own file first
@@ -87,6 +120,32 @@ interface Tracer {
   x1: number;
   y1: number;
   color: number;
+  /** A beam (the Laser) holds its full length and carries a white core; a bullet streak travels. */
+  beam: boolean;
+  born: number;
+}
+
+/** One debris square. Position and speed are in board cells, so a resize never strands it. */
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: number;
+  /** Edge length as a fraction of a cell. */
+  size: number;
+  life: number;
+  born: number;
+}
+
+/** An expanding ring: a shell or mine burst, or the red pulse where an enemy leaked. */
+interface Ring {
+  x: number;
+  y: number;
+  /** Final radius in board cells. */
+  radius: number;
+  color: number;
+  flash: boolean;
   born: number;
 }
 
@@ -147,25 +206,36 @@ export class EffectsView {
   private readonly sparkLayer = new Container();
   private readonly shieldLayer = new Container();
   private readonly deathLayer = new Container();
+  private readonly particleLayer = new Container();
 
   private muzzles: Muzzle[] = [];
   private tracers: Tracer[] = [];
   private sparks: Spark[] = [];
   private shieldArcs: ShieldArc[] = [];
   private deaths: Death[] = [];
+  private particles: Particle[] = [];
+  private rings: Ring[] = [];
+  /** The level the last draw ran at; spawns read it so a struggling machine queues less debris. */
+  private quality: QualityLevel = 'full';
+  /**
+   * A private xorshift for debris scatter. It is view-only and never reads or advances the sim's
+   * RNG, so effects cannot change a run or a daily seed.
+   */
+  private seed = 0x2f6e2b1;
   private readonly knockbacks = new Map<number, Knockback>();
 
   readonly muzzleSprites: Sprite[] = [];
   readonly sparkSprites: Sprite[] = [];
   readonly shieldSprites: Sprite[] = [];
   readonly deathSprites: Sprite[] = [];
+  readonly particleSprites: Sprite[] = [];
 
   constructor() {
     // Tracers draw into their own Graphics so main.ts can parent tracerRoot under the board's shots
     // layer (docs/TRACER-LAYER.md). The procedural fallback Graphics and the sprite layers stay in
     // effects.root: muzzles, sparks, shield arcs, deaths.
     this.tracerRoot.addChild(this.tracerG);
-    this.root.addChild(this.g, this.muzzleLayer, this.sparkLayer, this.shieldLayer, this.deathLayer);
+    this.root.addChild(this.g, this.muzzleLayer, this.sparkLayer, this.shieldLayer, this.deathLayer, this.particleLayer);
   }
 
   /** The pooled sprite for `pool[index]`, created on demand and reused forever (no per-frame alloc). */
@@ -179,6 +249,50 @@ export class EffectsView {
     }
     s.visible = true;
     return s;
+  }
+
+  /** The next scatter value in [0, 1). */
+  private rand(): number {
+    let s = this.seed;
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    this.seed = s >>> 0;
+    return this.seed / 0x100000000;
+  }
+
+  /**
+   * Queue `count` debris squares at a world point, scaled by the current quality level. `dirX/dirY`
+   * biases the scatter (a unit vector, or 0,0 for an even burst), `speed` is in cells per tick.
+   */
+  private burst(x: number, y: number, count: number, colors: readonly number[], speed: number, life: number, size: number, dirX = 0, dirY = 0): void {
+    const n = Math.round(count * PARTICLE_SHARE[this.quality]);
+    for (let i = 0; i < n; i++) {
+      const ang = this.rand() * Math.PI * 2;
+      const v = speed * (0.45 + 0.75 * this.rand());
+      pushCap(this.particles, CAP_PARTICLE, {
+        x,
+        y,
+        vx: Math.cos(ang) * v + dirX * speed * 0.6,
+        vy: Math.sin(ang) * v + dirY * speed * 0.6,
+        color: colors[Math.floor(this.rand() * colors.length)],
+        size: size * (0.7 + 0.6 * this.rand()),
+        life: Math.max(4, Math.round(life * (0.7 + 0.6 * this.rand()))),
+        born: 0,
+      });
+    }
+  }
+
+  /** A shell or a mine going off: a flash, a ring out to the blast radius, and hot debris. */
+  addBurst(x: number, y: number, radius: number): void {
+    pushCap(this.rings, CAP_RING, { x, y, radius: Math.max(0.3, radius), color: BURST_COLORS[1], flash: true, born: 0 });
+    this.burst(x, y, 10, BURST_COLORS, 0.07 * Math.max(0.6, radius), 16, 0.085);
+  }
+
+  /** An enemy reaching the exit: a red pulse at the point it crossed. */
+  addLeak(x: number, y: number): void {
+    pushCap(this.rings, CAP_RING, { x, y, radius: 1.1, color: LEAK_COLOR, flash: false, born: 0 });
+    this.burst(x, y, 8, [LEAK_COLOR, 0xff5050, 0x800000], 0.06, 18, 0.09);
   }
 
   addShot(tower: Tower | undefined, x: number, y: number): void {
@@ -208,6 +322,7 @@ export class EffectsView {
         x1: x,
         y1: y,
         color: tracerColor,
+        beam: tower.kind === 'laser',
         born: 0,
       });
     }
@@ -235,6 +350,7 @@ export class EffectsView {
       x1: tx,
       y1: ty,
       color: ENEMY_COLOR.breacher,
+      beam: false,
       born: 0,
     });
   }
@@ -243,8 +359,18 @@ export class EffectsView {
     pushCap(this.shieldArcs, CAP_SHIELD, { x, y, born: 0 });
   }
 
-  addDeath(kind: EnemyKind, x: number, y: number): void {
+  /**
+   * A death: the ring pop, plus debris in the enemy's own colour thrown along its heading, so a kill
+   * leaves a mark on the board for a third of a second. A boss throws more, further.
+   */
+  addDeath(kind: EnemyKind, x: number, y: number, heading?: number): void {
     pushCap(this.deaths, CAP_DEATH, { kind, x, y, born: 0 });
+    const color = ENEMY_COLOR[kind];
+    const boss = isBossVariant(kind);
+    const r = ENEMY_STATS[kind].radius;
+    const dx = heading === undefined ? 0 : Math.cos(heading);
+    const dy = heading === undefined ? 0 : Math.sin(heading);
+    this.burst(x, y, boss ? 22 : 7, [color, shade(color, 0.45), shade(color, -0.35), 0xffffff], boss ? 0.075 : 0.05, boss ? 26 : 18, Math.max(0.06, r * 0.32), dx, dy);
   }
 
   /** A cosmetic 1 px nudge along the shot direction; stored by enemy id for the board draw. */
@@ -266,8 +392,13 @@ export class EffectsView {
   }
 
   /** Stamp `born` with the current sim tick for every effect queued since the last draw. */
-  draw(state: RunState, layout: Layout): void {
+  draw(state: RunState, layout: Layout, quality: QualityLevel = 'full'): void {
+    this.quality = quality;
     const now = state.tick;
+    for (const p of this.particles) if (p.born === 0) p.born = now;
+    for (const r of this.rings) if (r.born === 0) r.born = now;
+    compactByLife(this.particles, now);
+    compact(this.rings, now, RING_TICKS);
     for (const m of this.muzzles) if (m.born === 0) m.born = now;
     for (const t of this.tracers) if (t.born === 0) t.born = now;
     for (const s of this.sparks) if (s.born === 0) s.born = now;
@@ -294,8 +425,48 @@ export class EffectsView {
       const a = 1 - age / TRACER_TICKS;
       const p0 = worldToPixel(layout, t.x0, t.y0);
       const p1 = worldToPixel(layout, t.x1, t.y1);
-      tg.moveTo(p0.x, p0.y).lineTo(p1.x, p1.y).stroke({ width: 2, color: t.color, alpha: a });
+      // A bullet streak leaves the muzzle: its tail closes on the target as it ages. A beam holds.
+      const tail = t.beam ? 0 : (age / TRACER_TICKS) * 0.7;
+      const sx = p0.x + (p1.x - p0.x) * tail;
+      const sy = p0.y + (p1.y - p0.y) * tail;
+      if (quality !== 'lean') {
+        // A soft halo under the line; skipped at lean, where the plain 2 px line is the whole shot.
+        tg.moveTo(sx, sy).lineTo(p1.x, p1.y).stroke({ width: t.beam ? 7 : 5, color: t.color, alpha: a * 0.22, cap: 'round' });
+      }
+      tg.moveTo(sx, sy).lineTo(p1.x, p1.y).stroke({ width: t.beam ? 3 : 2, color: t.color, alpha: a });
+      if (t.beam && quality !== 'lean') {
+        tg.moveTo(sx, sy).lineTo(p1.x, p1.y).stroke({ width: 1, color: 0xffffff, alpha: a * 0.9 });
+      }
     }
+
+    // Burst and leak rings: a ring that eases out to its radius, over a short white flash.
+    for (const r of this.rings) {
+      const u = (now - r.born) / RING_TICKS;
+      const p = worldToPixel(layout, r.x, r.y);
+      const eased = 1 - (1 - u) * (1 - u);
+      const rad = Math.max(1, r.radius * cell * eased);
+      if (r.flash && u < 0.34) g.circle(p.x, p.y, r.radius * cell * 0.45).fill({ color: 0xffffff, alpha: 0.55 * (1 - u / 0.34) });
+      g.circle(p.x, p.y, rad).stroke({ width: 3, color: r.color, alpha: 0.85 * (1 - u) });
+      g.circle(p.x, p.y, rad * 0.72).stroke({ width: 1, color: 0xffffff, alpha: 0.5 * (1 - u) });
+    }
+
+    // Debris: plain white squares, tinted, snapped to whole pixels so they stay as crisp as the chrome.
+    for (let i = 0; i < this.particles.length; i++) {
+      const d = this.particles[i];
+      const age = now - d.born;
+      const u = age / d.life;
+      const k = particleTravel(age, d.life);
+      const p = worldToPixel(layout, d.x + d.vx * k, d.y + d.vy * k);
+      const spr = this.pooledSprite(this.particleSprites, this.particleLayer, i);
+      if (spr.texture !== Texture.WHITE) spr.texture = Texture.WHITE;
+      const px = Math.max(2, Math.round(d.size * cell * (1 - 0.5 * u)));
+      spr.width = px;
+      spr.height = px;
+      spr.position.set(Math.round(p.x), Math.round(p.y));
+      spr.tint = d.color;
+      spr.alpha = 1 - u * u;
+    }
+    hideSprites(this.particleSprites, this.particles.length);
 
     for (let i = 0; i < this.muzzles.length; i++) {
       const m = this.muzzles[i];
@@ -434,6 +605,8 @@ export class EffectsView {
     this.sparks.length = 0;
     this.shieldArcs.length = 0;
     this.deaths.length = 0;
+    this.particles.length = 0;
+    this.rings.length = 0;
     this.knockbacks.clear();
     this.g.clear();
     this.tracerG.clear();
@@ -441,6 +614,7 @@ export class EffectsView {
     hideSprites(this.sparkSprites, 0);
     hideSprites(this.shieldSprites, 0);
     hideSprites(this.deathSprites, 0);
+    hideSprites(this.particleSprites, 0);
   }
 }
 
