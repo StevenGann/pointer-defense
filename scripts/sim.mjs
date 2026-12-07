@@ -10,7 +10,7 @@ import { Worker } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { runOne } from '../src/sim/run.ts';
 import { LEVELS } from '../src/core/levels.ts';
-import { generateCorpus } from '../src/sim/maps.ts';
+import { generateCorpus, generateMixedCorpus } from '../src/sim/maps.ts';
 
 const args = process.argv.slice(2);
 function flag(name, fallback) {
@@ -26,6 +26,7 @@ const jobs = Math.max(1, parseInt(flag('--jobs', String(cpus().length)), 10) || 
 const mapOutPath = flag('--map-out', null);
 const count = Math.max(1, parseInt(flag('--count', '256'), 10) || 1);
 const mapSeed = parseInt(flag('--map-seed', '1'), 10) || 1;
+const mapStyleFlag = flag('--map-style', 'mixed');
 
 // `authored` is every level the game ships (what scripts/balance.mjs also runs by default). A comma
 // list narrows it. `generated` builds a corpus in-process; a `.json` argument loads a corpus that was
@@ -37,7 +38,12 @@ let mapLevels;
 if (mapsFlag === 'authored') {
   mapLevels = AUTHORED.map((id) => ({ id }));
 } else if (mapsFlag === 'generated') {
-  const corpus = generateCorpus(count, mapSeed);
+  const styles = new Set(['maze', 'medium', 'open', 'mixed']);
+  if (!styles.has(mapStyleFlag)) {
+    console.error(`sim: unknown --map-style "${mapStyleFlag}" (expected maze|medium|open|mixed)`);
+    process.exit(1);
+  }
+  const corpus = mapStyleFlag === 'mixed' ? generateMixedCorpus(count, mapSeed) : generateCorpus(count, mapSeed, mapStyleFlag);
   if (mapOutPath) writeFileSync(mapOutPath, JSON.stringify(corpus, null, 2) + '\n');
   mapLevels = corpus.map((lvl) => ({ id: lvl.id, level: lvl }));
 } else if (mapsFlag.endsWith('.json')) {
