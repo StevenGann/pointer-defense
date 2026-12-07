@@ -449,6 +449,8 @@ function parseLevel(v: unknown): Level | null {
   if (id === null || name === null) return null;
   const walls = parseWalls(v.walls);
   if (walls === null) return null;
+  const noBuild = parseWalls(v.noBuild ?? []);
+  if (noBuild === null) return null;
   const starts = parseTiles(v.starts);
   if (starts === null || starts.length === 0) return null;
   const exits = parseTiles(v.exits);
@@ -471,6 +473,7 @@ function parseLevel(v: unknown): Level | null {
     id,
     name,
     walls,
+    noBuild,
     starts,
     exits,
     ...(toggles !== undefined ? { toggles } : {}),
