@@ -798,6 +798,12 @@ export const bevel95Skin: Skin = {
     else if (dir === 'left') g.poly([cx - 3, cy, cx + 2, cy - 4, cx + 2, cy + 4]).fill(PAL.text);
     else g.poly([cx + 3, cy, cx - 2, cy - 4, cx - 2, cy + 4]).fill(PAL.text);
   },
+  scrollArrowLen(_trackW) {
+    return 0;
+  },
+  scrollBarW(base) {
+    return base;
+  },
 
   menuBar(g, r) {
     g.rect(r.x, r.y, r.w, r.h).fill(PAL.face);

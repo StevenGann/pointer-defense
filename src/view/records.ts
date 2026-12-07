@@ -4,11 +4,14 @@ import {
   applySkinCaptionStyle,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
+  drawScrollArrows,
+  plainScrollW,
   FONT,
   FONT_SIZE,
   PAL,
   TITLE_H,
   pointInRect,
+  scrollArrowLen,
   type Layout,
   type Rect,
 } from './chrome.ts';
@@ -141,13 +144,15 @@ export function computeRecordsLayout(l: Layout, runs: readonly RunRecord[], scro
   const maxScroll = Math.max(0, contentH - data.h);
   const s = Math.min(Math.max(0, scroll), maxScroll);
 
-  const colMap = Math.max(40, data.w - SCROLL_W - COL_RANK - COL_WAVE - COL_OUTCOME - COL_DATE);
+  const scrollW = plainScrollW(SCROLL_W);
+  const colMap = Math.max(40, data.w - scrollW - COL_RANK - COL_WAVE - COL_OUTCOME - COL_DATE);
 
-  const scrollbar: Rect = { x: isRtl() ? data.x : data.x + data.w - SCROLL_W, y: data.y + 1, w: SCROLL_W, h: Math.max(0, data.h - 2) };
-  const trackH = scrollbar.h;
+  const scrollbar: Rect = { x: isRtl() ? data.x : data.x + data.w - scrollW, y: data.y + 1, w: scrollW, h: Math.max(0, data.h - 2) };
+  const arrow = scrollArrowLen(scrollbar);
+  const trackH = scrollbar.h - arrow * 2;
   const thumbH = maxScroll > 0 ? Math.max(14, Math.round(trackH * (data.h / Math.max(1, contentH)))) : trackH;
   const thumbY = maxScroll > 0 ? Math.round((trackH - thumbH) * (s / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + arrow + thumbY, w: scrollbar.w, h: thumbH };
 
   return {
     window,
@@ -298,7 +303,7 @@ export class RecordsView {
     let outcomeX: number;
     let dateX: number;
     if (rtl) {
-      dateX = rl.data.x + SCROLL_W;
+      dateX = rl.data.x + rl.scrollbar.w;
       outcomeX = dateX + COL_DATE;
       mapX = outcomeX + COL_OUTCOME;
       waveX = mapX + rl.colMap;
@@ -383,6 +388,7 @@ export class RecordsView {
 
     if (rl.maxScroll > 0) {
       SKIN.scrollTrack(g, rl.scrollbar);
+      drawScrollArrows(g, rl.scrollbar);
       SKIN.scrollThumb(g, rl.thumb, 'normal');
     }
   }

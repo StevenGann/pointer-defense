@@ -67,7 +67,8 @@ XP keeps `chrome: 'luna'`. Windows 7 will want its own later; Windows 95 stays o
 
 ## Drawing the Luna window
 
-**Frame.** Five pixels of face-coloured frame around the client, drawn as edge strips: the left strip
+**Frame.** *Superseded: the frame is blue, not face-coloured. See "Corrected against XP.css".*
+Five pixels of face-coloured frame around the client, drawn as edge strips: the left strip
 one step lighter than the right, because Luna's light comes from the upper left. That asymmetry is
 most of why a flat rectangle reads wrong.
 
@@ -198,9 +199,11 @@ more contrast in the ramps rather than less.
 
 ## From XP.css, the values worth stealing
 
-XP.css is a fork of 98.css: its title bar is still the black classic one and its buttons are 98
-buttons in XP colours. It is not a Luna reference for the caption. It is a very good reference for
-the *client area*, and these are the numbers taken from it verbatim.
+XP.css is a fork of 98.css. An earlier version of this section said its title bar was still the
+classic one and that it was no reference for the caption. That was wrong: `themes/XP/_window.scss`
+on the main branch carries a full Luna caption gradient and the blue window frame, and
+`_buttons.scss` carries a Luna push button. See "Corrected against XP.css" at the end of this
+document. The client-area numbers below were taken from it verbatim.
 
 **The scrollbar** — the most visible thing still wrong in our XP theme:
 
@@ -291,3 +294,86 @@ real pixels and `extract.pixels()` can prove it before anything is blitted.
 
 None of this was needed in the end - `antialias: false` was the real fault - but the transform rule is
 the reason the atlas looked like a haunted texture rather than a code bug.
+
+## Corrected against XP.css
+
+Source: XP.css main branch, `themes/XP/_window.scss`, `_buttons.scss`, `_forms.scss`, `_tabs.scss`,
+`_groupbox.scss` and `themes/XP/icon/*.svg` (https://github.com/botoxparty/XP.css/tree/main/themes/XP).
+XP.css is a reconstruction, not `luna.msstyles`. Where this section disagrees with an earlier one,
+this section is what the code in `src/view/skins/luna.ts` now does. All lengths are px.
+
+| Surface | Before | Now |
+|---|---|---|
+| Window frame | Cream left, grey right and foot, grey outline | Three 1 px blue rings. Top and left `#0831D9`, `#166AEE`, `#0855DD`. Right and foot `#00138C`, `#001EA0`, `#003BDA`. Two px of face between the blue and the client |
+| Caption gradient | `#0055E5`, `#026AFE` at 66%, `#0043CF` | `#0997FF` 0%, `#0053EE` 8%, `#0050EE` 40%, `#0066FF` 88-93%, `#005BFF` 95%, `#003DD7` 96-100% |
+| Top corners | 45° chamfer over 5 rows, painted in the desktop colour | 8 px arc, corners left unpainted |
+| Push button face | `#FCFCFB`, `#F3F3EF`, `#ECEBE6` | `#FFFFFF`, `#ECEBE5` at 86%, `#D8D0C4` at 100% |
+| Push button pressed | `#D1CCC1` to `#F2F1EE` | `#CDCAC3`, `#E3E3DB` at 8%, `#E5E5DE` at 94%, `#F2F2F1` |
+| Hover ring | Four strokes at insets 2 to 5 | 2 px directly inside the border: `#FFF0CF`, `#FDD889`, `#FBC761`, `#E5A01A` |
+| Focus ring on a button | Amber | Blue: `#CEE7FF`, `#98B8EA`, `#BCD4F6`, `#89ADE4` |
+| Checkbox and radio border | `#7F9DB9` | `#1D5281`. Hot checkbox: 2 px inset, `#FEDF9C` top-left, `#F8B636` bottom-right |
+| Check mark | 2 px stroke, `#21A121` | The 11 × 11 pixel mark from `checkmark.svg`, `#22A122` |
+| Tab | Border `#ACA899`, selected flat | Border `#91A7B4`, selected `#919B9C`. Selected and hot: `#E68B2C` top edge over 2 rows of `#FFC73C` |
+| Group box border | `#ACA899` | `#D0D0BF` |
+| Scroll arrow | Cream push button, black triangle | Pale blue button, white edge, `#4D6185` chevron. The face colour `#C8D6FB` is taken from the thumb, not read from the arrow file |
+
+The `caption` field of the `winxp` theme and `lunaCaptionColor` are still present and still tested.
+The caption is no longer drawn from them: it is drawn from `LUNA_CAPTION_STOPS`.
+
+### Caption buttons
+
+`close.svg`, `maximize.svg` and `minimize.svg` are 21 × 21 pixel drawings. They differ from the
+section "Caption buttons, measured" above, and the code and the nine files in
+`public/art/chrome/xp/` now follow them:
+
+- The outline is **white**, 1 px, with each corner pixel removed. It is not a dark rim.
+- The face is lit from the **upper left** and darkens with distance from the pixel at (3,3). It is
+  not a vertical ramp. Blue: `#9AB7FA` at (3,3), `#3B77F5` at (10,10), `#025AF0` at (17,17).
+  Close: `#F1AC9A` at (3,3), `#E7653D` near the centre, `#E03802` at (17,17).
+- One darker line runs inside the top and left of the outline. Two shaded lines run inside the right
+  and foot (`#0D3FB6` blue, `#A62B0D` close for the outer one).
+- Hot close is lighter and pinker (`#FFB8B0` to `#FE7650`). Pressed close is dark at the top
+  (`#5A1D0D`) and lighter at the foot (`#CC4A22`), with a pink glyph, `#DE9987`.
+- Glyphs. Close: an X 11 × 11. Maximise: an 11 × 11 square, 1 px sides and foot, a 3 px top bar.
+  Minimise: a bar 7 × 3 at x 5 to 11, y 13 to 15, left of centre and low.
+
+Limits. The pixel values were transcribed by hand from the fetched files and were not checked by a
+script. The hot and pressed files for the **blue** buttons were not fetched: those two states are
+derived from the blue normal state in `CAPTION_PAINT`, and are a guess.
+
+### The frame fills its body
+
+The Luna frame used to paint only its edge strips. A dialog was therefore see-through: the board
+showed between its text and its buttons. The same gap showed the desktop colour in the rows between
+the main window's caption and its menu bar. `lunaWindowFrame` now fills its body with the face
+colour, as the other skins' frames do.
+
+### Wells, scroll arrows and dialog hover
+
+- **A sunken surface with no state is a well, not a held-down button.** Luna used to draw it as a
+  pressed push button, so the readouts on the run screen and the Records list looked like large
+  pressed buttons with a `#003C74` border. It is now a field: white with a 1 px `#7F9DB9` edge.
+- **`group` is a new `Face`** for a titled box of related rows: the four info panels on the run
+  screen and the editor's shutter panel. Luna draws it as an XP.css `fieldset`: white, a 1 px
+  `#D0D0BF` edge, 4 px corners. The bevel eras draw `group` exactly as they draw `sunken`.
+- **Plain scroll bars have arrow buttons on Luna.** `Skin.scrollArrowLen(trackW)` gives the length
+  of the button at each end: the track width on Luna, 0 on the bevel eras. `scrollArrowLen` and
+  `drawScrollArrows` in `chrome.ts` are used by the map gallery, Help, Records, Achievements and the
+  map library. The thumb travels between the buttons. In the map gallery an arrow click steps one
+  row. The other four screens have no pointer handling for their scroll bars, so their arrows are
+  drawn but do nothing, like their tracks.
+- **Dialog buttons go hot under the pointer.** The confirm dialog, the Achievements filter and Close
+  buttons, and the game-over and victory buttons receive the pointer position. This also applies to
+  the bevel eras, where a hot button shows the same dark inner rectangle that the game's other
+  hover buttons already show.
+
+### Scroll bar width, the disabled stepper, dead caption buttons
+
+- **Plain scroll bars are 17 px on Luna.** `Skin.scrollBarW(base)` returns 17 on Luna and `base` on
+  the bevel eras; `plainScrollW` in `chrome.ts` wraps it. Help, Records, Achievements and the map
+  library were 8 px. Their text and columns give up the 9 px.
+- **A disabled stepper is a disabled button.** The Restore window passes the `disabled` state with
+  its sunken surface. The bevel eras ignore that state for a sunken surface, so they do not change.
+- **A window that can neither minimise nor maximise has no such buttons.** `drawLunaWindowChrome`
+  now reads its options. Help, Restore, Upgrades and the main menu window show only Close, as an XP
+  dialog does. If a window can do one of the two, both are drawn and the dead one is dimmed.

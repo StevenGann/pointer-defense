@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { SKIN, applySkinCaptionStyle, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, drawScrollArrows, plainScrollW, scrollArrowLen, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { isRtl, mirrorIfRtl, textX } from './direction.ts';
 import type { EditorMapEntry } from '../core/editorstore.ts';
@@ -64,12 +64,14 @@ export function computeMapLibrary(l: Layout, maps: readonly EditorMapEntry[], mo
   };
   const list: Rect = { x: rect.x + DLG_PAD, y: rect.y + DLG_TITLE_H + DLG_PAD, w: w - DLG_PAD * 2, h: DLG_LIST_H };
 
-  const rowW = list.w - DLG_SCROLL_W;
+  // The scroll column: the bar plus a pixel each side. The bar is wider on an era that says so.
+  const scrollW = plainScrollW(DLG_SCROLL_W - 2) + 2;
+  const rowW = list.w - scrollW;
   const contentH = maps.length * DLG_ROW_H;
   const maxScroll = Math.max(0, contentH - list.h);
   const clampedScroll = Math.min(Math.max(0, scroll), maxScroll);
   const contentY = list.y - clampedScroll;
-  const rowX = isRtl() ? list.x + DLG_SCROLL_W : list.x;
+  const rowX = isRtl() ? list.x + scrollW : list.x;
   const rows = maps.map((m, i) => ({
     id: m.id,
     rect: { x: rowX, y: contentY + i * DLG_ROW_H, w: rowW, h: DLG_ROW_H },
@@ -86,11 +88,12 @@ export function computeMapLibrary(l: Layout, maps: readonly EditorMapEntry[], mo
   }
   const primary: Rect = { x: bx - DLG_BUTTON_W, y: btnY, w: DLG_BUTTON_W, h: DLG_BUTTON_H };
 
-  const scrollbar: Rect = { x: isRtl() ? list.x + 1 : list.x + list.w - DLG_SCROLL_W + 1, y: list.y + 1, w: DLG_SCROLL_W - 2, h: Math.max(0, list.h - 2) };
-  const trackH = scrollbar.h;
+  const scrollbar: Rect = { x: isRtl() ? list.x + 1 : list.x + list.w - scrollW + 1, y: list.y + 1, w: scrollW - 2, h: Math.max(0, list.h - 2) };
+  const arrow = scrollArrowLen(scrollbar);
+  const trackH = scrollbar.h - arrow * 2;
   const thumbH = maxScroll > 0 ? Math.max(18, Math.round(trackH * (list.h / Math.max(1, contentH)))) : trackH;
   const thumbY = maxScroll > 0 ? Math.round((trackH - thumbH) * (clampedScroll / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + arrow + thumbY, w: scrollbar.w, h: thumbH };
 
   return {
     rect,
@@ -225,6 +228,7 @@ export class MapLibraryView {
 
     if (d.maxScroll > 0) {
       SKIN.scrollTrack(g, d.scrollbar);
+      drawScrollArrows(g, d.scrollbar);
       SKIN.scrollThumb(g, d.thumb, 'normal');
     }
 

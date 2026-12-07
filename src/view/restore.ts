@@ -627,7 +627,7 @@ export class RestoreView {
 
 function drawStepper(g: Graphics, r: Rect, kind: 'minus' | 'plus', enabled: boolean): void {
   if (enabled) SKIN.push(g, r, 'normal');
-  else SKIN.surface(g, r, 'sunken');
+  else SKIN.surface(g, r, 'sunken', 'disabled');
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
   const color = enabled ? PAL.text : PAL.shadow;

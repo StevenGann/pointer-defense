@@ -254,7 +254,7 @@ export class EditorView {
     for (const t of this.toggleValues) t.text = '';
     if (el.togglePanel) {
       const panel = el.togglePanel;
-      SKIN.surface(g, panel.rect, 'sunken');
+      SKIN.surface(g, panel.rect, 'group');
       this.toggleTitle.text = t('dlg.editor.shutter');
       this.toggleTitle.position.set(panel.rect.x + 4, panel.rect.y + 14);
       const timing = editorToggleAt(model, model.selectedShutter!.col, model.selectedShutter!.row)!;

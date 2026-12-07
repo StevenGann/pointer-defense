@@ -8,13 +8,16 @@ import {
   CONTROL_BOX_W,
   dottedLine,
   drawRuleTitlePlate,
+  drawScrollArrows,
   drawStatusBar,
   drawTabStrip,
   drawWindowChrome,
   FONT,
   FONT_SIZE,
   PAL,
+  plainScrollW,
   pointInRect,
+  scrollArrowLen,
   TITLE_H,
   type Layout,
   type Rect,
@@ -168,7 +171,7 @@ export function computeHelpLayout(x: number, y: number, navW: number = HELP_NAV_
   const pageText: Rect = {
     x: pagePanel.x + HELP_PAGE_PAD,
     y: pagePanel.y + HELP_PAGE_PAD,
-    w: pagePanel.w - HELP_PAGE_PAD * 2 - HELP_SCROLL_W,
+    w: pagePanel.w - HELP_PAGE_PAD * 2 - (HELP_SCROLL_W - HELP_SCROLL_TRACK_W) - plainScrollW(HELP_SCROLL_TRACK_W),
     h: pagePanel.h - HELP_PAGE_PAD * 2,
   };
 
@@ -327,13 +330,14 @@ export function computeHelpScroll(page: HelpPage | undefined, pageText: Rect, sc
   const scrollbar: Rect = {
     x: pageText.x + pageText.w + 2,
     y: pageText.y,
-    w: HELP_SCROLL_TRACK_W,
+    w: plainScrollW(HELP_SCROLL_TRACK_W),
     h: pageText.h,
   };
-  const trackH = scrollbar.h;
+  const arrow = scrollArrowLen(scrollbar);
+  const trackH = scrollbar.h - arrow * 2;
   const thumbH = maxScroll > 0 ? Math.max(14, Math.round(trackH * (pageText.h / Math.max(1, contentH)))) : trackH;
   const thumbY = maxScroll > 0 ? Math.round((trackH - thumbH) * (s / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + arrow + thumbY, w: scrollbar.w, h: thumbH };
   return { maxScroll, scroll: s, scrollbar, thumb };
 }
 
@@ -1099,6 +1103,7 @@ export class HelpView {
     this.pageMask.rect(hl.pageText.x, hl.pageText.y, hl.pageText.w, hl.pageText.h).fill(0xffffff);
     if (scroll.maxScroll > 0) {
       SKIN.scrollTrack(g, scroll.scrollbar);
+      drawScrollArrows(g, scroll.scrollbar);
       SKIN.scrollThumb(g, scroll.thumb, 'normal');
     }
     this.drawPage(hl, session, scroll.scroll, clock);

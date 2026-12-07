@@ -15,8 +15,9 @@ import type { Rect, ThemeId } from './chrome.ts';
 /** Interaction state, shared by every control the skin draws. */
 export type State = 'normal' | 'hot' | 'pressed' | 'disabled' | 'selected' | 'focused';
 
-/** The kind of surface a `surface` call names. */
-export type Face = 'raised' | 'sunken' | 'field' | 'flat' | 'header' | 'tab' | 'none';
+/** The kind of surface a `surface` call names. `sunken` with no state is a readout well; `group`
+ *  is a titled box of related rows. The bevel eras draw both as the same sunken well. */
+export type Face = 'raised' | 'sunken' | 'group' | 'field' | 'flat' | 'header' | 'tab' | 'none';
 
 export interface Skin {
   readonly id: ThemeId;
@@ -55,6 +56,12 @@ export interface Skin {
   scrollTrack(g: Graphics, r: Rect): void;
   scrollThumb(g: Graphics, r: Rect, state: State): void;
   scrollArrow(g: Graphics, r: Rect, dir: 'up' | 'down' | 'left' | 'right', state: State): void;
+  /** The length of the arrow button at each end of a scroll track `trackW` wide; 0 when the era's
+   *  plain scroll bars have none. Layout and hit-testing read it, so the thumb travels between them. */
+  scrollArrowLen(trackW: number): number;
+  /** The width of a plain scroll bar that the layout drew `base` px wide. Luna's is always 17 px;
+   *  the bevel eras keep the width they were given. */
+  scrollBarW(base: number): number;
 
   // menus
   menuBar(g: Graphics, r: Rect): void;

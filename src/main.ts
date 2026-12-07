@@ -39,7 +39,7 @@ import { readRememberedMap, rememberMap } from './core/mapSave.ts';
 import { buyNode, effectsFor, treeNodeById } from './core/tree.ts';
 import { achievementName } from './core/achievements.ts';
 import { unlockAchievement } from './steam.ts';
-import { ChromeView, computeLayout, devicePointToLogical, FONT, PAL, pixelToWorld, pointInRect, setSkinRenderer, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
+import { ChromeView, computeLayout, devicePointToLogical, FONT, PAL, pixelToWorld, pointInRect, scrollArrowLen, setSkinRenderer, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
 import { paletteTooltipLines, TooltipView, towerTooltipLines } from './view/tooltip.ts';
@@ -1160,9 +1160,10 @@ function closeMaps(): void {
 /** Map a pointer y to a gallery row by inverting the thumb's proportional travel. */
 function mapsScrollForThumbY(y: number): number {
   const grid = computeMapGrid(layout.client, LEVELS.length, mapsScroll);
-  const travel = grid.view.h - grid.thumb.h;
+  const arrow = scrollArrowLen(grid.scrollbar);
+  const travel = grid.view.h - arrow * 2 - grid.thumb.h;
   if (travel <= 0) return 0;
-  const frac = (y - grid.view.y - grid.thumb.h / 2) / travel;
+  const frac = (y - grid.view.y - arrow - grid.thumb.h / 2) / travel;
   return clampMapScroll(Math.round(frac * grid.scrollMax), grid.scrollMax);
 }
 
@@ -1913,6 +1914,13 @@ app.canvas.addEventListener('pointerdown', (e) => {
         return;
       }
       if (pointInRect(grid.scrollbar, x, y)) {
+        // An arrow button steps one row.
+        const arrow = scrollArrowLen(grid.scrollbar);
+        if (arrow > 0 && (y < grid.scrollbar.y + arrow || y >= grid.scrollbar.y + grid.scrollbar.h - arrow)) {
+          const step = y < grid.scrollbar.y + arrow ? -1 : 1;
+          mapsScroll = clampMapScroll(mapsScroll + step, grid.scrollMax);
+          return;
+        }
         // A click on the track pages toward the click, keeping one row of overlap for context.
         const dir = y < grid.thumb.y ? -1 : 1;
         mapsScroll = clampMapScroll(mapsScroll + dir * (grid.rowsVisible - 1), grid.scrollMax);
@@ -2445,6 +2453,8 @@ app.ticker.add((ticker) => {
           showFps: PERF_FPS,
         },
         helpCursor,
+        mouse.hover.x,
+        mouse.hover.y,
       ),
     );
     pmark('ad', () => ad.draw(state));
@@ -2476,11 +2486,11 @@ app.ticker.add((ticker) => {
       const al = computeAchievementGrid(m, layout.client);
       const hit = achievementGridHitAt(al, m, mouse.hover.x, mouse.hover.y);
       m.hoveredId = hit?.type === 'cell' ? hit.id : null;
-      achievementView.draw(m, layout);
+      achievementView.draw(m, layout, mouse.hover.x, mouse.hover.y);
     } else {
       achievementView.draw(null, layout);
     }
-    dialogView.draw(dialog, layout);
+    dialogView.draw(dialog, layout, mouse.hover.x, mouse.hover.y);
     updateTooltip();
     const shakeOffset = shake.offset(state.tick);
     root.position.set(shakeOffset.x, shakeOffset.y);
@@ -2529,7 +2539,7 @@ app.ticker.add((ticker) => {
       version: 'v' + pkg.version,
       marqueeOffset: quality === 'lean' ? 0 : undefined,
     });
-    dialogView.draw(dialog, layout);
+    dialogView.draw(dialog, layout, mouse.hover.x, mouse.hover.y);
     if (loadOpen) {
       loadDialogView.draw(layout, loadText, loadStatus, loadHover);
       const d = computeLoadDialog(layout);
@@ -2558,7 +2568,7 @@ app.ticker.add((ticker) => {
     } else {
       nameInput.style.display = 'none';
     }
-    if (dialog) dialogView.draw(dialog, layout);
+    if (dialog) dialogView.draw(dialog, layout, mouse.hover.x, mouse.hover.y);
   } else if (screen === 'maps') {
     loadInput.style.display = 'none';
     nameInput.style.display = 'none';

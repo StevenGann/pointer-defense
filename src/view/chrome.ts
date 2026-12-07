@@ -919,6 +919,30 @@ export class ChromeView {
 }
 
 /**
+ * The length of the arrow button at each end of a vertical scroll track, in px. 0 when the active
+ * era's plain scroll bars have no arrows, and never more than a third of the track, so a short track
+ * still has room for its thumb.
+ */
+export function scrollArrowLen(track: Rect): number {
+  if (track.w <= 0 || track.h <= 0) return 0;
+  return Math.max(0, Math.min(SKIN.scrollArrowLen(track.w), Math.floor(track.h / 3)));
+}
+
+/** The width of a plain scroll bar the layout would draw `base` px wide: 17 px on Luna, `base` on
+ *  the bevel eras. */
+export function plainScrollW(base: number): number {
+  return SKIN.scrollBarW(base);
+}
+
+/** Draw the two arrow buttons of a vertical scroll track, when the active era has them. */
+export function drawScrollArrows(g: Graphics, track: Rect): void {
+  const a = scrollArrowLen(track);
+  if (a <= 0) return;
+  SKIN.scrollArrow(g, { x: track.x, y: track.y, w: track.w, h: a }, 'up', 'normal');
+  SKIN.scrollArrow(g, { x: track.x, y: track.y + track.h - a, w: track.w, h: a }, 'down', 'normal');
+}
+
+/**
  * Apply the active skin's caption type to a title `Text`: the caption font face, the inverse fill and
  * the skin's caption shadow (Luna's 1,1 `#0A1883`, none on the classic styles). Used by every window
  * that paints its own title band through `SKIN.caption` (docs/THEMES-4.md "Migration").

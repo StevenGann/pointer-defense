@@ -2,7 +2,6 @@ import { Container, Graphics, Rectangle, Text, Texture } from 'pixi.js';
 import type { Renderer } from 'pixi.js';
 import type { Skin, State } from '../skin.ts';
 import {
-  CAPTION,
   CAPTION_FONT,
   CAPTION_SHADOW,
   CHROME,
@@ -29,6 +28,10 @@ import { isRtl, mirrorX } from '../direction.ts';
 
 /** Luna's field border: a single 1 px line on white, no bevel. */
 const LUNA_FIELD_BORDER = 0x7f9db9;
+/** Luna's checkbox and radio border (XP.css `--radio-border`): darker than a field's. */
+const LUNA_MARK_BORDER = 0x1d5281;
+/** Luna's group-box border (XP.css `fieldset`). */
+const LUNA_GROUP_BORDER = 0xd0d0bf;
 /** Luna's push-button border. */
 const LUNA_BUTTON_BORDER = 0x003c74;
 /** Luna's disabled push-button border. */
@@ -123,14 +126,6 @@ function lunaRamp(top: number, mid: number, bot: number, t: number): number {
   return lunaMix(mid, bot, (t - 0.5) * 2);
 }
 
-/** Scale every channel of a packed RGB colour by `f` (1 = unchanged), clamped to the byte range. */
-function lunaScale(c: number, f: number): number {
-  const r = Math.min(255, Math.max(0, Math.round(((c >> 16) & 0xff) * f)));
-  const g = Math.min(255, Math.max(0, Math.round(((c >> 8) & 0xff) * f)));
-  const b = Math.min(255, Math.max(0, Math.round((c & 0xff) * f)));
-  return (r << 16) | (g << 8) | b;
-}
-
 /** Fill `r` with a vertical ramp of 1 px rows, the caller supplying the colour per row fraction. */
 function fillRamp(g: Graphics, r: Rect, colorAt: (t: number) => number, insetTop = 0): void {
   const n = Math.max(1, r.h);
@@ -141,23 +136,97 @@ function fillRamp(g: Graphics, r: Rect, colorAt: (t: number) => number, insetTop
   }
 }
 
+/** A colour ramp as `[offset, colour]` stops, offsets rising from 0 to 1. */
+type Stops = readonly (readonly [number, number])[];
+
+/** The colour of a stop list at `t` in [0,1], linear in each channel between neighbouring stops. */
+export function lunaStops(stops: Stops, t: number): number {
+  const f = Math.min(1, Math.max(0, t));
+  for (let i = 1; i < stops.length; i++) {
+    const [t1, c1] = stops[i];
+    if (f <= t1) {
+      const [t0, c0] = stops[i - 1];
+      return t1 <= t0 ? c1 : lunaMix(c0, c1, (f - t0) / (t1 - t0));
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+/** How far row `row` (0 at the edge) of a quarter circle of radius `rad` is inset from the side. */
+function arcInset(rad: number, row: number): number {
+  if (row >= rad) return 0;
+  const d = rad - 0.5 - row;
+  return rad - Math.sqrt(Math.max(0, rad * rad - d * d));
+}
+
+/**
+ * Fill `r` with a vertical ramp, one row at a time, each row inset to follow a corner arc of radius
+ * `rad`. A square ramp painted over a rounded base fills the corners back in; this does not. The foot
+ * corners stay square when `roundFoot` is false (a tab, a caption).
+ */
+function fillRoundedRamp(g: Graphics, r: Rect, rad: number, colorAt: (t: number) => number, roundFoot = true): void {
+  const h = Math.max(1, r.h);
+  const last = Math.max(1, h - 1);
+  for (let y = 0; y < h; y++) {
+    const inset = Math.max(arcInset(rad, y), roundFoot ? arcInset(rad, h - 1 - y) : 0);
+    g.rect(r.x + inset, r.y + y, Math.max(0, r.w - inset * 2), 1).fill(colorAt(y / last));
+  }
+}
+
+/** Trace the outline of a rect whose top two corners are rounded to `rad`, open along the foot. */
+function topRoundedOutline(g: Graphics, x: number, y: number, w: number, h: number, rad: number): Graphics {
+  return g
+    .moveTo(x, y + h)
+    .lineTo(x, y + rad)
+    .arcTo(x, y, x + rad, y, rad)
+    .lineTo(x + w - rad, y)
+    .arcTo(x + w, y, x + w, y + rad, rad)
+    .lineTo(x + w, y + h);
+}
+
+/** The Luna push-button face (XP.css `button`): white, `#ECEBE5` at 86%, `#D8D0C4` at the foot. */
+const LUNA_PUSH_FACE: Stops = [[0, 0xffffff], [0.86, 0xecebe5], [1, 0xd8d0c4]];
+/** The pressed face (XP.css `button:active`): dark at the top, light at the foot. */
+const LUNA_PUSH_PRESSED: Stops = [[0, 0xcdcac3], [0.08, 0xe3e3db], [0.94, 0xe5e5de], [1, 0xf2f2f1]];
+
 /** A Luna push button: a 3 px-rounded rectangle filled with a vertical face ramp and a 1 px border. */
-function lunaPushButton(g: Graphics, r: Rect, top: number, mid: number, bot: number, border: number): void {
-  g.roundRect(r.x, r.y, r.w, r.h, 3).fill(bot);
-  fillRamp(g, { x: r.x + 1, y: r.y, w: r.w - 2, h: r.h }, (t) => lunaRamp(top, mid, bot, t));
+function lunaPushButton(g: Graphics, r: Rect, face: Stops, border: number): void {
+  fillRoundedRamp(g, r, 3, (t) => lunaStops(face, t));
   g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 3).stroke({ width: 1, color: border });
 }
 
 /**
- * The amber hover ring (docs/THEMES-3.md): `#FFF0CF → #FDD98C → #F8B330 → #E59700`, drawn as four
- * 1 px rounded strokes inset 2 px so the face underneath stays exactly as drawn.
+ * A 2 px state ring directly inside a button's 1 px border, in XP.css's four inset colours: `a` the
+ * top row and right column, `b` the second top row and left column, `c` the second right column, `d`
+ * the second left column and the two foot rows. The face inside the ring is not touched.
+ */
+function lunaInsetRing(g: Graphics, r: Rect, a: number, b: number, c: number, d: number): void {
+  const x = r.x + 1;
+  const y = r.y + 1;
+  const w = r.w - 2;
+  const h = r.h - 2;
+  if (w < 6 || h < 6) return;
+  g.rect(x, y, 2, h).fill(d);
+  g.rect(x, y + h - 2, w, 2).fill(d);
+  g.rect(x + w - 2, y, 2, h).fill(c);
+  g.rect(x, y, w, 2).fill(c);
+  g.rect(x, y, 1, h).fill(b);
+  g.rect(x, y, w, 2).fill(b);
+  g.rect(x + w - 1, y, 1, h).fill(a);
+  g.rect(x, y, w, 1).fill(a);
+}
+
+/**
+ * The amber hover ring (XP.css `button:hover`): `#FFF0CF`, `#FDD889`, `#FBC761`, `#E5A01A`, 2 px
+ * thick, directly inside the border, light at the top and dark at the foot.
  */
 export function lunaHoverRing(g: Graphics, r: Rect): void {
-  const colors = [0xfff0cf, 0xfdd98c, 0xf8b330, 0xe59700];
-  for (let i = 0; i < colors.length; i++) {
-    const inset = 2 + i;
-    g.roundRect(r.x + inset + 0.5, r.y + inset + 0.5, r.w - inset * 2 - 1, r.h - inset * 2 - 1, 2).stroke({ width: 1, color: colors[i] });
-  }
+  lunaInsetRing(g, r, 0xfff0cf, 0xfdd889, 0xfbc761, 0xe5a01a);
+}
+
+/** The blue focus ring (XP.css `button:focus`): `#CEE7FF`, `#98B8EA`, `#BCD4F6`, `#89ADE4`. */
+export function lunaFocusedRing(g: Graphics, r: Rect): void {
+  lunaInsetRing(g, r, 0xcee7ff, 0x98b8ea, 0xbcd4f6, 0x89ade4);
 }
 
 /** Luna's disabled push button: `#F5F4EA` with a `#C9C7BA` border (docs/THEMES-3.md). */
@@ -176,151 +245,196 @@ export function selColor(): number {
   return CHROME === 'luna' ? PAL.accent : PAL.title;
 }
 
+/** One caption button's colours: five face stops from the lit upper left to the lower right, the
+ *  inner line on the top and left (`lip`), the two shaded lines on the right and foot, the glyph. */
+interface CaptionPaint {
+  f: readonly [number, number, number, number, number];
+  lip: number;
+  edgeSoft: number;
+  edge: number;
+  glyph: number;
+}
+
+/** Offsets of the five face stops, as a fraction of the 20 px reach from the lit corner. */
+const CAPTION_FACE_AT = [0, 0.35, 0.5, 0.7, 1] as const;
+
 /**
- * The measured Luna caption-button face (docs/THEMES-3.md): a 2 px-rounded rectangle filled with a
- * two-stop vertical ramp, a 1 px border whose top edge is lighter than its foot, a short near-white
- * streak and a pale top rim on the upper-left inner edge, and the lower-right inner edge one step
- * darker than the ramp. The border is drawn *inside* the 21 × 21 rect it is handed.
+ * Caption-button colours read off XP.css's 21 × 21 pixel art (`themes/XP/icon/close*.svg`,
+ * `maximize.svg`, `minimize.svg`; docs/THEMES-3.md "Corrected against XP.css"). The face is lit from
+ * the upper left and darkens with distance from the pixel at (3,3); it is not a vertical ramp. The
+ * blue normal state and all three close states are measured. The blue hot and pressed states were not
+ * fetched: they are derived from the blue normal state the way the close states differ from theirs.
  */
-function lunaCaptionFace(
-  g: Graphics,
-  r: Rect,
-  top: number,
-  bot: number,
-  borderTop: number,
-  borderFoot: number,
-  streak: number,
-): void {
-  // Luna's caption buttons are rounded rectangles, not squares: a 3 px arc on all four corners at
-  // 21 px (docs/THEMES-3.md, "Caption buttons, measured"). The face is filled one row at a time so
-  // each row carries its own inset - a square ramp painted over a rounded base fills the corners
-  // back in, which is why the buttons read as square no matter what radius was asked for.
-  const rad = Math.min(3, Math.floor(Math.min(r.w, r.h) / 2));
-  const insetAt = (row: number): number => {
-    const d = rad - 0.5 - row;
-    if (d <= 0) return 0;
-    return rad - Math.sqrt(Math.max(0, rad * rad - d * d));
-  };
-  const h = Math.max(1, r.h);
-  for (let y = 0; y < h; y++) {
-    const fromTop = y;
-    const fromFoot = h - 1 - y;
-    const inset = Math.max(
-      fromTop < rad ? insetAt(fromTop) : 0,
-      fromFoot < rad ? insetAt(fromFoot) : 0,
-    );
-    const t = h === 1 ? 0 : y / (h - 1);
-    g.rect(r.x + inset, r.y + y, Math.max(0, r.w - inset * 2), 1).fill(lunaMix(top, bot, t));
-  }
-  // The outline follows the same arc, and the foot edge is one step darker than the ramp.
-  g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, rad).stroke({ width: 1, color: borderFoot });
-  g.moveTo(r.x + rad, r.y + 0.5)
-    .lineTo(r.x + r.w - rad, r.y + 0.5)
-    .stroke({ width: 1, color: borderTop });
-  const spec = Math.max(1, Math.floor(r.h / 3));
-  g.rect(r.x + rad - 1, r.y + 2, 1, spec).fill(streak);
-  g.rect(r.x + r.w - rad, r.y + 2, 1, r.h - 4).fill(lunaScale(bot, 0.82));
+const BLUE_NORMAL: CaptionPaint = {
+  f: [0x9ab7fa, 0x5c8af7, 0x3b77f5, 0x3069f1, 0x025af0],
+  lip: 0x4577f5,
+  edgeSoft: 0x1e5ee2,
+  edge: 0x0d3fb6,
+  glyph: 0xffffff,
+};
+const CAPTION_PAINT: Record<'blue' | 'close', Record<'normal' | 'hot' | 'pressed', CaptionPaint>> = {
+  blue: {
+    normal: BLUE_NORMAL,
+    hot: {
+      f: [
+        lunaMix(BLUE_NORMAL.f[0], 0xffffff, 0.25),
+        lunaMix(BLUE_NORMAL.f[1], 0xffffff, 0.25),
+        lunaMix(BLUE_NORMAL.f[2], 0xffffff, 0.25),
+        lunaMix(BLUE_NORMAL.f[3], 0xffffff, 0.25),
+        lunaMix(BLUE_NORMAL.f[4], 0xffffff, 0.25),
+      ],
+      lip: lunaMix(BLUE_NORMAL.lip, 0xffffff, 0.25),
+      edgeSoft: lunaMix(BLUE_NORMAL.edgeSoft, 0xffffff, 0.2),
+      edge: lunaMix(BLUE_NORMAL.edge, 0xffffff, 0.15),
+      glyph: 0xffffff,
+    },
+    pressed: {
+      f: [0x0b2a80, 0x1a3fae, 0x2450cc, 0x2a5ce0, 0x3068ee],
+      lip: 0x08205f,
+      edgeSoft: 0x2a5ce0,
+      edge: 0x2858d8,
+      glyph: 0xa9bdf0,
+    },
+  },
+  close: {
+    normal: { f: [0xf1ac9a, 0xe8775d, 0xe76a48, 0xe0522e, 0xe03802], lip: 0xe45f3e, edgeSoft: 0xd2451e, edge: 0xa62b0d, glyph: 0xffffff },
+    hot: { f: [0xffb8b0, 0xff8e81, 0xff8572, 0xfd7058, 0xfe7650], lip: 0xff6f5f, edgeSoft: 0xf3583a, edge: 0xd04030, glyph: 0xffffff },
+    pressed: { f: [0x6a2210, 0x9c3016, 0xb8391a, 0xc4421e, 0xcc4a22], lip: 0x5a1d0d, edgeSoft: 0xc5431f, edge: 0xc3411e, glyph: 0xde9987 },
+  },
+};
+
+function captionPaint(kind: 'min' | 'max' | 'close', state: State): CaptionPaint {
+  const s = state === 'hot' ? 'hot' : state === 'pressed' || state === 'disabled' ? 'pressed' : 'normal';
+  return CAPTION_PAINT[kind === 'close' ? 'close' : 'blue'][s];
 }
 
-/** The white Luna caption glyph (docs/THEMES-3.md): an 8 × 2 minimise bar one pixel below centre,
- *  an 8 × 8 hollow maximise square, and a 9 × 9 close X with two-pixel strokes. */
-function lunaCaptionGlyph(g: Graphics, r: Rect, kind: 'min' | 'max' | 'close'): void {
-  const cx = r.x + Math.floor(r.w / 2);
-  const cy = r.y + Math.floor(r.h / 2);
-  if (kind === 'min') {
-    g.rect(cx - 4, cy + 1, 8, 2).fill(0xffffff);
-  } else if (kind === 'max') {
-    g.rect(cx - 4, cy - 4, 8, 8).stroke({ width: 1, color: 0xffffff });
-  } else {
-    g.moveTo(cx - 4, cy - 4).lineTo(cx + 4, cy + 4).stroke({ width: 2, color: 0xffffff });
-    g.moveTo(cx + 4, cy - 4).lineTo(cx - 4, cy + 4).stroke({ width: 2, color: 0xffffff });
-  }
-}
-
-/** One Luna caption button (21 × 21): the measured blue/red ramp, lightened ~12% when hot, darkened
- *  when pressed (docs/THEMES-3.md). */
+/**
+ * One Luna caption button, drawn in code. This is the version that is always on screen; the art file
+ * in `public/art/chrome/xp/` is laid over it once it has decoded. A white 1 px rounded outline, a face
+ * lit from the upper left, a darker line inside the top and left, two shaded lines inside the right
+ * and foot, and the glyph. All sizes scale from the 21 px button the art was measured at.
+ */
 function drawLunaCaptionButton(g: Graphics, r: Rect, kind: 'min' | 'max' | 'close', state: State): void {
-  const close = kind === 'close';
-  let top = close ? 0xdd9680 : 0x82aee3;
-  let bot = close ? 0xa12f18 : 0x113a81;
-  if (state === 'hot') {
-    top = lunaScale(top, 1.12);
-    bot = lunaScale(bot, 1.12);
-  } else if (state === 'pressed') {
-    top = lunaScale(top, 0.55);
-    bot = lunaScale(bot, 0.55);
+  const p = captionPaint(kind, state);
+  const s = r.w / 21;
+  const stops: Stops = p.f.map((c, i) => [CAPTION_FACE_AT[i], c] as const);
+  g.roundRect(r.x, r.y, r.w, r.h, 3 * s).fill(0xffffff);
+  const x = r.x + 1;
+  const y = r.y + 1;
+  const w = r.w - 2;
+  const h = r.h - 2;
+  for (let row = 0; row < h; row++) {
+    const inset = Math.max(arcInset(2, row), arcInset(2, h - 1 - row));
+    for (let x0 = inset; x0 < w - inset; x0 += 3) {
+      const seg = Math.min(3, w - inset - x0);
+      const d = Math.hypot(x0 + seg / 2 - 2.5 * s, row + 0.5 - 2.5 * s) / (20 * s);
+      g.rect(x + x0, y + row, seg, 1).fill(lunaStops(stops, d));
+    }
   }
-  lunaCaptionFace(g, r, top, bot, close ? 0x9e4632 : 0x004e9d, close ? 0x7a2822 : 0x0e377f, close ? 0xffd8cc : 0xe8f4ff);
-  lunaCaptionGlyph(g, r, kind);
+  g.rect(x + 2, y, w - 4, 1).fill(p.lip);
+  g.rect(x, y + 2, 1, h - 4).fill(p.lip);
+  g.rect(x + w - 2, y + 2, 1, h - 4).fill(p.edgeSoft);
+  g.rect(x + 2, y + h - 2, w - 4, 1).fill(p.edgeSoft);
+  g.rect(x + w - 1, y + 2, 1, h - 4).fill(p.edge);
+  g.rect(x + 2, y + h - 1, w - 4, 1).fill(p.edge);
+
+  // Glyphs, on the art's 21 px grid: a 7 × 3 bar low and left, an 11 × 11 square with a 3 px top bar,
+  // an 11 × 11 X.
+  const gx = (n: number): number => r.x + n * s;
+  const gy = (n: number): number => r.y + n * s;
+  if (kind === 'min') {
+    g.rect(gx(5), gy(13), 7 * s, 3 * s).fill(p.glyph);
+  } else if (kind === 'max') {
+    g.rect(gx(5), gy(5), 11 * s, 3 * s).fill(p.glyph);
+    g.rect(gx(5), gy(5), s, 11 * s).fill(p.glyph);
+    g.rect(gx(15), gy(5), s, 11 * s).fill(p.glyph);
+    g.rect(gx(5), gy(15), 11 * s, s).fill(p.glyph);
+  } else {
+    g.moveTo(gx(6), gy(6)).lineTo(gx(15), gy(15)).stroke({ width: 2.2 * s, color: p.glyph });
+    g.moveTo(gx(15), gy(6)).lineTo(gx(6), gy(15)).stroke({ width: 2.2 * s, color: p.glyph });
+  }
 }
 
 /**
  * The colours the caption-button art needs, as CSS hex. The SVG files in `public/art/chrome/xp/` carry
- * these as `{{faceTop}}`, `{{rimFoot}}` and so on, so one file per kind and state serves every palette
- * and the hot/pressed ramps stay computed here rather than baked into nine copies of a drawing.
+ * these as `{{faceTop}}`, `{{edge}}` and so on, so one file per kind and state serves every palette and the
+ * state colours stay here rather than baked into nine copies of a drawing.
  */
 export function captionButtonTokens(
   kind: 'min' | 'max' | 'close',
   state: 'normal' | 'hot' | 'pressed' | 'disabled',
 ): Record<string, string> {
-  const close = kind === 'close';
-  let top = close ? 0xdd9680 : 0x82aee3;
-  let bot = close ? 0xa12f18 : 0x113a81;
-  if (state === 'hot') {
-    top = lunaScale(top, 1.12);
-    bot = lunaScale(bot, 1.12);
-  } else if (state === 'pressed' || state === 'disabled') {
-    top = lunaScale(top, 0.55);
-    bot = lunaScale(bot, 0.55);
-  }
+  const p = captionPaint(kind, state);
   const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
   return {
-    faceTop: hex(top),
-    faceMid: hex(lunaMix(top, bot, 0.42)),
-    faceFoot: hex(bot),
-    rimTop: hex(close ? 0x9e4632 : 0x004e9d),
-    rimFoot: hex(close ? 0x7a2822 : 0x0e377f),
-    streak: hex(close ? 0xffd8cc : 0xe8f4ff),
-    glyph: hex(0xffffff),
+    faceTop: hex(p.f[0]),
+    faceUpper: hex(p.f[1]),
+    faceMid: hex(p.f[2]),
+    faceLower: hex(p.f[3]),
+    faceFoot: hex(p.f[4]),
+    lip: hex(p.lip),
+    edgeSoft: hex(p.edgeSoft),
+    edge: hex(p.edge),
+    rimFoot: hex(0xffffff),
+    glyph: hex(p.glyph),
   };
 }
 
-/** The five-pixel face frame below the caption: lighter on the left, darker right and bottom. */
-function lunaWindowFrame(g: Graphics, r: Rect): void {
-  g.rect(r.x, r.y + TITLE_H, 5, r.h - TITLE_H - 5).fill(PAL.light);
-  g.rect(r.x + r.w - 5, r.y + TITLE_H, 5, r.h - TITLE_H - 5).fill(PAL.shadow);
-  g.rect(r.x, r.y + r.h - 5, r.w, 5).fill(PAL.shadow);
+/** The radius of a Luna window's two top corners, in px (XP.css `.window`). */
+const LUNA_WINDOW_RADIUS = 8;
+/** The blue frame's three 1 px rings, outermost first: the lit top and left (XP.css `.window`). */
+const LUNA_FRAME_LIT = [0x0831d9, 0x166aee, 0x0855dd];
+/** The same three rings on the shaded right and foot. */
+const LUNA_FRAME_SHADE = [0x00138c, 0x001ea0, 0x003bda];
 
-  // The outline. Without it the window has no edge at all: the frame colour meets the desktop
-  // directly, which is what makes a drawn window read as a rectangle painted on the wallpaper
-  // instead of something sitting on top of it. One pixel of warm grey all the way round the client
-  // frame, plus a 1px white highlight just inside the top and left - the same etched pair the
-  // separators and the status bar use.
-  g.rect(r.x, r.y + TITLE_H, 1, r.h - TITLE_H).fill(PAL.shadow);
-  g.rect(r.x + r.w - 1, r.y + TITLE_H, 1, r.h - TITLE_H).fill(PAL.shadow);
-  g.rect(r.x, r.y + r.h - 1, r.w, 1).fill(PAL.shadow);
-  g.rect(r.x + 1, r.y + TITLE_H + 1, 1, r.h - TITLE_H - 3).fill(0xffffff);
-  g.rect(r.x + 2, r.y + TITLE_H, r.w - 4, 1).fill(0xffffff);
-  // The bottom edge needs a darker line than the five pixels of shadow above it, or the frame ends
-  // in the same colour it is made of and the window looks like it stops in mid-air.
-  g.rect(r.x, r.y + r.h - 1, r.w, 1).fill(PAL.dark);
+/**
+ * The Luna window frame (XP.css `.window`): three 1 px blue rings round the whole window, lit on the
+ * top and left and shaded on the right and foot, with the two top corners rounded to 8 px. The skin's
+ * inset is 5 px, so two pixels of face sit between the blue and the client. The body is filled with
+ * face. The frame runs the full height of the
+ * rect, so a dialog whose caption is shorter than the main window's still gets a closed edge.
+ */
+function lunaWindowFrame(g: Graphics, r: Rect): void {
+  const rad = LUNA_WINDOW_RADIUS;
+  // The band behind the caption's rounded corners. A caption inset from the frame (a dialog) leaves
+  // a sliver between its own arc and the frame's; this keeps that sliver blue.
+  topRoundedOutline(g, r.x, r.y, r.w, Math.min(rad, r.h), rad).closePath().fill(LUNA_FRAME_LIT[2]);
+  // The body is face, like every other skin's frame. Without it a dialog is see-through: whatever is
+  // behind it shows between its text and its buttons. It also gives the two pixels of face between
+  // the blue and the client, and fills the rows between the caption and the menu bar.
+  g.rect(r.x + 3, r.y + rad, r.w - 6, r.h - rad - 3).fill(PAL.face);
+  for (let k = 0; k < 3; k++) {
+    topRoundedOutline(g, r.x + k + 0.5, r.y + k + 0.5, r.w - k * 2 - 1, r.h - k * 2 - 1, rad - k).stroke({
+      width: 1,
+      color: LUNA_FRAME_LIT[k],
+    });
+    g.rect(r.x + r.w - 1 - k, r.y + rad, 1, r.h - rad - k).fill(LUNA_FRAME_SHADE[k]);
+    g.rect(r.x + k, r.y + r.h - 1 - k, r.w - k * 2, 1).fill(LUNA_FRAME_SHADE[k]);
+  }
 }
 
-/** The Luna caption: the three-stop gradient as one-pixel rows across `r.h`, with the top corners
- *  rounded over five rows by painting the clipped corner pixels with `PAL.desktop` (docs/THEMES-3.md). */
+/**
+ * The Luna caption gradient (XP.css `.title-bar`): a bright band on the top rows, a long blue body
+ * that lifts toward the foot, and a dark edge on the last rows. The bright top band is the specular
+ * that a three-stop ramp does not have.
+ */
+const LUNA_CAPTION_STOPS: Stops = [
+  [0, 0x0997ff],
+  [0.08, 0x0053ee],
+  [0.4, 0x0050ee],
+  [0.88, 0x0066ff],
+  [0.93, 0x0066ff],
+  [0.95, 0x005bff],
+  [0.96, 0x003dd7],
+  [1, 0x003dd7],
+];
+
+/** The Luna caption: the gradient as one-pixel rows across `r.h`, each of the top rows inset to follow
+ *  an 8 px corner arc. The corners are left unpainted, so whatever is behind the caption (the desktop,
+ *  or a dialog's own frame) shows through them. */
 function lunaCaption(g: Graphics, r: Rect): void {
-  const cap = CAPTION ?? { top: 0x0055e5, peak: 0x026afe, foot: 0x0043cf, peakAt: 0.66 };
-  const h = Math.max(1, r.h);
-  const last = Math.max(1, h - 1);
-  for (let y = 0; y < h; y++) {
-    const inset = y < 5 ? 5 - y : 0;
-    const color = lunaCaptionColor(y / last, cap);
-    if (inset > 0) {
-      g.rect(r.x, r.y + y, inset, 1).fill(PAL.desktop);
-      g.rect(r.x + r.w - inset, r.y + y, inset, 1).fill(PAL.desktop);
-    }
-    g.rect(r.x + inset, r.y + y, r.w - inset * 2, 1).fill(color);
-  }
+  const rad = Math.min(LUNA_WINDOW_RADIUS, Math.floor(r.h / 2));
+  fillRoundedRamp(g, r, rad, (t) => lunaStops(LUNA_CAPTION_STOPS, t), false);
 }
 
 /**
@@ -371,8 +485,9 @@ export function computeLunaWindowChromeGeom(rect: Rect): WindowChromeGeom {
   };
 }
 
-/** Luna: a five-pixel frame, a gradient caption with rounded corners, and glossy caption buttons. */
-export function drawLunaWindowChrome(g: Graphics, rect: Rect, _opts: WindowChromeOpts): WindowChromeGeom {
+/** Luna: the blue frame, a gradient caption with rounded corners, and the caption buttons the
+ *  window's options allow. */
+export function drawLunaWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts): WindowChromeGeom {
   const geom = computeLunaWindowChromeGeom(rect);
   lunaWindowFrame(g, rect);
   lunaCaption(g, { x: rect.x, y: rect.y, w: rect.w, h: TITLE_H });
@@ -382,9 +497,14 @@ export function drawLunaWindowChrome(g: Graphics, rect: Rect, _opts: WindowChrom
     [geom.maximize, 'max'],
     [geom.close, 'close'],
   ];
+  // A window that can do neither has no minimise or maximise button at all, as an XP dialog does.
+  // When it can do one of the two, both are drawn and the dead one is dimmed.
+  const pair = opts.minimize === true || opts.maximize === true;
   for (const [r, kind] of boxes) {
     if (!r) continue;
-    lunaSkin.captionButton(g, r, kind, 'normal');
+    if (kind !== 'close' && !pair) continue;
+    const live = kind === 'close' ? opts.close !== false : kind === 'min' ? opts.minimize === true : opts.maximize === true;
+    lunaSkin.captionButton(g, r, kind, live ? 'normal' : 'disabled');
   }
 
   return geom;
@@ -433,14 +553,21 @@ function lunaTabColor(t: number): number {
   return lunaMix(0xf0f0ea, 0xecebe5, (t - 0.95) / 0.05);
 }
 
-function drawLunaTab(g: Graphics, r: Rect, selected: boolean): void {
-  if (selected) {
-    g.roundRect(r.x, r.y, r.w, r.h, 3).fill(0xfcfcfe);
-  } else {
-    g.roundRect(r.x, r.y, r.w, r.h, 3).fill(0xecebe5);
-    fillRamp(g, { x: r.x + 1, y: r.y, w: r.w - 2, h: r.h }, lunaTabColor, 3);
+/**
+ * A Luna tab (XP.css `menu[role=tablist] button`): the top two corners rounded to 3 px, the foot
+ * square. The selected tab is flat `#FCFCFE` with no foot line, so it joins the panel below it. The
+ * selected tab and the hot tab carry the orange cap: a `#E68B2C` top edge over two rows of `#FFC73C`.
+ */
+function drawLunaTab(g: Graphics, r: Rect, state: State): void {
+  const selected = state === 'selected';
+  fillRoundedRamp(g, r, 3, selected ? () => 0xfcfcfe : lunaTabColor, false);
+  topRoundedOutline(g, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 0.5, 3).stroke({ width: 1, color: selected ? 0x919b9c : 0x91a7b4 });
+  if (!selected) g.rect(r.x, r.y + r.h - 1, r.w, 1).fill(0x919b9c);
+  if (selected || state === 'hot') {
+    g.rect(r.x + 3, r.y, r.w - 6, 1).fill(0xe68b2c);
+    g.rect(r.x + 2, r.y + 1, r.w - 4, 1).fill(0xffc73c);
+    g.rect(r.x + 1, r.y + 2, r.w - 2, 1).fill(0xffc73c);
   }
-  g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 3).stroke({ width: 1, color: LUNA_SHADOW });
 }
 
 function drawLunaHeader(g: Graphics, r: Rect): void {
@@ -471,21 +598,47 @@ function drawLunaCursor(kind: 'default' | 'point' | 'help', g: Graphics, x: numb
   }
 }
 
-/** A Luna scrollbar arrow: the push-button face with a dark triangle glyph (docs/THEMES-3.md). */
+/**
+ * A Luna scrollbar arrow: a pale blue button like the thumb, with a white 1 px edge and a `#4D6185`
+ * chevron (XP.css `::-webkit-scrollbar-button`; the arrow colour is from the file, the face colour is
+ * taken from the thumb). It is not a push button: no cream face and no `#003C74` border.
+ */
 function drawLunaArrowButton(g: Graphics, r: Rect, dir: 'up' | 'down' | 'left' | 'right', state: State): void {
-  lunaSkin.push(g, r, state);
-  const cx = r.x + Math.floor(r.w / 2);
-  const cy = r.y + Math.floor(r.h / 2);
-  const color = PAL.text;
-  if (dir === 'up') g.poly([cx, cy - 3, cx - 4, cy + 2, cx + 4, cy + 2]).fill(color);
-  else if (dir === 'down') g.poly([cx, cy + 3, cx - 4, cy - 2, cx + 4, cy - 2]).fill(color);
-  else if (dir === 'left') g.poly([cx - 3, cy, cx + 2, cy - 4, cx + 2, cy + 4]).fill(color);
-  else g.poly([cx + 3, cy, cx - 2, cy - 4, cx - 2, cy + 4]).fill(color);
+  const b: Rect = { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 };
+  g.roundRect(b.x, b.y, b.w, b.h, 2).fill(state === 'hot' ? 0xd5e0fc : 0xc8d6fb);
+  g.roundRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 2).stroke({ width: 1, color: 0xffffff });
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  // The chevron is sized for the 17 px bar and shrinks with a narrower one.
+  const k = Math.min(1, r.w / 17);
+  const ca = 3.5 * k;
+  const cb = 1.5 * k;
+  const cc = 2 * k;
+  if (dir === 'up') g.moveTo(cx - ca, cy + cb).lineTo(cx, cy - cc).lineTo(cx + ca, cy + cb);
+  else if (dir === 'down') g.moveTo(cx - ca, cy - cb).lineTo(cx, cy + cc).lineTo(cx + ca, cy - cb);
+  else if (dir === 'left') g.moveTo(cx + cb, cy - ca).lineTo(cx - cc, cy).lineTo(cx + cb, cy + ca);
+  else g.moveTo(cx - cb, cy - ca).lineTo(cx + cc, cy).lineTo(cx - cb, cy + ca);
+  g.stroke({ width: Math.max(1.2, 2 * k), color: 0x4d6185 });
 }
 
-/** The green check tick, drawn into a 13 × 13 well (docs/THEMES-3.md). */
+/** The Luna check mark as pixel runs `[x, y, length]` on its 11 × 11 grid (XP.css `checkmark.svg`). */
+const LUNA_TICK_RUNS: readonly (readonly [number, number, number])[] = [
+  [8, 2, 1],
+  [7, 3, 2],
+  [2, 4, 1],
+  [6, 4, 3],
+  [2, 5, 2],
+  [5, 5, 3],
+  [2, 6, 5],
+  [3, 7, 3],
+  [4, 8, 1],
+];
+
+/** The green check tick, `#22A122`, centred in its well: the 11 × 11 pixel mark, not a stroke. */
 function drawLunaTick(g: Graphics, r: Rect): void {
-  g.moveTo(r.x + 2, r.y + 6).lineTo(r.x + 5, r.y + 9).lineTo(r.x + 10, r.y + 3).stroke({ width: 2, color: LUNA_TICK });
+  const ox = r.x + Math.floor((r.w - 11) / 2);
+  const oy = r.y + Math.floor((r.h - 11) / 2);
+  for (const [x, y, n] of LUNA_TICK_RUNS) g.rect(ox + x, oy + y, n, 1).fill(0x22a122);
 }
 
 /** The green filled checkbox mark (the restore tree's "owned" state), 13 × 13. */
@@ -592,10 +745,22 @@ export const lunaSkin: Skin = {
       return;
     }
     if (face === 'tab') {
-      drawLunaTab(g, r, state === 'selected');
+      drawLunaTab(g, r, state ?? 'normal');
       return;
     }
-    lunaSkin.push(g, r, state === undefined ? (face === 'sunken' ? 'pressed' : 'normal') : state);
+    if (face === 'group') {
+      // A titled box of related rows (XP.css `fieldset`): white, a 1 px `#D0D0BF` edge, 4 px corners.
+      g.roundRect(r.x, r.y, r.w, r.h, 4).fill(0xffffff);
+      lunaSkin.group(g, r);
+      return;
+    }
+    if (face === 'sunken' && state === undefined) {
+      // A sunken surface with no state is a readout well, not a button that is held down. Luna has
+      // no sunken bevel: a well is a field.
+      lunaSkin.field(g, r);
+      return;
+    }
+    lunaSkin.push(g, r, state === undefined ? 'normal' : state);
   },
 
   push(g, r, state) {
@@ -604,11 +769,12 @@ export const lunaSkin: Skin = {
       return;
     }
     const pressed = state === 'pressed' || state === 'selected';
-    const top = pressed ? 0xd1ccc1 : 0xfcfcfb;
-    const bot = pressed ? 0xf2f1ee : 0xecebe6;
-    const mid = pressed ? lunaMix(top, bot, 0.5) : 0xf3f3ef;
-    lunaPushButton(g, r, top, mid, bot, LUNA_BUTTON_BORDER);
-    if (state === 'hot' || state === 'focused') lunaHoverRing(g, r);
+    lunaPushButton(g, r, pressed ? LUNA_PUSH_PRESSED : LUNA_PUSH_FACE, LUNA_BUTTON_BORDER);
+    if (state !== 'hot' && state !== 'focused') return;
+    if (state === 'hot') lunaHoverRing(g, r);
+    else lunaFocusedRing(g, r);
+    // The ring's square corners run under the border's 3 px arc, so the border goes back on top.
+    g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 3).stroke({ width: 1, color: LUNA_BUTTON_BORDER });
   },
   field(g, r, _state) {
     g.rect(r.x, r.y, r.w, r.h).fill(0xffffff);
@@ -622,11 +788,11 @@ export const lunaSkin: Skin = {
     g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: LUNA_SHADOW });
   },
   group(g, r) {
-    g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 4).stroke({ width: 1, color: LUNA_SHADOW });
+    g.roundRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 4).stroke({ width: 1, color: LUNA_GROUP_BORDER });
   },
   header: drawLunaHeader,
   tab(g, r, state) {
-    drawLunaTab(g, r, state === 'selected');
+    drawLunaTab(g, r, state);
   },
   separator(g, x, y, w, vertical) {
     if (vertical) {
@@ -646,7 +812,13 @@ export const lunaSkin: Skin = {
       return;
     }
     lunaDiagonal(g, r, 0xdcdcd7, 0xffffff);
-    g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: LUNA_FIELD_BORDER });
+    if (opts.state === 'hot' && r.w >= 9 && r.h >= 9) {
+      // XP.css `--radio-inner-shadow-hover`: 2 px of amber inside the border, light top-left.
+      g.rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2).fill(0xf8b636);
+      g.rect(r.x + 1, r.y + 1, r.w - 4, r.h - 4).fill(0xfedf9c);
+      lunaDiagonal(g, { x: r.x + 3, y: r.y + 3, w: r.w - 6, h: r.h - 6 }, 0xdcdcd7, 0xffffff);
+    }
+    g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: LUNA_MARK_BORDER });
     if (opts.filled) {
       drawLunaFilled(g, r);
       blitAtlasCell(g, ATLAS_CHECK_FILLED, r);
@@ -674,7 +846,7 @@ export const lunaSkin: Skin = {
         g.rect(Math.round(cx + x), Math.round(cy + y), 1, 1).fill(lunaMix(0xdcdcd7, 0xffffff, (x + y + span) / (span * 2)));
       }
     }
-    g.circle(cx, cy, radius).stroke({ width: 1, color: LUNA_FIELD_BORDER });
+    g.circle(cx, cy, radius).stroke({ width: 1, color: LUNA_MARK_BORDER });
     if (on) {
       g.circle(cx, cy, 2.5).fill(LUNA_TICK);
       blitAtlasCell(g, ATLAS_RADIO_DOT, r);
@@ -705,6 +877,13 @@ export const lunaSkin: Skin = {
     const s = state === 'hot' ? 'hot' : 'normal';
     drawLunaArrowButton(g, r, dir, state);
     blitAtlasCell(g, arrowAtlasKey(dir, s), r);
+  },
+  scrollArrowLen(trackW) {
+    // A Luna scroll bar always has a square arrow button at each end.
+    return trackW;
+  },
+  scrollBarW(_base) {
+    return 17;
   },
 
   menuBar(g, r) {

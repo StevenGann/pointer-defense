@@ -842,7 +842,7 @@ export class HudView {
     drawCheckbox(g, r, { check: checked, mark: checked ? this.checkSprite(this.checkIndex++) : undefined });
   }
 
-  draw(s: RunState, l: Layout, hoverHud: HudAction | null, perf: HudPerf | null = null, helpMode = false): void {
+  draw(s: RunState, l: Layout, hoverHud: HudAction | null, perf: HudPerf | null = null, helpMode = false, px = -1, py = -1): void {
     const g = this.g;
     g.clear();
     this.checkIndex = 0;
@@ -975,7 +975,7 @@ export class HudView {
     // End-of-run modal.
     this.modalG.clear();
     if (s.phase === 'halted' || s.phase === 'victory') {
-      this.drawModal(s, l);
+      this.drawModal(s, l, px, py);
     } else {
       this.modalTitle.text = '';
       this.modalMessage.text = '';
@@ -1221,7 +1221,7 @@ export class HudView {
     this.drawInfoSection(g, this.killsTitle, this.killsRows, rp.kills);
 
     // POINTER: the pointer's home — stage, click damage, overclock, crits, the upgrade and Override.
-    SKIN.surface(g, rp.pointer.rect, 'sunken');
+    SKIN.surface(g, rp.pointer.rect, 'group');
     this.pointerTitle.text = t('hud.pointerTitle');
     const pt = textX(rp.pointer.rect, 'start');
     this.pointerTitle.anchor.x = pt.anchor;
@@ -1273,7 +1273,7 @@ export class HudView {
 
   private drawInfoSection(g: Graphics, title: Text, rows: Text[], section: InfoSection): void {
     const rect = section.rect;
-    SKIN.surface(g, rect, 'sunken');
+    SKIN.surface(g, rect, 'group');
     title.text = section.title;
     const tp = textX(rect, 'start');
     title.anchor.x = tp.anchor;
@@ -1289,10 +1289,10 @@ export class HudView {
     }
   }
 
-  private drawModal(s: RunState, l: Layout): void {
+  private drawModal(s: RunState, l: Layout, px: number, py: number): void {
     const g = this.modalG;
     if (s.phase === 'victory') {
-      this.drawVictoryModal(s, l);
+      this.drawVictoryModal(s, l, px, py);
       return;
     }
     const m = modalRect(l);
@@ -1311,12 +1311,12 @@ export class HudView {
     this.modalButton2.text = '';
 
     const r = restartRect(m);
-    SKIN.push(g, r, 'normal');
+    SKIN.push(g, r, pointInRect(r, px, py) ? 'hot' : 'normal');
     this.modalMenu.text = t('hud.mainMenu');
     this.modalMenu.position.set(r.x + r.w / 2, r.y + r.h / 2);
   }
 
-  private drawVictoryModal(s: RunState, l: Layout): void {
+  private drawVictoryModal(s: RunState, l: Layout, px: number, py: number): void {
     const g = this.modalG;
     const m = victoryModalRect(l);
     g.rect(l.client.x, l.client.y, l.client.w, l.client.h).fill({ color: PAL.dark, alpha: 0.4 });
@@ -1339,14 +1339,14 @@ export class HudView {
 
     const b = victoryButtons(m);
     if (s.daily === null) {
-      SKIN.push(g, b.endless, 'normal');
+      SKIN.push(g, b.endless, pointInRect(b.endless, px, py) ? 'hot' : 'normal');
       this.modalButton2.text = t('hud.endless');
       this.modalButton2.position.set(b.endless.x + b.endless.w / 2, b.endless.y + b.endless.h / 2);
     } else {
       this.modalButton2.text = '';
     }
 
-    SKIN.push(g, b.restart, 'normal');
+    SKIN.push(g, b.restart, pointInRect(b.restart, px, py) ? 'hot' : 'normal');
     this.modalMenu.text = t('hud.restartWindows');
     this.modalMenu.position.set(b.restart.x + b.restart.w / 2, b.restart.y + b.restart.h / 2);
   }

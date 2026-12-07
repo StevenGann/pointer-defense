@@ -36,13 +36,13 @@ it — and draws its own version underneath at all times.
 
 | Token | Meaning |
 |---|---|
-| `faceTop` | top stop of the button face |
-| `faceMid` | middle stop |
-| `faceFoot` | bottom stop, and the darkest edge of the face |
-| `rimTop` | the 1 px highlight along the top edge |
-| `rimFoot` | the outline |
-| `streak` | the specular highlight colour |
+| `faceTop`, `faceUpper`, `faceMid`, `faceLower`, `faceFoot` | the face, five stops of a radial ramp from the lit upper-left corner outward |
+| `lip` | the 1 px line inside the top and left of the outline |
+| `edgeSoft` | the second line in from the right and foot |
+| `edge` | the darkest line, directly inside the right and foot of the outline |
+| `rimFoot` | the 1 px outline (white on Luna) |
 | `glyph` | the minimise bar / maximise square / close X |
 
-Windows XP's values are measured in [`docs/THEMES-3.md`](../../../docs/THEMES-3.md), section
-"Caption buttons, measured".
+Windows XP's values are in [`docs/THEMES-3.md`](../../../docs/THEMES-3.md), section
+"Corrected against XP.css". The token values come from `captionButtonTokens` in
+`src/view/skins/luna.ts`.

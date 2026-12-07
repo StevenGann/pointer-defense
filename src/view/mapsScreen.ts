@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text, Texture, TextureSource } from 'pixi.js';
-import { CHROME, dottedLine, SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
+import { CHROME, dottedLine, drawScrollArrows, SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { levelName } from '../i18n/names.ts';
 import { isRtl, textX } from './direction.ts';
@@ -254,6 +254,7 @@ export class MapsScreenView {
 
     if (m.overflow) {
       SKIN.scrollTrack(this.scrollGfx, m.scrollbar);
+      drawScrollArrows(this.scrollGfx, m.scrollbar);
       SKIN.scrollThumb(this.scrollGfx, m.thumb, 'normal');
     }
 

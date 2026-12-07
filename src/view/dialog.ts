@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { SKIN, applySkinCaptionStyle, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, drawScrollArrows, plainScrollW, scrollArrowLen, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { ACHIEVEMENTS } from '../core/achievements.ts';
 import { getArtTexture } from './art.ts';
@@ -107,7 +107,8 @@ export class DialogView {
     }
   }
 
-  draw(model: DialogModel | null, l: Layout): void {
+  /** `px`, `py` is the pointer in layout pixels: the button under it is drawn hot. */
+  draw(model: DialogModel | null, l: Layout, px = -1, py = -1): void {
     const g = this.g;
     g.clear();
     if (!model) {
@@ -146,7 +147,7 @@ export class DialogView {
         t.text = '';
         continue;
       }
-      SKIN.push(g, b.rect, 'normal');
+      SKIN.push(g, b.rect, pointInRect(b.rect, px, py) ? 'hot' : 'normal');
       t.text = model.buttons[i].label;
       t.style.fill = PAL.text;
       t.position.set(b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2);
@@ -301,11 +302,12 @@ export function computeAchievementGrid(model: AchievementGridModel, client: Rect
   const scroll = Math.min(Math.max(0, model.scroll), maxScroll);
   const contentY = grid.y - scroll;
   // The scrollbar sits in the spare width right of the centred columns, so it never covers a tile.
-  const scrollbar: Rect = { x: contentX + contentW + 10, y: grid.y + 1, w: 8, h: Math.max(0, grid.h - 2) };
-  const trackH = scrollbar.h;
+  const scrollbar: Rect = { x: contentX + contentW + 10, y: grid.y + 1, w: plainScrollW(8), h: Math.max(0, grid.h - 2) };
+  const arrow = scrollArrowLen(scrollbar);
+  const trackH = scrollbar.h - arrow * 2;
   const thumbH = maxScroll > 0 ? Math.max(18, Math.round(trackH * (gridH / Math.max(1, gridContentH)))) : trackH;
   const thumbY = maxScroll > 0 ? Math.round((trackH - thumbH) * (scroll / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + arrow + thumbY, w: scrollbar.w, h: thumbH };
   const close: Rect = {
     x: window.x + window.w - ACH_PAD - ACH_BUTTON_W,
     y: window.y + window.h - ACH_PAD - ACH_BUTTON_H,
@@ -460,7 +462,8 @@ export class AchievementGridView {
     this.root.addChild(this.tooltipLayer);
   }
 
-  draw(model: AchievementGridModel | null, l: Layout): void {
+  /** `px`, `py` is the pointer in layout pixels: the button under it is drawn hot. */
+  draw(model: AchievementGridModel | null, l: Layout, px = -1, py = -1): void {
     const g = this.g;
     g.clear();
     if (!model) {
@@ -492,7 +495,7 @@ export class AchievementGridView {
     for (let i = 0; i < filters.length; i++) {
       const f = filters[i];
       // Every tab is a button; the active one is pressed in, the way a Win95 control shows state.
-      SKIN.push(g, f.rect, model.filter === f.value ? 'selected' : 'normal');
+      SKIN.push(g, f.rect, model.filter === f.value ? 'selected' : pointInRect(f.rect, px, py) ? 'hot' : 'normal');
       const t = this.filterTexts[i];
       t.style.fill = model.filter === f.value ? PAL.text : PAL.shadow;
       t.position.set(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2);
@@ -531,10 +534,11 @@ export class AchievementGridView {
 
     if (al.maxScroll > 0) {
       SKIN.scrollTrack(g, al.scrollbar);
+      drawScrollArrows(g, al.scrollbar);
       SKIN.scrollThumb(g, al.thumb, 'normal');
     }
 
-    SKIN.push(g, al.close, 'normal');
+    SKIN.push(g, al.close, pointInRect(al.close, px, py) ? 'hot' : 'normal');
     this.closeText.position.set(al.close.x + al.close.w / 2, al.close.y + al.close.h / 2);
     this.closeText.visible = true;
 
