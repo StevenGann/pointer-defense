@@ -737,9 +737,9 @@ function builderAirTiles(
 function builderAaPlan(params: PolicyParams): AaPlan {
   const aaFrom = numParam(params.aaFrom, 4);
   const aaEvery = Math.max(1, numParam(params.aaEvery, 3));
-  const aaBattery = Math.max(0, Math.floor(numParam(params.aaBattery, 3)));
-  const aaPairs = Math.max(0, Math.floor(numParam(params.aaPairs, 2)));
-  const share = numParam(params.aaShare, 0.4);
+  const aaBattery = Math.max(0, Math.floor(numParam(params.aaBattery, 5)));
+  const aaPairs = Math.max(0, Math.floor(numParam(params.aaPairs, 3)));
+  const share = numParam(params.aaShare, 0.8);
   const meshWalls = Math.max(0, Math.floor(numParam(params.meshWalls, 0)));
   return {
     required: (wave) => builderAaRequired(wave, aaFrom, aaEvery, aaBattery, aaPairs),
@@ -841,7 +841,7 @@ export function getPolicy(id: string): Policy {
 const DEFAULT_PARAMS: Record<string, PolicyParams> = {
   spread: { cps: 3, accuracy: 0.35, maxTier: 5, maxTowers: 45, coverage: 0 },
   clicker: { cps: 3, accuracy: 0.35 },
-  builder: { cps: 3, accuracy: 0.35, maxTier: 5, maxTowers: 45, coverage: 0, aaFrom: 4, aaEvery: 3, aaBattery: 3, aaPairs: 2, aaShare: 0.4, meshWalls: 0 },
+  builder: { cps: 3, accuracy: 0.35, maxTier: 5, maxTowers: 45, coverage: 0, aaFrom: 4, aaEvery: 3, aaBattery: 5, aaPairs: 3, aaShare: 0.8, meshWalls: 0 },
 };
 
 /** Merge the caller's params over the policy defaults, so a record is self-describing. */
