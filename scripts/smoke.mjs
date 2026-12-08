@@ -15939,7 +15939,7 @@ const pageText = (id) => pageById(id).body.join('\n');
   let complete = true;
   for (const id of THEME_ORDER) {
     const theme = THEMES[id];
-    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box', 'luna'].includes(theme.chrome)) complete = false;
+    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box', 'luna', 'aero'].includes(theme.chrome)) complete = false;
     if (typeof theme.colors.cursor !== 'number') complete = false;
     for (const k of METRIC_KEYS) {
       const v = theme.metrics[k];
