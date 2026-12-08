@@ -13,6 +13,12 @@ export const zh: Catalogue = {
   // Menu bar and its items.
   'menu.file': '文件',
   'menu.view': '查看',
+  'menu.view.textSize': '文字大小',
+  'menu.view.textSize100': '100%',
+  'menu.view.textSize125': '100%',
+  'menu.view.textSize150': '100%',
+  'menu.view.textSize200': '100%',
+  'shell.maps.count': '{n} 张地图',
   'menu.cheats': '作弊',
   'menu.help': '帮助',
   'menu.file.restart': '重新启动 Windows',

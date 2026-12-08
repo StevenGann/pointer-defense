@@ -17,6 +17,12 @@ export const uk: Catalogue = {
   // Menu bar.
   'menu.file': 'Файл',
   'menu.view': 'Вигляд',
+  'menu.view.textSize': 'Розмір тексту',
+  'menu.view.textSize100': '100%',
+  'menu.view.textSize125': '100%',
+  'menu.view.textSize150': '100%',
+  'menu.view.textSize200': '100%',
+  'shell.maps.count': '{n} карт',
   'menu.cheats': 'Чити',
   'menu.help': 'Довідка',
   'menu.file.restart': 'Перезапустити Windows',

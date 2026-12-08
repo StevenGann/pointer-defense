@@ -18,6 +18,12 @@ export const he: Catalogue = {
   // Menu-bar words and every File / View / Cheats / Help item.
   'menu.file': 'קובץ',
   'menu.view': 'תצוגה',
+  'menu.view.textSize': 'גודל טקסט',
+  'menu.view.textSize100': '100%',
+  'menu.view.textSize125': '100%',
+  'menu.view.textSize150': '100%',
+  'menu.view.textSize200': '100%',
+  'shell.maps.count': '{n} מפות',
   'menu.cheats': 'צ\'יטים',
   'menu.help': 'עזרה',
   'menu.file.restart': 'הפעל מחדש את Windows',

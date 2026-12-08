@@ -14,6 +14,12 @@ export const fr: Catalogue = {
   // Menu-bar words and every File / View / Cheats / Help item.
   'menu.file': 'Fichier',
   'menu.view': 'Affichage',
+  'menu.view.textSize': 'Taille du texte',
+  'menu.view.textSize100': '100 %',
+  'menu.view.textSize125': '100 %',
+  'menu.view.textSize150': '100 %',
+  'menu.view.textSize200': '100 %',
+  'shell.maps.count': '{n} cartes',
   'menu.cheats': 'Triches',
   'menu.help': 'Aide',
   'menu.file.restart': 'Redémarrer Windows',

@@ -485,6 +485,12 @@ export const ru = {
   // ── Menu ──────────────────────────────────────────────────────────────────────────────────
   'menu.file': 'Файл',
   'menu.view': 'Вид',
+  'menu.view.textSize': 'Размер текста',
+  'menu.view.textSize100': '100%',
+  'menu.view.textSize125': '100%',
+  'menu.view.textSize150': '100%',
+  'menu.view.textSize200': '100%',
+  'shell.maps.count': '{n} карт',
   'menu.cheats': 'Читы',
   'menu.help': 'Справка',
   'menu.file.restart': 'Перезагрузить Windows',
