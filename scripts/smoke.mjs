@@ -142,6 +142,7 @@ import { cheatsEnabled, setCheatsUnlocked, advanceKonami, KONAMI_SEQUENCE, SPAWN
 import { dashRects, offsetSegment, routeOffset } from '../src/view/route.ts';
 import { enemyDrawOrder, popupCloseHit, popupCloseRect, popupTitleH, popupWindowRect } from '../src/view/popupEnemy.ts';
 import { adCloseRect, wrapAdTip, adRewardLineY, adTipMaxWidth, adProgressRect, adProgressFillRect } from '../src/view/ad.ts';
+import { SurgeBannerView, surgeBannerPlan, surgeBannerText, surgeBannerRect, surgeBannerVariant, SURGE_BANNER_TICKS } from '../src/view/surgeBanner.ts';
 import {
   hatchSegments,
   lerpColor,
@@ -16191,6 +16192,74 @@ const pageText = (id) => pageById(id).body.join('\n');
   let stepsOk = true;
   for (const w of stepWaves) if (maxTailAt(w) !== tailBand(w)) stepsOk = false;
   check(stepsOk, 'the tail maximum steps at 20/45/80/125/180 and is flat between them');
+}
+
+// --- The surge announcement banner (docs/THEMED-WAVES.md "The announcement") ---------------------
+{
+  const s = createRunState();
+
+  // A surge wave start produces a banner plan; a normal wave start produces none.
+  const forced = surgeBannerPlan(10, s.surgeSeed);
+  check(forced !== null && forced.forced && forced.theme === 'grunt', 'banner: wave 10 (forced surge) produces a banner plan');
+  check(surgeBannerPlan(11, s.surgeSeed) === null, 'banner: wave 11 (normal wave) produces no banner plan');
+
+  // The banner shows the moment the surge wave starts and is gone after three seconds of ticks, no input.
+  const view = new SurgeBannerView('slide');
+  view.show(forced, 0);
+  check(view.visible(0), 'banner: visible the tick a surge wave starts');
+  check(view.visible(SURGE_BANNER_TICKS - 1), 'banner: still up just before three seconds');
+  check(!view.visible(SURGE_BANNER_TICKS), 'banner: gone after three seconds of ticks with no input');
+
+  // The forced wave-10 surge has no tail, so its text names no boss count.
+  check(!surgeBannerText(forced).includes('—'), 'banner: the forced wave-10 surge names no boss count');
+
+  // A surged wave names its theme and its boss count.
+  const breacher = { wave: 20, theme: 'breacher', creep: 'breacher', boss: 'breacher-boss', body: 18, tail: 2, forced: false, labelledOnly: false };
+  const text = surgeBannerText(breacher);
+  check(text.includes('SURGE') && text.includes('2') && text.includes('Ram'), `banner: a surged wave names theme and boss count (${text})`);
+
+  // Reduced motion selects the fade variant, not the slide.
+  check(surgeBannerVariant(true) === 'fade', 'banner: reduced motion selects the fade variant');
+  check(surgeBannerVariant(false) === 'slide', 'banner: no reduced motion selects the slide variant');
+
+  // A pointer press on the banner still reaches the tower underneath it (the banner takes no input).
+  const l = computeLayout(1280, 720);
+  const r = surgeBannerRect(l);
+  let placed = null;
+  for (let row = 0; row < ROWS && placed === null; row++) {
+    for (let col = 0; col < COLS && placed === null; col++) {
+      if (!canPlace(s, 'gun', col, row)) continue;
+      const px = l.board.x + (col + 0.5) * l.board.cell;
+      const py = l.board.y + (row + 0.5) * l.board.cell;
+      if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
+        placeTower(s, 'gun', col, row);
+        placed = { col, row, px, py };
+      }
+    }
+  }
+  check(placed !== null, 'banner: a tower sits under the banner');
+  if (placed !== null) {
+    check(towerAt(s, placed.col, placed.row) !== undefined, 'banner: a pointer press at the banner pixel still reaches the tower underneath');
+    check(hudControlAt(l, s, placed.px, placed.py) === null, 'banner: no HUD control swallows a press over the banner');
+    check(contextHelpHitAt(s, l, placed.px, placed.py).kind === 'tower', 'banner: context help resolves the tower, not the banner');
+  }
+}
+
+// --- The surge preview (docs/THEMED-WAVES.md "The announcement") ---------------------------------
+{
+  // One wave ahead of the forced wave-10 surge, the next-wave readout names the theme and carries its icon.
+  const s = createRunState();
+  s.wave = 9;
+  const l = computeLayout(1280, 720);
+  const right = computeRightPanel(l, s);
+  check(right.nextWave.icon !== null && right.nextWave.icon.kind === 'grunt', 'preview: the next-wave readout carries the surge theme icon');
+  check(right.nextWave.rows[0].startsWith('SURGE'), `preview: the next-wave readout names the surge theme (${right.nextWave.rows[0]})`);
+
+  // A normal wave's readout has no surge icon or name.
+  s.wave = 10;
+  const normal = computeRightPanel(l, s);
+  check(normal.nextWave.icon === null, 'preview: a normal wave carries no surge icon');
+  check(!normal.nextWave.rows.some((row) => row.startsWith('SURGE')), 'preview: a normal wave names no surge');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);
