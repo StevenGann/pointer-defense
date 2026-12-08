@@ -29,6 +29,10 @@ export interface Skin {
    */
   readonly inset: number;
 
+  /** The weight of caption text. Absent means the weight the caller gave its `Text` (bold). Aero
+   *  captions are regular weight (docs/THEMES-5.md). */
+  readonly captionWeight?: 'normal' | 'bold';
+
   // window
   frame(g: Graphics, r: Rect, active: boolean): void;
   caption(g: Graphics, r: Rect, title: string, active: boolean): void;
@@ -74,7 +78,12 @@ export interface Skin {
   // type
   font(role: 'body' | 'caption' | 'title' | 'mono' | 'small'): string;
   textColor(role: 'body' | 'dim' | 'inverse' | 'accent' | 'disabled'): number;
-  shadow(role: 'caption' | 'body'): { color: number; dx: number; dy: number } | null;
+  /** The colour of caption text, when it is not the `inverse` text colour. Aero's caption is black on
+   *  glass while its selected rows and hot menu words are white (docs/THEMES-5.md). */
+  captionTextColor?(): number;
+  /** The shadow behind text. `blur` is the blur radius in px; absent means a hard offset copy. A zero
+   *  offset with a blur is a glow. */
+  shadow(role: 'caption' | 'body'): { color: number; dx: number; dy: number; blur?: number } | null;
 
   // pointer
   cursor(kind: 'default' | 'point' | 'help', g: Graphics, x: number, y: number): void;

@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text, Texture, TextureSource } from 'pixi.js';
-import { CHROME, dottedLine, drawScrollArrows, SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
+import { paintedChrome, dottedLine, drawScrollArrows, SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { levelName } from '../i18n/names.ts';
 import { isRtl, textX } from './direction.ts';
@@ -185,17 +185,17 @@ export class MapsScreenView {
     this.titleText.text = t('shell.maps.title');
     // Luna's menu bar rides a little lower, so the heading drops 3 px to keep it from crowding the
     // menu band; the bevel styles keep their original 14 px offset (docs/THEMES-3.md).
-    const titleDy = CHROME === 'luna' ? 17 : 14;
+    const titleDy = paintedChrome() ? 17 : 14;
     // Luna has no accent-coloured headings: #316AC5 on the face reads as a hyperlink. The heading is
     // body text there and keeps the accent only in the bevel styles (docs/THEMES-3.md).
-    this.titleText.style.fill = CHROME === 'luna' ? SKIN.textColor('body') : PAL.accent;
+    this.titleText.style.fill = paintedChrome() ? SKIN.textColor('body') : PAL.accent;
     this.titleText.position.set(l.client.x + Math.floor(l.client.w / 2), l.client.y + titleDy);
 
     const m = mapGridMetrics(l.client, LEVELS.length, scroll);
 
     // Luna paints its own list: a single 1px #7F9DB9 field on white, below the static heading, with
     // no per-card panel behind the items (docs/THEMES-3.md). The bevel styles keep the board well.
-    if (CHROME === 'luna') SKIN.field(this.listGfx, m.view);
+    if (paintedChrome()) SKIN.field(this.listGfx, m.view);
 
     const key = l.client.x + ',' + l.client.y + ',' + l.client.w + ',' + l.client.h;
     if (key !== this.maskKey) {
@@ -219,9 +219,9 @@ export class MapsScreenView {
       const rect: Rect = { x, y, w: MAP_CARD_W, h: MAP_CARD_H };
       const hovered = hover === i;
       const selected = i === focus;
-      const lunaSelected = CHROME === 'luna' && selected;
+      const lunaSelected = paintedChrome() && selected;
 
-      if (CHROME !== 'luna') {
+      if (!paintedChrome()) {
         SKIN.surface(g, rect, 'raised', hovered ? 'hot' : undefined);
         if (selected) SKIN.focusRing(g, rect);
       } else if (selected) {
@@ -261,7 +261,7 @@ export class MapsScreenView {
     // Status bar: the focused map's name and the shipped map count. Luna's gallery is the screen whose
     // panes were empty decoration (docs/MAP-SELECT.md); the bevel styles keep their own empty panes so
     // Windows 95 stays pixel-identical.
-    if (CHROME === 'luna') {
+    if (paintedChrome()) {
       const sp = l.statusPanes;
       this.statusName.text = levelName(LEVELS[focus].id);
       const np = textX(sp.left, 'start', 4);

@@ -59,8 +59,9 @@ export interface Palette {
 /** Phase 3 reserved (docs/THEMES.md); empty for every theme this branch ships. */
 export interface EraRules {}
 
-/** The four chrome vocabularies: the Win95 bevel, DOS box-drawing, System 7 rules, Luna (docs/THEMES-3.md). */
-export type ChromeStyle = 'bevel' | 'rule' | 'box' | 'luna';
+/** The five chrome vocabularies: the Win95 bevel, DOS box-drawing, System 7 rules, Luna
+ *  (docs/THEMES-3.md) and Aero glass (docs/THEMES-5.md). */
+export type ChromeStyle = 'bevel' | 'rule' | 'box' | 'luna' | 'aero';
 
 /** The nine window measurements a theme supplies (docs/THEMES-2.md). */
 export interface ThemeMetrics {
@@ -155,18 +156,18 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
   win7: {
     id: 'win7',
     colors: {
-      desktop: 0x0a2a4a,
+      desktop: 0x1a66b0,
       face: 0xf0f0f0,
       light: 0xffffff,
       slight: 0xfafafa,
       highlight: 0xffffff,
-      shadow: 0xb0b0b0,
-      dark: 0x000000,
+      shadow: 0xa0a0a0,
+      dark: 0x696969,
       text: 0x000000,
       textDim: 0x8a8a8a,
-      title: 0x1f1f1f,
+      title: 0x4580c4,
       titleInverse: 0xffffff,
-      accent: 0x1f5f9f,
+      accent: 0x0066cc,
       tooltipFace: 0xf7f7f7,
       ok: 0x1a7f37,
       warn: 0x9a6700,
@@ -176,8 +177,8 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       cursor: 0xffffff,
     },
     font: "'Segoe UI', Tahoma, sans-serif",
-    chrome: 'bevel',
-    metrics: { titleH: 26, menuH: 22, statusH: 22, controlBoxW: 18, controlBoxH: 16, tabH: 20, listScrollW: 14, listHeaderH: 18, windowMargin: 16 },
+    chrome: 'aero',
+    metrics: { titleH: 22, menuH: 22, statusH: 22, controlBoxW: 29, controlBoxH: 19, tabH: 20, listScrollW: 16, listHeaderH: 18, windowMargin: 20 },
   },
   dos: {
     id: 'dos',
@@ -266,6 +267,15 @@ export const FONT_SIZE = {
  */
 export let CHROME: ChromeStyle = 'bevel';
 
+/**
+ * True on the two painted styles, Luna and Aero. They share one window model: a caption that spans
+ * the full window width, a client that meets the status bar with no gap, a padded menu band and a
+ * list drawn as a field with a selection row. How each surface is painted is the skin's job.
+ */
+export function paintedChrome(): boolean {
+  return CHROME === 'luna' || CHROME === 'aero';
+}
+
 /** The active caption face, separate from the body font (docs/THEMES-3.md). */
 export let CAPTION_FONT = THEMES.win95.font;
 /** The active caption gradient stops, or null when the style draws a flat bar. */
@@ -320,6 +330,7 @@ import {
   selColor,
   setLunaAtlasRenderer,
 } from './skins/luna.ts';
+import { aero7Skin, aeroTitleHaze, drawAeroBackdrop, drawAeroMainWindow } from './skins/aero7.ts';
 
 /**
  * The active skin (docs/THEMES-4.md). Swapped in place by `setTheme`; the DOS and System 7 themes keep
@@ -337,7 +348,7 @@ export function setTheme(id: ThemeId): void {
   CAPTION_FONT = THEMES[id].captionFont ?? THEMES[id].font;
   CAPTION = THEMES[id].caption ?? null;
   CAPTION_SHADOW = THEMES[id].captionShadow ?? null;
-  SKIN = id === 'winxp' ? lunaSkin : bevel95Skin;
+  SKIN = id === 'winxp' ? lunaSkin : id === 'win7' ? aero7Skin : bevel95Skin;
   WINDOW_INSET = SKIN.inset;
   rebuildLunaAtlas();
 }
@@ -400,13 +411,13 @@ export function computeLayout(vw: number, vh: number): Layout {
   const menu: Rect = { x: win.x + inset, y: win.y + inset + TITLE_H, w: win.w - inset * 2, h: MENU_H };
   // The client area ends at the top of the status bar. The bevel/box/rule chrome keeps a one-inset
   // gap there because its frame fills that band with the face colour, so the client's bottom edge
-  // must stop short of it. Luna's frame paints only the five outer strips and nothing in between, so
-  // its client has no such gap and butts directly against the status bar (docs/THEMES-3.md).
+  // must stop short of it. The painted styles (Luna, Aero) draw their own body edge, so their client
+  // has no such gap and butts directly against the status bar (docs/THEMES-3.md, docs/THEMES-5.md).
   const client: Rect = {
     x: win.x + inset,
     y: win.y + inset + TITLE_H + MENU_H,
     w: win.w - inset * 2,
-    h: win.h - inset * 2 - TITLE_H - MENU_H - STATUS_H - (CHROME === 'luna' ? 0 : inset),
+    h: win.h - inset * 2 - TITLE_H - MENU_H - STATUS_H - (paintedChrome() ? 0 : inset),
   };
   const status: Rect = { x: win.x + inset, y: win.y + win.h - inset - STATUS_H, w: win.w - inset * 2, h: STATUS_H };
 
@@ -522,7 +533,7 @@ export function menuItems(): readonly MenuItem[] {
 export function menuWordRects(menu: Rect): Rect[] {
   const out: Rect[] = [];
   const items = menuItems();
-  const luna = CHROME === 'luna';
+  const luna = paintedChrome();
   const pad = luna ? 7 : 0;
   if (isRtl()) {
     let x = menu.x + menu.w - (luna ? 0 : 6);
@@ -603,6 +614,10 @@ export interface WindowChromeGeom {
   titleFont?: string;
   /** The caption text shadow colour (Luna); absent means no shadow. */
   titleShadow?: number;
+  /** When set, `titleShadow` is a glow of this blur radius (px) with no offset (Aero). */
+  titleGlow?: number;
+  /** The caption text weight, when the style overrides the caller's (Aero is regular weight). */
+  titleWeight?: 'normal' | 'bold';
 }
 
 /** The title-bar control boxes, derived from one title bar so drawing and hit-testing agree. */
@@ -719,6 +734,9 @@ function drawArrowIcon(g: Graphics, x: number, y: number): void {
 
 export class ChromeView {
   readonly root = new Container();
+  /** The Aero desktop, behind the window. Redrawn only when the viewport size changes. */
+  private readonly backdrop = new Graphics();
+  private backdropKey = '';
   private readonly frame = new Graphics();
   private readonly glyphs = new Container();
   readonly arrowIcon = new Sprite();
@@ -727,7 +745,7 @@ export class ChromeView {
   private menuTexts: Text[];
 
   constructor() {
-    this.root.addChild(this.frame, this.glyphs);
+    this.root.addChild(this.backdrop, this.frame, this.glyphs);
     this.arrowIcon.anchor.set(0.5, 0.5);
     this.arrowIcon.visible = false;
     for (const s of this.controlGlyphs) {
@@ -769,12 +787,28 @@ export class ChromeView {
     const g = this.frame;
     g.clear();
 
-    if (CHROME === 'luna') {
-      const caption: Rect = { x: l.window.x, y: l.window.y, w: l.window.w, h: TITLE_H };
-      SKIN.frame(g, l.window, true);
-      SKIN.caption(g, caption, this.titleText.text, true);
-      const iconX = isRtl() ? caption.x + caption.w - 6 - 16 : caption.x + 6;
-      const iconY = caption.y + Math.floor((TITLE_H - 16) / 2);
+    // Aero: the desktop the glass shows through (docs/THEMES-5.md). The window margin is the same on
+    // all four sides, so the viewport is the window grown by its own offset.
+    const aero = CHROME === 'aero';
+    const backdropKey = aero ? `${l.window.x * 2 + l.window.w}x${l.window.y * 2 + l.window.h}` : '';
+    if (backdropKey !== this.backdropKey) {
+      this.backdropKey = backdropKey;
+      this.backdrop.clear();
+      if (aero) drawAeroBackdrop(this.backdrop, l.window.x * 2 + l.window.w + 2, l.window.y * 2 + l.window.h + 2);
+    }
+
+    if (paintedChrome()) {
+      // Luna's caption is TITLE_H tall at the window's top edge. Aero's glass runs from the top edge
+      // to the top of the body, which is the frame inset plus TITLE_H.
+      const caption: Rect = { x: l.window.x, y: l.window.y, w: l.window.w, h: aero ? WINDOW_INSET + TITLE_H : TITLE_H };
+      if (aero) {
+        drawAeroMainWindow(g, l.window, WINDOW_INSET, caption.h);
+      } else {
+        SKIN.frame(g, l.window, true);
+        SKIN.caption(g, caption, this.titleText.text, true);
+      }
+      const iconX = isRtl() ? caption.x + caption.w - (aero ? 9 : 6) - 16 : caption.x + (aero ? 9 : 6);
+      const iconY = caption.y + Math.floor((caption.h - 16) / 2);
       // The caption icon is the game's own favicon when the loader can reach it; the white arrow is
       // the fallback (docs/THEMES-3.md). The favicon fills its 32x32 viewBox, so it sits flush at
       // iconX/iconY, while the arrow glyph is inset within its box and needs the extra offset.
@@ -805,19 +839,27 @@ export class ChromeView {
         drawArrowIcon(g, iconX, iconY);
       }
 
-      this.titleText.style.fill = 0xffffff;
-      this.titleText.style.fontFamily = CAPTION_FONT;
-      if (CAPTION_SHADOW !== null) {
-        this.titleText.style.dropShadow = { color: CAPTION_SHADOW, alpha: 1, angle: Math.PI / 4, distance: Math.SQRT2, blur: 0 };
+      if (aero) {
+        applySkinCaptionStyle(this.titleText);
       } else {
-        this.titleText.style.dropShadow = false;
+        this.titleText.style.fill = 0xffffff;
+        this.titleText.style.fontFamily = CAPTION_FONT;
+        if (CAPTION_SHADOW !== null) {
+          this.titleText.style.dropShadow = { color: CAPTION_SHADOW, alpha: 1, angle: Math.PI / 4, distance: Math.SQRT2, blur: 0 };
+        } else {
+          this.titleText.style.dropShadow = false;
+        }
       }
       this.titleText.anchor.x = isRtl() ? 1 : 0;
-      this.titleText.position.set(
-        isRtl() ? iconX - 2 : iconX + 16 + 2,
-        caption.y + Math.floor(TITLE_H / 2),
-      );
-      drawControlButtons(g, this.controlGlyphs, caption, hoverTitle);
+      const titleX = isRtl() ? iconX - (aero ? 4 : 2) : iconX + 16 + (aero ? 4 : 2);
+      const titleY = caption.y + Math.floor(caption.h / 2);
+      this.titleText.position.set(titleX, titleY);
+      if (aero) {
+        const tw = textWidth(this.titleText.text, FONT_SIZE.body);
+        aeroTitleHaze(g, isRtl() ? titleX - tw : titleX, titleY, tw);
+      }
+      // Aero's strip is placed from the same title bar the pointer code hit-tests against.
+      drawControlButtons(g, this.controlGlyphs, aero ? computeWindowChromeGeom(l.window).titleBar : caption, hoverTitle);
     } else {
       frame(g, l.window, 'raised', PAL.face);
 
@@ -869,7 +911,7 @@ export class ChromeView {
     SKIN.menuBar(g, l.menu);
     this.syncMenuTexts();
     const rects = menuWordRects(l.menu);
-    const lunaMenu = CHROME === 'luna';
+    const lunaMenu = paintedChrome();
     for (let i = 0; i < rects.length; i++) {
       const r = rects[i];
       const hovered = i === hoverMenu;
@@ -885,7 +927,7 @@ export class ChromeView {
     // Client area: flat build and info panels flanking the sunken board well. The map gallery paints
     // its own Luna list on a flat face client (docs/THEMES-3.md), so the run screen's three columns
     // are skipped there.
-    if (gallery && CHROME === 'luna') {
+    if (gallery && paintedChrome()) {
       g.rect(l.client.x, l.client.y, l.client.w, l.client.h).fill(PAL.face);
     } else {
       g.rect(l.leftPanel.x, l.leftPanel.y, l.leftPanel.w, l.leftPanel.h).fill(PAL.face);
@@ -896,7 +938,7 @@ export class ChromeView {
     }
 
     // Status panes (sunken, 2px separators).
-    if (CHROME === 'luna') {
+    if (paintedChrome()) {
       // Luna: a face-coloured band with an etched top rule and etched pane separators, no blue
       // (docs/THEMES-3.md). The panes keep their 2px gaps, so the separator fills the gap.
       SKIN.panel(g, l.status);
@@ -949,10 +991,12 @@ export function drawScrollArrows(g: Graphics, track: Rect): void {
  */
 export function applySkinCaptionStyle(text: Text): void {
   text.style.fontFamily = SKIN.font('caption');
-  text.style.fill = SKIN.textColor('inverse');
+  text.style.fill = SKIN.captionTextColor ? SKIN.captionTextColor() : SKIN.textColor('inverse');
+  if (SKIN.captionWeight) text.style.fontWeight = SKIN.captionWeight;
   const sh = SKIN.shadow('caption');
   if (sh) {
-    text.style.dropShadow = { color: sh.color, alpha: 1, angle: Math.PI / 4, distance: Math.SQRT2, blur: 0 };
+    // Luna's 1,1 offset gives the same angle and distance as before: atan2(1, 1) and hypot(1, 1).
+    text.style.dropShadow = { color: sh.color, alpha: 1, angle: Math.atan2(sh.dy, sh.dx), distance: Math.hypot(sh.dx, sh.dy), blur: sh.blur ?? 0 };
   } else {
     text.style.dropShadow = false;
   }
@@ -983,4 +1027,5 @@ export {
   lunaHoverRing,
   lunaSkin,
   selColor,
+  aero7Skin,
 };

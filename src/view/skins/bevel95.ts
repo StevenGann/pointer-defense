@@ -2,6 +2,8 @@ import { Graphics, Sprite } from 'pixi.js';
 import type { Skin, State } from '../skin.ts';
 import {
   CHROME,
+  SKIN,
+  paintedChrome,
   CODE_FONT,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
@@ -29,6 +31,7 @@ import { textWidth } from '../metrics.ts';
 import { isRtl, mirrorX } from '../direction.ts';
 import { captionButtonTokens, computeLunaTitleControls, computeLunaWindowChromeGeom, drawLunaScrollbar, drawLunaWindowChrome, lunaSkin, selColor } from './luna.ts';
 import { chromeTexture } from '../chromeArt.ts';
+import { computeAeroTitleControls, computeAeroWindowChromeGeom, drawAeroControlStrip, drawAeroScrollbar, drawAeroWindowChrome } from './aero7.ts';
 
 /**
  * The Windows 95 renderer (docs/THEMES-4.md): four greys, 2 px, light top-left, dark bottom-right, no
@@ -88,13 +91,14 @@ export function ruleFrame(g: Graphics, r: Rect, raised: boolean, face: number): 
  * the bevel/box/rule styles ignore `field` and fall back to the sunken well they always drew.
  */
 export function frame(g: Graphics, r: Rect, kind: FrameKind, face: number = PAL.face): void {
-  if (CHROME === 'luna') {
+  if (paintedChrome()) {
+    // The active skin is Luna or Aero here; both read `kind`.
     if (kind === 'field') {
-      lunaSkin.field(g, r);
+      SKIN.field(g, r);
       return;
     }
     const hot = kind === 'raised' && face === PAL.highlight;
-    lunaSkin.surface(g, r, kind, hot ? 'hot' : undefined);
+    SKIN.surface(g, r, kind, hot ? 'hot' : undefined);
     return;
   }
   const raised = kind === 'raised';
@@ -105,9 +109,9 @@ export function frame(g: Graphics, r: Rect, kind: FrameKind, face: number = PAL.
 
 /** A raised or sunken frame around `r`, filled with `face`, dispatched on the theme's chrome style. */
 export function bevel(g: Graphics, r: Rect, raised: boolean, face: number = PAL.face): void {
-  if (CHROME === 'luna') {
+  if (paintedChrome()) {
     const hot = raised && face === PAL.highlight;
-    lunaSkin.surface(g, r, raised ? 'raised' : 'sunken', hot ? 'hot' : undefined);
+    SKIN.surface(g, r, raised ? 'raised' : 'sunken', hot ? 'hot' : undefined);
     return;
   }
   if (CHROME === 'box') boxFrame(g, r, raised, face);
@@ -172,6 +176,12 @@ function drawControlGlyph(g: Graphics, spr: Sprite, r: Rect, kind: 'help' | 'min
 
 export function drawControlButtons(g: Graphics, sprites: readonly Sprite[], title: Rect, hover?: 'help' | 'min' | 'max' | 'close' | null): void {
   const controls = computeTitleControls(title);
+  if (CHROME === 'aero') {
+    // Aero's caption buttons are one drawn strip; it has no art files and no help box.
+    for (let i = 0; i < sprites.length; i++) sprites[i].visible = false;
+    drawAeroControlStrip(g, controls, hover);
+    return;
+  }
   if (CHROME === 'luna') {
     const boxes: [Rect | null, 'min' | 'max' | 'close'][] = [
       [controls.minimize, 'min'],
@@ -257,6 +267,7 @@ export function computeTitleControls(title: Rect): TitleControls {
   if (CHROME === 'box') return computeBoxTitleControls(title);
   if (CHROME === 'rule') return computeRuleTitleControls(title);
   if (CHROME === 'luna') return computeLunaTitleControls(title);
+  if (CHROME === 'aero') return computeAeroTitleControls(title);
   return computeBevelTitleControls(title);
 }
 
@@ -268,6 +279,7 @@ function chromeTitleTextColor(): number {
 /** The pure geometry `drawWindowChrome` draws from, so the layout can be asserted without a renderer. */
 export function computeWindowChromeGeom(rect: Rect): WindowChromeGeom {
   if (CHROME === 'luna') return computeLunaWindowChromeGeom(rect);
+  if (CHROME === 'aero') return computeAeroWindowChromeGeom(rect);
   const titleBar: Rect = { x: rect.x + 2, y: rect.y + 2, w: rect.w - 4, h: TITLE_H };
   const controls = computeTitleControls(titleBar);
   return {
@@ -398,6 +410,7 @@ export function drawWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts
   if (CHROME === 'box') return drawBoxWindowChrome(g, rect);
   if (CHROME === 'rule') return drawRuleWindowChrome(g, rect);
   if (CHROME === 'luna') return drawLunaWindowChrome(g, rect, opts);
+  if (CHROME === 'aero') return drawAeroWindowChrome(g, rect, opts);
   return drawBevelWindowChrome(g, rect, opts);
 }
 
@@ -407,9 +420,9 @@ export function drawWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts
  */
 export function drawTabStrip(g: Graphics, rect: Rect, labels: readonly string[], active: number): TabRect[] {
   const tabs = computeTabStrip(rect, labels, active);
-  if (CHROME === 'luna') {
+  if (paintedChrome()) {
     for (const t of tabs) {
-      lunaSkin.tab(g, t, t.active ? 'selected' : 'normal');
+      SKIN.tab(g, t, t.active ? 'selected' : 'normal');
     }
     return tabs;
   }
@@ -430,13 +443,13 @@ export function drawTabStrip(g: Graphics, rect: Rect, labels: readonly string[],
  */
 export function drawListView(g: Graphics, field: Rect, columns: readonly ListColumn[], rowH: number, rowCount: number, selected: number, scroll: number): ListViewGeom {
   const geom = computeListView(field, columns, rowH, rowCount, scroll);
-  if (CHROME === 'luna') {
-    lunaSkin.field(g, geom.field);
-    lunaSkin.header(g, geom.header);
+  if (paintedChrome()) {
+    SKIN.field(g, geom.field);
+    SKIN.header(g, geom.header);
     const boundaries = [...geom.colX].sort((a, b) => a - b);
     for (let i = 1; i < boundaries.length; i++) {
       const sx = boundaries[i] - 1;
-      lunaSkin.separator(g, sx, geom.header.y + 1, geom.header.h - 2, true);
+      SKIN.separator(g, sx, geom.header.y + 1, geom.header.h - 2, true);
     }
     const usableW = geom.body.w - (geom.overflow ? LIST_SCROLL_W : 0);
     const rowX = isRtl() ? geom.body.x + LIST_SCROLL_W : geom.body.x;
@@ -444,7 +457,7 @@ export function drawListView(g: Graphics, field: Rect, columns: readonly ListCol
       const rowIdx = geom.firstRow + i;
       if (rowIdx >= rowCount) break;
       const ry = geom.body.y + i * rowH;
-      if (rowIdx === selected) lunaSkin.selection(g, { x: rowX, y: ry, w: usableW, h: rowH });
+      if (rowIdx === selected) SKIN.selection(g, { x: rowX, y: ry, w: usableW, h: rowH });
       else if (i % 2 === 1) g.rect(rowX, ry, usableW, rowH).fill(PAL.light);
     }
     if (geom.overflow) drawScrollbar(g, geom.scrollbar, geom.rowsVisible / rowCount, geom.scrollMax > 0 ? geom.firstRow / geom.scrollMax : 0, false);
@@ -475,6 +488,10 @@ export function drawListView(g: Graphics, field: Rect, columns: readonly ListCol
 export function drawScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number, hovered: boolean): void {
   if (CHROME === 'luna') {
     drawLunaScrollbar(g, rect, thumbFrac, thumbStart, hovered);
+    return;
+  }
+  if (CHROME === 'aero') {
+    drawAeroScrollbar(g, rect, thumbFrac, thumbStart, hovered);
     return;
   }
   if (CHROME === 'box') drawBoxScrollbar(g, rect, thumbFrac, thumbStart);
@@ -542,7 +559,7 @@ function drawRuleScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStar
 export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; filled?: boolean; mark?: Sprite }): void {
   const check = opts.check === true;
   const filled = opts.filled === true;
-  const size = CHROME === 'luna' ? 13 : CHROME === 'rule' ? 11 : 12;
+  const size = paintedChrome() ? 13 : CHROME === 'rule' ? 11 : 12;
   const box: Rect = {
     x: isRtl() ? r.x + r.w - size : r.x,
     y: r.y + Math.floor((r.h - size) / 2),
@@ -550,9 +567,9 @@ export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; fill
     h: size,
   };
 
-  if (CHROME === 'luna') {
+  if (paintedChrome()) {
     if (opts.mark) opts.mark.visible = false;
-    lunaSkin.checkbox(g, box, { check, filled });
+    SKIN.checkbox(g, box, { check, filled });
     return;
   }
 
@@ -604,11 +621,11 @@ export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; fill
 /** Draw the status bar: raised separators, a 1 px sunken groove at the top of each panel. Text is the caller's job. */
 export function drawStatusBar(g: Graphics, rect: Rect, widths: readonly number[]): StatusPanel[] {
   const panels = computeStatusBar(rect, widths);
-  if (CHROME === 'luna') {
-    for (const p of panels) lunaSkin.panel(g, p);
+  if (paintedChrome()) {
+    for (const p of panels) SKIN.panel(g, p);
     for (let i = 1; i < panels.length; i++) {
       const sx = panels[i].x;
-      lunaSkin.separator(g, sx, rect.y + 2, rect.h - 4, true);
+      SKIN.separator(g, sx, rect.y + 2, rect.h - 4, true);
     }
     return panels;
   }

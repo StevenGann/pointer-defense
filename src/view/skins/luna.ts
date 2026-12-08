@@ -237,11 +237,13 @@ export function lunaDisabledButton(g: Graphics, r: Rect): void {
 
 /** Luna's disabled-control text colour (docs/THEMES-3.md); `PAL.shadow` on the classic styles. */
 export function lunaDisabledText(): number {
+  if (CHROME === 'aero') return 0x838383; // 7.css `--w7-el-c-d` (docs/THEMES-5.md)
   return CHROME === 'luna' ? LUNA_DISABLED_TEXT : PAL.shadow;
 }
 
 /** The selection fill: Luna's accent blue, or the classic title navy elsewhere (docs/THEMES-3.md). */
 export function selColor(): number {
+  if (CHROME === 'aero') return 0x2a90ff; // 7.css selected row (docs/THEMES-5.md)
   return CHROME === 'luna' ? PAL.accent : PAL.title;
 }
 
@@ -445,7 +447,11 @@ function lunaCaption(g: Graphics, r: Rect): void {
 export function applyCaptionStyle(text: Text, geom: WindowChromeGeom): void {
   text.style.fill = geom.titleTextColor;
   text.style.fontFamily = geom.titleFont ?? FONT;
-  if (geom.titleShadow !== undefined) {
+  if (geom.titleWeight !== undefined) text.style.fontWeight = geom.titleWeight;
+  if (geom.titleShadow !== undefined && geom.titleGlow !== undefined) {
+    // Aero: a glow with no offset (docs/THEMES-5.md).
+    text.style.dropShadow = { color: geom.titleShadow, alpha: 1, angle: 0, distance: 0, blur: geom.titleGlow };
+  } else if (geom.titleShadow !== undefined) {
     text.style.dropShadow = { color: geom.titleShadow, alpha: 1, angle: Math.PI / 4, distance: Math.SQRT2, blur: 0 };
   } else {
     text.style.dropShadow = false;
