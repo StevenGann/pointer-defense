@@ -101,6 +101,7 @@ import { computeEditorLayout, editorExitAt, editorToolbarAt } from '../src/view/
 import { baseEnemyKind, BASTION_SHIELD_LAYERS, BASTION_SHIELD_LAYER_VALUE, createEnemy, enemyKillValue, ENEMY_STATS, ENEMY_KINDS, BOSS_KINDS, isBossKind, isBossVariant, isPopupEnemy, isFlyerKind, slowFactorFor, PACER_AURA_RADIUS, waveHpScale, waveValueScale, BREACHER_TURRET_RANGE, BREACHER_TURRET_DAMAGE, BREACHER_TURRET_INTERVAL_TICKS, CARRIER_BROOD_COUNT, CARRIER_BROOD_INTERVAL_TICKS, CARRIER_BROOD_SCATTER_TICKS, CARRIER_DEATH_BROOD_COUNT, DREADNOUGHT_PLATING, DREADNOUGHT_SLOW_RESIST, WIRECUTTER_EMP_RADIUS, WIRECUTTER_EMP_TICKS, RAM_TOWER_DPS, RAM_TURRET_DAMAGE, RAM_TURRET_RANGE } from '../src/core/enemies.ts';
 import { missileSeed, AA_SALVO_COUNT, CANNON_SHELL_SPEED } from '../src/core/projectiles.ts';
 import { rngNext } from '../src/core/rng.ts';
+import { surgeChance, surgePlan, surgeSequence } from '../src/core/surges.ts';
 import { spawnAd, dismissAd, AD_W, AD_H, AD_LIFETIME_TICKS, AD_KINDS, AD_DEFRAG_SALVAGE_PCT, AD_AUTOUPDATE_DAMAGE_MULT, AD_TIMEZONE_SPEED_MULT, AD_SCREENSAVER_DAMAGE } from '../src/core/ads.ts';
 import { AD_TIPS } from '../src/content/adTips.ts';
 import {
@@ -16131,6 +16132,65 @@ const pageText = (id) => pageById(id).body.join('\n');
       ? 'themes 4: source scan is clean outside src/view/skins/'
       : `themes 4: source scan offenders (${offenders.join('; ')})`,
   );
+}
+
+// --- Surges (docs/THEMED-WAVES.md §"Tests") ------------------------------------------------------
+{
+  check(surgeChance(0) === 0, `surgeChance(0) = ${surgeChance(0)}`);
+  check(surgeChance(1) === 0.05, `surgeChance(1) = ${surgeChance(1)}`);
+  check(surgeChance(10) === 0.5, `surgeChance(10) = ${surgeChance(10)}`);
+  check(surgeChance(30) === 0.5, `surgeChance(30) = ${surgeChance(30)}`);
+
+  // No surge before wave 10, and wave 10 is a forced, labelled Grunt surge, for twenty seeds.
+  let early = true;
+  let tenth = true;
+  for (let seed = 0; seed < 20; seed++) {
+    for (let w = 1; w <= 9; w++) if (surgePlan(w, seed, 10) !== null) early = false;
+    const p = surgePlan(10, seed, 0);
+    if (!p || !p.forced || !p.labelledOnly || p.theme !== 'grunt' || p.body !== 0 || p.tail !== 0) tenth = false;
+  }
+  check(early, 'no surge before wave 10 for twenty seeds');
+  check(tenth, 'wave 10 is a forced, labelled Grunt surge for twenty seeds');
+
+  // A hundred-wave sequence from one seed is identical twice; two seeds differ.
+  const seqA = surgeSequence(12345, 1, 100);
+  const seqB = surgeSequence(12345, 1, 100);
+  check(JSON.stringify(seqA) === JSON.stringify(seqB), 'the same seed produces the same hundred-wave surge sequence');
+  const waves1 = surgeSequence(1, 1, 100).map((p) => p.wave).join(',');
+  const waves2 = surgeSequence(2, 1, 100).map((p) => p.wave).join(',');
+  check(waves1 !== waves2, 'two seeds produce different hundred-wave surge sequences');
+
+  // Body, tail and cap invariants across five seeds' full hundred waves.
+  let bodyOk = true;
+  let tailOk = true;
+  let capOk = true;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    for (const p of surgeSequence(seed, 1, 100)) {
+      if (!p.labelledOnly && (p.body < 8 || !ENEMY_KINDS.includes(p.creep))) bodyOk = false;
+      if (p.tail > Math.floor(Math.sqrt(p.wave / 5))) tailOk = false;
+      if ((p.boss === null) !== (p.tail === 0)) tailOk = false;
+      if (p.body + p.tail > WAVE_ENEMY_CAP) capOk = false;
+    }
+  }
+  check(bodyOk, 'every surge body is one creep kind of at least 8');
+  check(tailOk, 'tail never exceeds floor(sqrt(wave/5)) and is 0 exactly when the boss has not unlocked');
+  check(capOk, 'body plus tail never exceeds WAVE_ENEMY_CAP');
+
+  // The tail maximum steps at waves 20/45/80/125/180 and is flat between them: scan many seeds per
+  // wave (deterministic) and observe the largest tail, which equals floor(sqrt(wave/5)).
+  const maxTailAt = (wave) => {
+    let max = 0;
+    for (let seed = 0; seed < 2000; seed++) {
+      const plan = surgePlan(wave, seed, 10);
+      if (plan) max = Math.max(max, plan.tail);
+    }
+    return max;
+  };
+  const tailBand = (wave) => (wave < 20 ? 1 : wave < 45 ? 2 : wave < 80 ? 3 : wave < 125 ? 4 : wave < 180 ? 5 : 6);
+  const stepWaves = [12, 19, 20, 44, 45, 79, 80, 124, 125, 179, 180, 200];
+  let stepsOk = true;
+  for (const w of stepWaves) if (maxTailAt(w) !== tailBand(w)) stepsOk = false;
+  check(stepsOk, 'the tail maximum steps at 20/45/80/125/180 and is flat between them');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);
