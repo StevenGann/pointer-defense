@@ -17,7 +17,7 @@
 
 import type { RunState } from '../core/state.ts';
 import { currentPath, exitTile, overclockCap, spawnTile, towerAt } from '../core/state.ts';
-import { TOWER_STATS, isTowerUnlocked, upgradeCost, type TowerKind } from '../core/towers.ts';
+import { TOWER_STATS, isTowerUnlocked, isTowerKind, upgradeCost, type TowerKind } from '../core/towers.ts';
 import { isPopupEnemy, radiusOf } from '../core/enemies.ts';
 import { buildField, isSealed, pathTiles } from '../core/pathfield.ts';
 import { COLS, ROWS, tileAt, type Tile } from '../core/grid.ts';
@@ -71,6 +71,27 @@ export interface Policy {
 /** Read a numeric policy parameter, falling back to `dflt` when absent or not a number. */
 function numParam(v: number | string | undefined, dflt: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : dflt;
+}
+
+/**
+ * The damage tower kinds. A `builder` `onlyKind` run remaps every damage tower the policy builds to
+ * this one kind; the maze (the gun walls of `WALL_PLANS`), the AA battery and every support tower
+ * (frost, beacon, repair) are left exactly as the builder places them today. `gun`, `cannon`, `taser`
+ * and `laser` are the damage kinds; `frost` is support (slow) and `aa` is air defence, so neither is
+ * a legal `onlyKind`.
+ */
+const DAMAGE_KINDS: ReadonlySet<TowerKind> = new Set(['gun', 'cannon', 'taser', 'laser']);
+
+function isDamageKind(kind: TowerKind): boolean {
+  return DAMAGE_KINDS.has(kind);
+}
+
+/** The `onlyKind` builder param as a TowerKind, or null when unset, empty or not a damage kind. */
+function onlyKindParam(params: PolicyParams): TowerKind | null {
+  const v = params.onlyKind;
+  if (typeof v !== 'string' || v === '') return null;
+  if (!isTowerKind(v)) return null;
+  return DAMAGE_KINDS.has(v) ? v : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -517,15 +538,28 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
   const maxTier = numParam(params.maxTier, 5);
   const maxTowers = numParam(params.maxTowers, 45);
   const coverage = numParam(params.coverage, 0) > 0;
+  const onlyKind = onlyKindParam(params);
   const plan = WALL_PLANS[s.levelId] ?? WALL_PLANS['open-field'];
-  const gunCost = TOWER_STATS.gun.cost;
   const wave = s.wave + 1; // the wave about to start, exactly as the harness passes into buildPhase
 
   if (ctx.stage === 'maze') {
-    if (ctx.wallIdx < plan.length && s.towers.length < maxTowers && s.economy.salvage >= gunCost) {
+    // The maze walls are damage towers: with an `onlyKind` target they are built from that kind
+    // instead of guns, at the same tiles in the same order. The unlock wave and the higher cost are
+    // both part of what is being measured, so a wall the policy cannot yet place is waited for and
+    // never silently downgraded to a gun.
+    const placeKind = onlyKind ?? 'gun';
+    if (
+      ctx.wallIdx < plan.length &&
+      s.towers.length < maxTowers &&
+      isTowerUnlocked(placeKind, s.wave) &&
+      s.economy.salvage >= TOWER_STATS[placeKind].cost
+    ) {
       const t = plan[ctx.wallIdx];
       ctx.wallIdx++;
-      return { type: 'place', kind: 'gun', col: t.col, row: t.row };
+      return { type: 'place', kind: placeKind, col: t.col, row: t.row };
+    }
+    if (onlyKind && ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
+      return null; // maze walls still wanted but locked or unaffordable — wait for the next wave
     }
     ctx.stage = 'upgrade';
   }
@@ -567,15 +601,19 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
         ctx.skip.add('aa');
         continue;
       }
-      const tile = tileForKind(s, currentPath(s), kind);
+      // A damage specialist (laser/taser/cannon) becomes `onlyKind` when one is set; the roster slot
+      // it fills is still counted under its own kind so the wave targets stay identical. Support
+      // (frost/beacon) and AA are never remapped.
+      const placeKind = onlyKind && isDamageKind(kind) ? onlyKind : kind;
+      const tile = tileForKind(s, currentPath(s), placeKind);
       if (!tile) {
         ctx.skip.add(kind);
         continue;
       }
-      if (s.economy.salvage < TOWER_STATS[kind].cost) break;
+      if (s.economy.salvage < TOWER_STATS[placeKind].cost) break;
       ctx.counts[kind] = (ctx.counts[kind] ?? 0) + 1;
-      if (kind === 'frost' || kind === 'beacon') ctx.pendingUpgrade = { col: tile.col, row: tile.row };
-      return { type: 'place', kind, col: tile.col, row: tile.row };
+      if (placeKind === 'frost' || placeKind === 'beacon') ctx.pendingUpgrade = { col: tile.col, row: tile.row };
+      return { type: 'place', kind: placeKind, col: tile.col, row: tile.row };
     }
     ctx.stage = 'coverage';
   }
@@ -585,9 +623,12 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
       const path = currentPath(s);
       if (coverage || path.length < 30) {
         const reserve = futureSpecialistSlots(ctx.counts);
-        if (s.towers.length + reserve < maxTowers && s.economy.salvage >= gunCost) {
-          const tile = chooseCoverageTile(s, path);
-          if (tile) return { type: 'place', kind: 'gun', col: tile.col, row: tile.row };
+        // Coverage guns are damage towers, so they follow `onlyKind` (defaulting to gun). The maze
+        // itself is not part of this question and stays the gun wall it is today.
+        const placeKind = onlyKind ?? 'gun';
+        if (s.towers.length + reserve < maxTowers && s.economy.salvage >= TOWER_STATS[placeKind].cost) {
+          const tile = tileForKind(s, path, placeKind);
+          if (tile) return { type: 'place', kind: placeKind, col: tile.col, row: tile.row };
         }
       }
     }

@@ -50,6 +50,8 @@ export interface RunRecord {
   wallClockMs: number;
   wrecks: number;
   surges: { wave: number; theme: string; body: number; tail: number }[];
+  /** Count of towers of each kind still standing when the run ended. */
+  towerMix: Record<string, number>;
 }
 
 export interface RunTask {
@@ -198,6 +200,9 @@ export function runOne(task: RunTask): RunRecord {
   const waveReached = s.wave;
   const totalKills = s.economy.kills.tower + s.economy.kills.pointer;
 
+  const towerMix: Record<string, number> = {};
+  for (const t of s.towers) towerMix[t.kind] = (towerMix[t.kind] ?? 0) + 1;
+
   return {
     map: task.mapId,
     policy: policy.id,
@@ -218,5 +223,6 @@ export function runOne(task: RunTask): RunRecord {
     wallClockMs,
     wrecks: s.wrecks,
     surges,
+    towerMix,
   };
 }
