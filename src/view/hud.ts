@@ -1,11 +1,13 @@
 import { towerName, enemyName, pointerName, modifierName } from '../i18n/names.ts';
-import { Container, Graphics, Sprite, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { SKIN, applySkinCaptionStyle, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, lunaDisabledText, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { getArtTexture } from './art.ts';
 import { canAfford, POINTER_KILL_BONUS } from '../core/economy.ts';
 import { formatNumber } from '../core/format.ts';
 import { BUFF_NAMES, buffSecondsLeft, hasUpgrade, revealedUpgrades, upgradeBuff } from '../core/upgrades.ts';
 import { clickDamage, comboMultiplier, critChance, overclockCeiling, pointerUpgradeState } from '../core/pointer.ts';
-import { autoWaveStatus, canCycleLevel, currentPath, cursorMaintenanceStatus, isFinalWave, noBuildActive, NO_BUILD_MESSAGE, overclockCap, pointerDamageMult, selectedTower, STARTING_INTEGRITY, synergyLayout, synergyRange, towerCost, towerUnlocked, type RunState } from '../core/state.ts';
+import { autoWaveStatus, canCycleLevel, currentPath, cursorMaintenanceStatus, isFinalWave, nextWaveSurge, noBuildActive, NO_BUILD_MESSAGE, overclockCap, pointerDamageMult, selectedTower, STARTING_INTEGRITY, synergyLayout, synergyRange, towerCost, towerUnlocked, type RunState } from '../core/state.ts';
+import type { EnemyKind } from '../core/enemies.ts';
 import { AA_MIN_CLUSTER } from '../core/synergy.ts';
 
 import {
@@ -189,6 +191,8 @@ export interface InfoSection {
   rect: Rect;
   title: string;
   rows: string[];
+  /** The surge theme's enemy icon, drawn at the leading edge of `rows[icon.row]` (see computeRightPanel). */
+  icon?: { kind: EnemyKind; row: number } | null;
 }
 
 /** The pointer's own section: title, three info rows, the upgrade button and the Override box. */
@@ -381,6 +385,9 @@ const SECTION_PAD_TOP = 6;
 const SECTION_PAD_BOTTOM = 6;
 const SECTION_GAP = 6;
 
+/** The surge theme's enemy icon, drawn at the leading edge of the preview row. */
+export const SURGE_ICON_PX = 14;
+
 function infoSectionHeight(rows: number): number {
   return SECTION_PAD_TOP + SECTION_TITLE_H + rows * SECTION_ROW_H + SECTION_PAD_BOTTOM;
 }
@@ -412,10 +419,16 @@ export function computeRightPanel(l: Layout, s: RunState): RightPanelLayout {
   const typeBoss = typeBossKindForWave(wave);
   if (typeBoss) composition.unshift(t('hud.compositionBoss', { name: enemyName(typeBoss) }));
 
+  // A surge wave announces its theme one wave ahead (docs/THEMED-WAVES.md "The announcement"): the
+  // row carries the theme's name and its enemy icon is drawn at that row's leading edge.
+  const surge = nextWaveSurge(s);
+  if (surge) composition.unshift(t('hud.surge.preview', { theme: enemyName(surge.creep) }));
+
   const nextWave: InfoSection = {
     rect: { x, y, w, h: infoSectionHeight(composition.length) },
     title: t('hud.nextWaveTitle'),
     rows: composition,
+    icon: surge ? { kind: surge.creep, row: 0 } : null,
   };
   y += nextWave.rect.h + SECTION_GAP;
 
@@ -746,6 +759,7 @@ export class HudView {
   private readonly killsTitle = makeText(t('hud.killsTitle'), true);
   private readonly killsRows: Text[] = [makeText(''), makeText(''), makeText('')];
   private readonly comboText = makeText('', true);
+  private readonly surgeIcon = new Sprite();
   private readonly pointerTitle = makeText(t('hud.pointerTitle'), true);
   private readonly pointerRows: Text[] = [makeText(''), makeText(''), makeText(''), makeText(''), makeText(''), makeText('')];
   private readonly globalTitle = makeText(t('hud.globalUpgradesTitle'), true);
@@ -755,6 +769,9 @@ export class HudView {
     this.statusPerf.anchor.set(1, 0.5);
     this.towerButtons = TOWER_KINDS.map(() => makeText(''));
     this.root.addChild(this.g, this.checks);
+    this.surgeIcon.anchor.set(0.5, 0.5);
+    this.surgeIcon.visible = false;
+    this.root.addChild(this.surgeIcon);
     for (const t of [
       this.statusHint,
       this.statusWave,
@@ -1218,6 +1235,7 @@ export class HudView {
     }
 
     this.drawInfoSection(g, this.nextWaveTitle, this.nextWaveRows, rp.nextWave);
+    this.drawSurgeIcon(rp.nextWave);
     this.drawInfoSection(g, this.killsTitle, this.killsRows, rp.kills);
 
     // POINTER: the pointer's home — stage, click damage, overclock, crits, the upgrade and Override.
@@ -1280,13 +1298,32 @@ export class HudView {
     title.position.set(tp.x, rect.y + SECTION_PAD_TOP + SECTION_TITLE_H / 2);
     for (let i = 0; i < rows.length; i++) {
       rows[i].text = i < section.rows.length ? section.rows[i] : '';
-      const rp = textX(rect, 'start');
+      // The surge row is indented past its enemy icon so the name never overprints the art.
+      const icon = section.icon && section.icon.row === i ? section.icon : null;
+      const rp = textX(rect, 'start', icon ? 6 + SURGE_ICON_PX + 2 : 6);
       rows[i].anchor.x = rp.anchor;
       rows[i].position.set(
         rp.x,
         rect.y + SECTION_PAD_TOP + SECTION_TITLE_H + i * SECTION_ROW_H + SECTION_ROW_H / 2,
       );
     }
+  }
+
+  /** The surge theme's enemy icon, at the leading edge of its preview row (docs/THEMED-WAVES.md). */
+  private drawSurgeIcon(section: InfoSection): void {
+    if (!section.icon) {
+      this.surgeIcon.visible = false;
+      return;
+    }
+    const tex = getArtTexture(section.icon.kind, SURGE_ICON_PX);
+    this.surgeIcon.texture = tex ?? Texture.EMPTY;
+    this.surgeIcon.visible = true;
+    const cy = section.rect.y + SECTION_PAD_TOP + SECTION_TITLE_H + section.icon.row * SECTION_ROW_H + SECTION_ROW_H / 2;
+    // The icon sits at the leading edge (6 px in), mirrored with the writing direction.
+    const iconX = isRtl() ? section.rect.x + section.rect.w - 6 - SURGE_ICON_PX / 2 : section.rect.x + 6 + SURGE_ICON_PX / 2;
+    this.surgeIcon.position.set(iconX, cy);
+    this.surgeIcon.width = SURGE_ICON_PX;
+    this.surgeIcon.height = SURGE_ICON_PX;
   }
 
   private drawModal(s: RunState, l: Layout, px: number, py: number): void {

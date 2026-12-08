@@ -24,6 +24,7 @@ import {
 } from '../core/state.ts';
 import { levelById, type Level } from '../core/levels.ts';
 import { WAVE_COUNT } from '../core/waves.ts';
+import { surgePlanAt } from '../core/surges.ts';
 import { TICK_HZ } from '../core/time.ts';
 import { defaultProfile } from '../core/save.ts';
 import { getPolicy, resolveParams, type BuildAction, type Policy, type PolicyContext, type PolicyParams, type TickAction } from './policies.ts';
@@ -47,6 +48,8 @@ export interface RunRecord {
   peakBoardValue: number;
   wavesCalledEarly: number;
   wallClockMs: number;
+  wrecks: number;
+  surges: { wave: number; theme: string; body: number; tail: number }[];
 }
 
 export interface RunTask {
@@ -157,6 +160,7 @@ export function runOne(task: RunTask): RunRecord {
 
   const integrityAtWave: number[] = [];
   const leaksByKind: Record<string, number> = {};
+  const surges: RunRecord['surges'] = [];
   let peakBoardValue = boardValue(s);
   const t0 = performance.now();
   let ended: RunRecord['ended'] = 'wave-cap';
@@ -169,6 +173,9 @@ export function runOne(task: RunTask): RunRecord {
     integrityAtWave.push(s.integrity);
 
     if (!startWave(s)) break;
+
+    const plan = surgePlanAt(s.wave, s.surgeSeed);
+    if (plan) surges.push({ wave: plan.wave, theme: plan.theme, body: plan.body, tail: plan.tail });
 
     runWavePhase(s, policy, ctx, params, leaksByKind);
     peakBoardValue = Math.max(peakBoardValue, boardValue(s));
@@ -209,5 +216,7 @@ export function runOne(task: RunTask): RunRecord {
     peakBoardValue,
     wavesCalledEarly: s.earlyCalls,
     wallClockMs,
+    wrecks: s.wrecks,
+    surges,
   };
 }

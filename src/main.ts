@@ -32,7 +32,7 @@ import {
 import { advanceKonami, cheatsEnabled, KONAMI_SEQUENCE, setCheatsUnlocked, SPAWN_KINDS, spawnKindLabel } from './core/cheats.ts';
 import { LEVELS, type Level } from './core/levels.ts';
 import { dailyAvailable, dailyDate, dailyFor, dailyMenuLabel, DAILY_WAVES } from './core/daily.ts';
-import { addSeenEnemies, checkProfileAchievements, effectiveUiScale, loadProfile, saveProfile, SPEC_KINDS, type Profile, type RunOutcome, type SpecKind, type UiScale } from './core/save.ts';
+import { addSeenEnemies, checkProfileAchievements, effectiveUiScale, loadProfile, prefersReducedMotion, saveProfile, SPEC_KINDS, type Profile, type RunOutcome, type SpecKind, type UiScale } from './core/save.ts';
 import { clearRunSave, loadRunSave, saveRun } from './core/runsave.ts';
 import { appendDailyRun, appendRun, bestByMap, buildRunRecord, runTotals } from './core/runs.ts';
 import { readRememberedMap, rememberMap } from './core/mapSave.ts';
@@ -42,6 +42,7 @@ import { unlockAchievement } from './steam.ts';
 import { ChromeView, computeLayout, devicePointToLogical, FONT, PAL, pixelToWorld, pointInRect, scrollArrowLen, setSkinRenderer, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
+import { SurgeBannerView, surgeBannerPlan, surgeBannerVariant } from './view/surgeBanner.ts';
 import { paletteTooltipLines, TooltipView, towerTooltipLines } from './view/tooltip.ts';
 import { computeUpgradesLayout, upgradeRowBuyable, upgradesHitAt, pressUpgradesOk, UpgradesSession, globalUpgradeTooltipLines, UpgradesView } from './view/upgrades.ts';import { BUFF_LINES, buyUpgrade, GLOBAL_UPGRADES, type UpgradeId } from './core/upgrades.ts';
 import {
@@ -227,6 +228,7 @@ let bossBars: BossBarView;
 let hud: HudView;
 let ad: AdView;
 let trayView: TrayView;
+let surgeBanner: SurgeBannerView;
 let numbers: FloatingNumbersView;
 let menuView: MenuView;
 let dialogView: DialogView;
@@ -256,6 +258,7 @@ function buildViews(): void {
   hud = new HudView();
   ad = new AdView();
   trayView = new TrayView();
+  surgeBanner = new SurgeBannerView(surgeBannerVariant(prefersReducedMotion()));
   numbers = new FloatingNumbersView();
   menuView = new MenuView();
   dialogView = new DialogView();
@@ -295,6 +298,7 @@ function viewRoots(): Container[] {
     numbers.root,
     bossBars.root,
     hud.root,
+    surgeBanner.root,
     helpView.root,
     restoreView.root,
     upgradesView.root,
@@ -2292,9 +2296,12 @@ function drainEvents(): void {
       case 'popupEscaped':
         hud.showNotice(t('shell.notice.popupEscaped'));
         break;
-      case 'waveStarted':
+      case 'waveStarted': {
         sfx.play('waveStart');
+        const plan = surgeBannerPlan(ev.wave, state.surgeSeed);
+        if (plan) surgeBanner.show(plan, state.tick);
         break;
+      }
       case 'waveCleared':
         sfx.play('waveClear');
         break;
@@ -2311,6 +2318,11 @@ function drainEvents(): void {
         sfx.play('gun');
         break;
       case 'towerOffline':
+        effects.addHitSpark(ev.x, ev.y);
+        sfx.play('cannon');
+        break;
+      case 'towerWrecked':
+        effects.addBurst(ev.x, ev.y, 1.2);
         effects.addHitSpark(ev.x, ev.y);
         sfx.play('cannon');
         break;
@@ -2469,6 +2481,7 @@ app.ticker.add((ticker) => {
     );
     pmark('ad', () => ad.draw(state));
     pmark('tray', () => trayView.draw(state));
+    surgeBanner.draw(state, layout);
     helpView.draw(helpSession, profile, mouse.hover.x, mouse.hover.y, state.clock);
     if (helpSession.open && helpSession.navTab === 'search') {
       const shl = computeHelpLayout(helpSession.x, helpSession.y, helpSession.navW);
@@ -2518,6 +2531,7 @@ app.ticker.add((ticker) => {
   numbers.root.visible = running;
   bossBars.root.visible = running;
   hud.root.visible = running;
+  surgeBanner.root.visible = running;
   helpView.root.visible = running && helpSession.open;
   recordsView.root.visible = recordsSession.open;
   restoreView.root.visible = running && restoreSession.open;

@@ -40,6 +40,8 @@ export interface RunRecord {
   durationTicks: number;
   outcome: RunOutcome;
   victory: boolean;
+  /** Towers the Ram wrecked this run (permanent loss). */
+  wrecks: number;
   /** The daily's date and seed, carried only on a daily record (docs/DAILY.md). */
   dailyDate?: string;
   dailySeed?: number;
@@ -356,6 +358,9 @@ function parseRunRecord(value: unknown): RunRecord | null {
   if (wave === null || clearedWaves === null || integrity === null || pointerStage === null || salvage === null || durationTicks === null) {
     return null;
   }
+  // Wrecks shipped after the record's first version; a record without it predates the field.
+  const wrecks = o.wrecks === undefined ? 0 : nonNegInt(o.wrecks);
+  if (wrecks === null) return null;
   const outcome: RunOutcome | null =
     o.outcome === 'victory' || o.outcome === 'defeat' || o.outcome === 'reboot' || o.outcome === 'daily' ? o.outcome : null;
   if (outcome === null) return null;
@@ -381,6 +386,7 @@ function parseRunRecord(value: unknown): RunRecord | null {
     outcome,
     // Derived from the outcome, never trusted from storage, so the two can never disagree.
     victory: outcome === 'victory',
+    wrecks,
     ...(dailyDate !== undefined ? { dailyDate } : {}),
     ...(dailySeed !== undefined ? { dailySeed } : {}),
   };

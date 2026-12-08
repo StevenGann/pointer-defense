@@ -59,6 +59,7 @@ import { FLYER_OFF_KIND_DAMAGE,
   synergyRange,
   damageWall,
   rebuildField,
+  wreckMarkedTowerIds,
 } from '../src/core/state.ts';
 import { TOWER_STATS, TOWER_KINDS, TOWER_UNLOCK_WAVE, towerUnlockWave, isTowerUnlocked, effectiveStats, upgradeCost, createTower, sellValue, wallMaxHp, wallBlocksFlyers, isGateLocked, isToggleGate, isRepairing, isOffline, isEmpDisabled, isDown, hasBranches, recomputeAuras, repairCost, repairDurationTicks, TOGGLE_LOCK_TICKS, CURSOR_REPAIR_THRESHOLD, cursorRadius, cursorClickRate, cursorClickIntervalTicks, cursorClickDamageFactor, isFullyUpgraded, repairHealingCount, repairHealTargets, isMinesweeper, isMortar, MINE_INTERVAL_TICKS, MINE_ARM_TICKS, MINE_EXPIRE_TICKS, MINE_LIVE_CAP, MINE_DAMAGE, MINE_BLAST_RADIUS, CURSOR_CLICK_DAMAGE_FACTOR, repairHealRate, repairRadius, MAX_TIER, TIERS, kindMaxTier, COMBAT_KINDS, BRANCH_TIER } from '../src/core/towers.ts';
 import { killReward, waveClearBonus } from '../src/core/economy.ts';
@@ -98,9 +99,10 @@ import {
   replaceLibraryMap,
 } from '../src/core/editorstore.ts';
 import { computeEditorLayout, editorExitAt, editorToolbarAt } from '../src/view/editor.ts';
-import { baseEnemyKind, BASTION_SHIELD_LAYERS, BASTION_SHIELD_LAYER_VALUE, createEnemy, enemyKillValue, ENEMY_STATS, ENEMY_KINDS, BOSS_KINDS, isBossKind, isBossVariant, isPopupEnemy, isFlyerKind, slowFactorFor, PACER_AURA_RADIUS, waveHpScale, waveValueScale, BREACHER_TURRET_RANGE, BREACHER_TURRET_DAMAGE, BREACHER_TURRET_INTERVAL_TICKS, CARRIER_BROOD_COUNT, CARRIER_BROOD_INTERVAL_TICKS, CARRIER_BROOD_SCATTER_TICKS, CARRIER_DEATH_BROOD_COUNT, DREADNOUGHT_PLATING, DREADNOUGHT_SLOW_RESIST, WIRECUTTER_EMP_RADIUS, WIRECUTTER_EMP_TICKS, RAM_TOWER_DPS, RAM_TURRET_DAMAGE, RAM_TURRET_RANGE } from '../src/core/enemies.ts';
+import { baseEnemyKind, BASTION_SHIELD_LAYERS, BASTION_SHIELD_LAYER_VALUE, createEnemy, enemyKillValue, ENEMY_STATS, ENEMY_KINDS, BOSS_KINDS, isBossKind, isBossVariant, isPopupEnemy, isFlyerKind, slowFactorFor, PACER_AURA_RADIUS, waveHpScale, waveValueScale, BREACHER_TURRET_RANGE, BREACHER_TURRET_DAMAGE, BREACHER_TURRET_INTERVAL_TICKS, CARRIER_BROOD_COUNT, CARRIER_BROOD_INTERVAL_TICKS, CARRIER_BROOD_SCATTER_TICKS, CARRIER_DEATH_BROOD_COUNT, DREADNOUGHT_PLATING, DREADNOUGHT_SLOW_RESIST, WIRECUTTER_EMP_RADIUS, WIRECUTTER_EMP_TICKS, RAM_TOWER_DPS, RAM_TURRET_DAMAGE, RAM_TURRET_RANGE, RAM_WRECK_BUDGET, RAM_WRECK_MIN_WAVE, RAM_WRECK_TELEGRAPH_TILES } from '../src/core/enemies.ts';
 import { missileSeed, AA_SALVO_COUNT, CANNON_SHELL_SPEED } from '../src/core/projectiles.ts';
 import { rngNext } from '../src/core/rng.ts';
+import { surgeChance, surgePlan, surgeSequence } from '../src/core/surges.ts';
 import { spawnAd, dismissAd, AD_W, AD_H, AD_LIFETIME_TICKS, AD_KINDS, AD_DEFRAG_SALVAGE_PCT, AD_AUTOUPDATE_DAMAGE_MULT, AD_TIMEZONE_SPEED_MULT, AD_SCREENSAVER_DAMAGE } from '../src/core/ads.ts';
 import { AD_TIPS } from '../src/content/adTips.ts';
 import {
@@ -141,6 +143,7 @@ import { cheatsEnabled, setCheatsUnlocked, advanceKonami, KONAMI_SEQUENCE, SPAWN
 import { dashRects, offsetSegment, routeOffset } from '../src/view/route.ts';
 import { enemyDrawOrder, popupCloseHit, popupCloseRect, popupTitleH, popupWindowRect } from '../src/view/popupEnemy.ts';
 import { adCloseRect, wrapAdTip, adRewardLineY, adTipMaxWidth, adProgressRect, adProgressFillRect } from '../src/view/ad.ts';
+import { SurgeBannerView, surgeBannerPlan, surgeBannerText, surgeBannerRect, surgeBannerVariant, SURGE_BANNER_TICKS } from '../src/view/surgeBanner.ts';
 import {
   hatchSegments,
   lerpColor,
@@ -157,7 +160,7 @@ import {
 import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
-import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin, aero7Skin, paintedChrome, drawWindowChrome } from '../src/view/chrome.ts';
+import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView, MERGE_TICKS, REFRESH_TICKS, mergesInto } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
@@ -15936,7 +15939,7 @@ const pageText = (id) => pageById(id).body.join('\n');
   let complete = true;
   for (const id of THEME_ORDER) {
     const theme = THEMES[id];
-    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box', 'luna', 'aero'].includes(theme.chrome)) complete = false;
+    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box', 'luna'].includes(theme.chrome)) complete = false;
     if (typeof theme.colors.cursor !== 'number') complete = false;
     for (const k of METRIC_KEYS) {
       const v = theme.metrics[k];
@@ -16072,7 +16075,7 @@ const pageText = (id) => pageById(id).body.join('\n');
   // 1. Every Skin member is implemented by every skin (a runtime table, not a type check alone).
   const SKIN_MEMBERS = ['frame', 'caption', 'captionButton', 'surface', 'push', 'field', 'panel', 'group', 'header', 'tab', 'separator', 'checkbox', 'radio', 'focusRing', 'selection', 'scrollTrack', 'scrollThumb', 'scrollArrow', 'menuBar', 'menuItem', 'font', 'textColor', 'shadow', 'cursor'];
   let skinsComplete = true;
-  for (const skin of [bevel95Skin, lunaSkin, aero7Skin]) {
+  for (const skin of [bevel95Skin, lunaSkin]) {
     if (typeof skin.id !== 'string' || typeof skin.inset !== 'number') skinsComplete = false;
     for (const m of SKIN_MEMBERS) {
       if (typeof skin[m] !== 'function') skinsComplete = false;
@@ -16133,90 +16136,294 @@ const pageText = (id) => pageById(id).body.join('\n');
   );
 }
 
-
-// --- Themes, phase 5: Aero (docs/THEMES-5.md) -----------------------------------------------------
+// --- Surges (docs/THEMED-WAVES.md §"Tests") ------------------------------------------------------
 {
-  // 1. win7 is chrome 'aero' and setTheme swaps the skin, the inset and the metrics together.
-  check(THEMES.win7.chrome === 'aero', `themes 5: win7 chrome is 'aero' (${THEMES.win7.chrome})`);
-  setTheme('win7');
-  check(SKIN === aero7Skin && SKIN.id === 'win7' && WINDOW_INSET === 8, `themes 5: setTheme("win7") swaps the skin and inset 8 (${SKIN.id}/${WINDOW_INSET})`);
-  check(CHROME === 'aero' && paintedChrome(), 'themes 5: setTheme("win7") activates the aero chrome, a painted style');
-  check(TITLE_H === 22 && CONTROL_BOX_W === 29 && CONTROL_BOX_H === 19, `themes 5: win7 sets TITLE_H 22 and a 29 x 19 control box (${TITLE_H}/${CONTROL_BOX_W}/${CONTROL_BOX_H})`);
+  check(surgeChance(0) === 0, `surgeChance(0) = ${surgeChance(0)}`);
+  check(surgeChance(1) === 0.05, `surgeChance(1) = ${surgeChance(1)}`);
+  check(surgeChance(10) === 0.5, `surgeChance(10) = ${surgeChance(10)}`);
+  check(surgeChance(30) === 0.5, `surgeChance(30) = ${surgeChance(30)}`);
 
-  // 2. The main window's strip: three boxes with no gap, a 48 px close, hanging 1 px below the top edge.
-  const win = { x: 20, y: 20, w: 900, h: 600 };
-  const bar = computeWindowChromeGeom(win).titleBar;
-  const strip = computeTitleControls(bar);
-  check(
-    strip.close.w === 48 && strip.maximize.x + strip.maximize.w === strip.close.x && strip.minimize.x + strip.minimize.w === strip.maximize.x,
-    'themes 5: the caption strip is min, max and a 48 px close with no gaps',
-  );
-  check(strip.close.y === win.y + 1 && strip.close.x + strip.close.w === win.x + win.w - 6, 'themes 5: the caption strip hangs from the top edge, 6 px from the right');
-  check(strip.help === undefined, 'themes 5: the aero caption has no help box');
-
-  // 3. A dialog's close box is where the dialogs hit-test it: CONTROL_BOX_W wide, 2 px inside the title bar.
-  const dlg = computeWindowChromeGeom({ x: 100, y: 100, w: 300, h: 200 });
-  check(
-    dlg.close.x === dlg.titleBar.x + dlg.titleBar.w - 2 - CONTROL_BOX_W && dlg.close.w === CONTROL_BOX_W && dlg.close.h === CONTROL_BOX_H,
-    'themes 5: a dialog close box matches the rect the dialogs hit-test',
-  );
-  check(dlg.titleTextColor === 0x000000 && dlg.titleGlow > 0 && dlg.titleShadow === 0xffffff, 'themes 5: caption text is black with a white glow');
-
-  // 4. The layout: the body starts inset + TITLE_H below the top edge and meets the status bar.
-  const l5 = computeLayout(1280, 720);
-  check(l5.menu.y === l5.window.y + 8 + 22, `themes 5: the menu bar starts 30 px below the window top (${l5.menu.y - l5.window.y})`);
-  check(l5.client.y + l5.client.h === l5.status.y, 'themes 5: the client meets the status bar with no gap');
-
-  // 5. Every primitive draws headless without throwing, in every state.
-  let drew = true;
-  let drawError = '';
-  try {
-    const g5 = new Graphics();
-    const r5 = { x: 10, y: 10, w: 120, h: 24 };
-    const states = ['normal', 'hot', 'pressed', 'disabled', 'selected', 'focused'];
-    SKIN.frame(g5, { x: 0, y: 0, w: 300, h: 200 }, true);
-    SKIN.caption(g5, { x: 2, y: 2, w: 296, h: 20 }, 'Title', true);
-    drawWindowChrome(g5, { x: 0, y: 0, w: 300, h: 200 }, { close: true, minimize: true, maximize: false });
-    for (const st of states) {
-      for (const kind of ['min', 'max', 'close']) SKIN.captionButton(g5, { x: 0, y: 0, w: 29, h: 19 }, kind, st);
-      for (const face of ['raised', 'sunken', 'group', 'field', 'flat', 'header', 'tab', 'none']) SKIN.surface(g5, r5, face, st);
-      SKIN.push(g5, r5, st);
-      SKIN.field(g5, r5, st);
-      SKIN.header(g5, r5, st);
-      SKIN.tab(g5, r5, st);
-      SKIN.checkbox(g5, { x: 0, y: 0, w: 13, h: 13 }, { check: true, state: st });
-      SKIN.checkbox(g5, { x: 0, y: 0, w: 13, h: 13 }, { filled: true, state: st });
-      SKIN.radio(g5, { x: 0, y: 0, w: 12, h: 12 }, true, st);
-      SKIN.scrollThumb(g5, { x: 0, y: 0, w: 14, h: 40 }, st);
-      for (const dir of ['up', 'down', 'left', 'right']) SKIN.scrollArrow(g5, { x: 0, y: 0, w: 16, h: 16 }, dir, st);
-      SKIN.menuItem(g5, r5, st);
-    }
-    SKIN.surface(g5, r5, 'sunken');
-    SKIN.panel(g5, r5);
-    SKIN.group(g5, r5);
-    SKIN.separator(g5, 0, 0, 40, true);
-    SKIN.separator(g5, 0, 0, 40, false);
-    SKIN.focusRing(g5, r5);
-    SKIN.selection(g5, r5);
-    SKIN.scrollTrack(g5, { x: 0, y: 0, w: 16, h: 100 });
-    SKIN.menuBar(g5, { x: 0, y: 0, w: 300, h: 22 });
-    SKIN.menuPanel(g5, { x: 0, y: 0, w: 150, h: 90 });
-    for (const kind of ['default', 'point', 'help']) SKIN.cursor(kind, g5, 0, 0);
-  } catch (err) {
-    drew = false;
-    drawError = String(err && err.message ? err.message : err);
+  // No surge before wave 10, and wave 10 is a forced, labelled Grunt surge, for twenty seeds.
+  let early = true;
+  let tenth = true;
+  for (let seed = 0; seed < 20; seed++) {
+    for (let w = 1; w <= 9; w++) if (surgePlan(w, seed, 10) !== null) early = false;
+    const p = surgePlan(10, seed, 0);
+    if (!p || !p.forced || !p.labelledOnly || p.theme !== 'grunt' || p.body !== 0 || p.tail !== 0) tenth = false;
   }
-  check(drew, drew ? 'themes 5: every aero primitive draws headless in every state' : `themes 5: an aero primitive threw (${drawError})`);
+  check(early, 'no surge before wave 10 for twenty seeds');
+  check(tenth, 'wave 10 is a forced, labelled Grunt surge for twenty seeds');
 
-  // 6. A raised frame is the 7.css control ramp: the #8E8F8F border, and no Luna #003C74 border.
-  const btn5 = new Graphics();
-  frame(btn5, { x: 0, y: 0, w: 40, h: 24 }, 'raised', PAL.face);
-  const sig5 = JSON.stringify(btn5.context.instructions.map((i) => [i.action, i.data.style.color]));
-  check(sig5.includes(String(0x8e8f8f)) && !sig5.includes('15476'), 'themes 5: an aero button carries the #8E8F8F border');
+  // A hundred-wave sequence from one seed is identical twice; two seeds differ.
+  const seqA = surgeSequence(12345, 1, 100);
+  const seqB = surgeSequence(12345, 1, 100);
+  check(JSON.stringify(seqA) === JSON.stringify(seqB), 'the same seed produces the same hundred-wave surge sequence');
+  const waves1 = surgeSequence(1, 1, 100).map((p) => p.wave).join(',');
+  const waves2 = surgeSequence(2, 1, 100).map((p) => p.wave).join(',');
+  check(waves1 !== waves2, 'two seeds produce different hundred-wave surge sequences');
 
-  // 7. The other themes are restored whole.
-  setTheme('win95');
-  check(SKIN.id === 'win95' && WINDOW_INSET === 2 && CHROME === 'bevel' && !paintedChrome() && TITLE_H === 22 && CONTROL_BOX_W === 16, 'themes 5: setTheme("win95") restores the 95 skin, inset and metrics');
+  // Body, tail and cap invariants across five seeds' full hundred waves.
+  let bodyOk = true;
+  let tailOk = true;
+  let capOk = true;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    for (const p of surgeSequence(seed, 1, 100)) {
+      if (!p.labelledOnly && (p.body < 8 || !ENEMY_KINDS.includes(p.creep))) bodyOk = false;
+      if (p.tail > Math.floor(Math.sqrt(p.wave / 5))) tailOk = false;
+      if ((p.boss === null) !== (p.tail === 0)) tailOk = false;
+      if (p.body + p.tail > WAVE_ENEMY_CAP) capOk = false;
+    }
+  }
+  check(bodyOk, 'every surge body is one creep kind of at least 8');
+  check(tailOk, 'tail never exceeds floor(sqrt(wave/5)) and is 0 exactly when the boss has not unlocked');
+  check(capOk, 'body plus tail never exceeds WAVE_ENEMY_CAP');
+
+  // The tail maximum steps at waves 20/45/80/125/180 and is flat between them: scan many seeds per
+  // wave (deterministic) and observe the largest tail, which equals floor(sqrt(wave/5)).
+  const maxTailAt = (wave) => {
+    let max = 0;
+    for (let seed = 0; seed < 2000; seed++) {
+      const plan = surgePlan(wave, seed, 10);
+      if (plan) max = Math.max(max, plan.tail);
+    }
+    return max;
+  };
+  const tailBand = (wave) => (wave < 20 ? 1 : wave < 45 ? 2 : wave < 80 ? 3 : wave < 125 ? 4 : wave < 180 ? 5 : 6);
+  const stepWaves = [12, 19, 20, 44, 45, 79, 80, 124, 125, 179, 180, 200];
+  let stepsOk = true;
+  for (const w of stepWaves) if (maxTailAt(w) !== tailBand(w)) stepsOk = false;
+  check(stepsOk, 'the tail maximum steps at 20/45/80/125/180 and is flat between them');
+}
+
+// --- The surge announcement banner (docs/THEMED-WAVES.md "The announcement") ---------------------
+{
+  const s = createRunState();
+
+  // A surge wave start produces a banner plan; a normal wave start produces none.
+  const forced = surgeBannerPlan(10, s.surgeSeed);
+  check(forced !== null && forced.forced && forced.theme === 'grunt', 'banner: wave 10 (forced surge) produces a banner plan');
+  check(surgeBannerPlan(11, s.surgeSeed) === null, 'banner: wave 11 (normal wave) produces no banner plan');
+
+  // The banner shows the moment the surge wave starts and is gone after three seconds of ticks, no input.
+  const view = new SurgeBannerView('slide');
+  view.show(forced, 0);
+  check(view.visible(0), 'banner: visible the tick a surge wave starts');
+  check(view.visible(SURGE_BANNER_TICKS - 1), 'banner: still up just before three seconds');
+  check(!view.visible(SURGE_BANNER_TICKS), 'banner: gone after three seconds of ticks with no input');
+
+  // The forced wave-10 surge has no tail, so its text names no boss count.
+  check(!surgeBannerText(forced).includes('—'), 'banner: the forced wave-10 surge names no boss count');
+
+  // A surged wave names its theme and its boss count.
+  const breacher = { wave: 20, theme: 'breacher', creep: 'breacher', boss: 'breacher-boss', body: 18, tail: 2, forced: false, labelledOnly: false };
+  const text = surgeBannerText(breacher);
+  check(text.includes('SURGE') && text.includes('2') && text.includes('Ram'), `banner: a surged wave names theme and boss count (${text})`);
+
+  // Reduced motion selects the fade variant, not the slide.
+  check(surgeBannerVariant(true) === 'fade', 'banner: reduced motion selects the fade variant');
+  check(surgeBannerVariant(false) === 'slide', 'banner: no reduced motion selects the slide variant');
+
+  // A pointer press on the banner still reaches the tower underneath it (the banner takes no input).
+  const l = computeLayout(1280, 720);
+  const r = surgeBannerRect(l);
+  let placed = null;
+  for (let row = 0; row < ROWS && placed === null; row++) {
+    for (let col = 0; col < COLS && placed === null; col++) {
+      if (!canPlace(s, 'gun', col, row)) continue;
+      const px = l.board.x + (col + 0.5) * l.board.cell;
+      const py = l.board.y + (row + 0.5) * l.board.cell;
+      if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
+        placeTower(s, 'gun', col, row);
+        placed = { col, row, px, py };
+      }
+    }
+  }
+  check(placed !== null, 'banner: a tower sits under the banner');
+  if (placed !== null) {
+    check(towerAt(s, placed.col, placed.row) !== undefined, 'banner: a pointer press at the banner pixel still reaches the tower underneath');
+    check(hudControlAt(l, s, placed.px, placed.py) === null, 'banner: no HUD control swallows a press over the banner');
+    check(contextHelpHitAt(s, l, placed.px, placed.py).kind === 'tower', 'banner: context help resolves the tower, not the banner');
+  }
+}
+
+// --- The surge preview (docs/THEMED-WAVES.md "The announcement") ---------------------------------
+{
+  // One wave ahead of the forced wave-10 surge, the next-wave readout names the theme and carries its icon.
+  const s = createRunState();
+  s.wave = 9;
+  const l = computeLayout(1280, 720);
+  const right = computeRightPanel(l, s);
+  check(right.nextWave.icon !== null && right.nextWave.icon.kind === 'grunt', 'preview: the next-wave readout carries the surge theme icon');
+  check(right.nextWave.rows[0].startsWith('SURGE'), `preview: the next-wave readout names the surge theme (${right.nextWave.rows[0]})`);
+
+  // A normal wave's readout has no surge icon or name.
+  s.wave = 10;
+  const normal = computeRightPanel(l, s);
+  check(normal.nextWave.icon === null, 'preview: a normal wave carries no surge icon');
+  check(!normal.nextWave.rows.some((row) => row.startsWith('SURGE')), 'preview: a normal wave names no surge');
+}
+
+// --- The Ram's wreck (docs/THEMED-WAVES.md "The Ram and permanent destruction") -----------------
+{
+  check(RAM_WRECK_BUDGET === 2, 'the wreck budget is two towers per wave');
+  check(RAM_WRECK_MIN_WAVE === 10, 'wrecking is refused before wave 10');
+  check(RAM_WRECK_TELEGRAPH_TILES === 2, 'the Ram telegraphs two tiles before it lands');
+}
+
+// Eleven Rams on one wave wreck exactly two towers — never eleven — because the budget is shared.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  for (const c of [5, 6, 7, 8, 9, 10, 11, 12, 13]) placeTower(s, 'gun', c, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  for (let i = 0; i < 11; i++) {
+    const ram = createEnemy(100 + i, 'breacher-boss', 20, SPAWN, EXIT);
+    ram.turretCooldown = Number.MAX_SAFE_INTEGER; // isolate the wreck from turret fire
+    s.enemies.push(ram);
+  }
+  for (let i = 0; i < 20000 && s.phase === 'wave'; i++) tick(s);
+  check(s.wrecks === 2, `eleven Rams wreck exactly two towers (${s.wrecks})`);
+  check(s.wrecksThisWave === 2, `the two wrecks are charged to one wave (${s.wrecksThisWave})`);
+  check(s.wrecks < 11, 'a Ram wave never wrecks a tower for every Ram');
+}
+
+// Waves 1–9 refuse the wreck outright: the Ram chews the tower offline instead, and leaves no marker.
+{
+  for (const wave of [1, 5, 9]) {
+    const s = stateOnLevel('open-field');
+    s.wave = wave;
+    s.economy.salvage = 1000000;
+    placeTower(s, 'gun', 5, 5);
+    const gun = towerAt(s, 5, 5);
+    s.phase = 'wave';
+    s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+    const ram = createEnemy(1, 'breacher-boss', wave, SPAWN, EXIT);
+    ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+    s.enemies.push(ram);
+    for (let i = 0; i < 20000 && gun.hp > 0; i++) tick(s);
+    check(s.wrecks === 0, `no wreck on wave ${wave}`);
+    check(wreckMarkedTowerIds(s).size === 0, `no marker left behind on wave ${wave}`);
+    check(gun.hp === 0 && towerAt(s, 5, 5) === gun, `wave ${wave}: the Ram chews the tower offline, it stays on the board`);
+  }
+}
+
+// A wall is chewed through wallDps and is never wrecked or marked.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'wall', 5, 5);
+  const wall = towerAt(s, 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  let marked = false;
+  for (let i = 0; i < 20000 && towerAt(s, 5, 5); i++) {
+    tick(s);
+    if (wreckMarkedTowerIds(s).has(wall.id)) marked = true;
+  }
+  check(!marked, 'a wall is never marked for wrecking');
+  check(s.wrecks === 0, 'a wall is never wrecked');
+  check(wall.hp === 0 && !towerAt(s, 5, 5), 'the Ram chews the wall to destruction');
+}
+
+// The telegraph: the marker exists before the wreck lands, and the wreck lands when the Ram arrives.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'gun', 5, 5);
+  const gun = towerAt(s, 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  let markedTick = -1;
+  let wreckedTick = -1;
+  for (let i = 0; i < 20000 && wreckedTick < 0; i++) {
+    tick(s);
+    if (markedTick < 0 && wreckMarkedTowerIds(s).has(gun.id)) markedTick = i;
+    if (!towerAt(s, 5, 5)) wreckedTick = i;
+  }
+  check(markedTick >= 0, 'the Ram marks its target on the board');
+  check(wreckedTick > markedTick, `the marker exists before the wreck lands (marked ${markedTick}, wrecked ${wreckedTick})`);
+  check(s.wrecks === 1, 'the committed tower is wrecked once');
+}
+
+// Selling a marked tower first returns floor(spent * 0.7) and the wreck does not happen.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'gun', 5, 5);
+  const gun = towerAt(s, 5, 5);
+  const spent = gun.spent;
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  let sold = false;
+  let refund = 0;
+  for (let i = 0; i < 20000 && !sold; i++) {
+    tick(s);
+    if (wreckMarkedTowerIds(s).has(gun.id)) {
+      const before = s.economy.salvage;
+      check(sellTower(s, 5, 5), 'the marked tower can be sold before the Ram lands');
+      refund = s.economy.salvage - before;
+      sold = true;
+    }
+  }
+  check(sold, 'the tower was sold while marked');
+  check(refund === Math.floor(spent * 0.7), `selling the marked tower returns floor(spent * 0.7) (${refund} of ${spent})`);
+  for (let i = 0; i < 2000; i++) tick(s); // the Ram arrives at the now-empty tile
+  check(s.wrecks === 0, 'the wreck does not happen after the marked tower is sold');
+}
+
+// A wrecked tower is gone from the board and targeting, returns no salvage, and cannot be repaired.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'gun', 5, 5);
+  const gun = towerAt(s, 5, 5);
+  const salvageBefore = s.economy.salvage;
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  for (let i = 0; i < 20000 && towerAt(s, 5, 5); i++) tick(s);
+  check(s.wrecks === 1, 'the tower is wrecked');
+  check(!towerAt(s, 5, 5) && !s.towers.includes(gun), 'a wrecked tower is gone from the board and from targeting');
+  check(s.economy.salvage === salvageBefore, 'a wrecked tower returns no salvage');
+  check(!startRepair(s, 5, 5), 'a wrecked tower cannot be repaired');
+}
+
+// The per-wave budget resets at wave start while the run total keeps counting.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'gun', 5, 5);
+  placeTower(s, 'gun', 6, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  for (let i = 0; i < 20000 && s.wrecks < 2; i++) tick(s);
+  check(s.wrecksThisWave === 2, 'the wave budget is exhausted at two wrecks');
+  s.enemies = [];
+  s.phase = 'build';
+  startWave(s);
+  check(s.wrecksThisWave === 0, 'the per-wave wreck budget resets at wave start');
+  check(s.wrecks === 2, 'the run total keeps counting past the wave reset');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

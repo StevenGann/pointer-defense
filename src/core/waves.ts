@@ -1,5 +1,6 @@
 import { enemyKillValue, type EnemyKind } from './enemies.ts';
 import { secondsToTicks } from './time.ts';
+import type { SurgePlan } from './surges.ts';
 
 /**
  * Wave generation (docs/design.md §8).
@@ -487,11 +488,28 @@ function flyerSpawnOffset(i: number): number {
 }
 
 /**
- * The wave definition for any wave, or null below wave 1. Tutorial waves are hand-written; flyer
- * groups (tutorial included) carry the swarm multiplier and the wave is held to the enemy cap.
+ * The surge wave definition: the body of one creep kind at its usual interval, then the tail of its
+ * boss spawned together after a 2 s lead. The plan already holds body + tail within WAVE_ENEMY_CAP.
  */
-export function waveDef(wave: number): WaveDef | null {
+function surgeWaveDef(plan: SurgePlan): WaveDef {
+  const interval = secondsToTicks(KIND_INTERVAL_S[plan.creep]);
+  const groups: SpawnGroup[] = [];
+  if (plan.body > 0) groups.push({ kind: plan.creep, count: plan.body, interval, delay: 0 });
+  if (plan.tail > 0 && plan.boss !== null) {
+    const lead = secondsToTicks(2);
+    groups.push({ kind: plan.boss, count: plan.tail, interval: 1, delay: Math.max(0, interval * (plan.body - 1)) + lead });
+  }
+  return { groups };
+}
+
+/**
+ * The wave definition for any wave, or null below wave 1. Tutorial waves are hand-written; flyer
+ * groups (tutorial included) carry the swarm multiplier and the wave is held to the enemy cap. A
+ * surge plan (when present and not labelled-only) replaces the wave with the surge's body and tail.
+ */
+export function waveDef(wave: number, plan?: SurgePlan | null): WaveDef | null {
   if (wave < 1) return null;
+  if (plan && !plan.labelledOnly) return surgeWaveDef(plan);
   const base = wave <= TUTORIAL_WAVES.length ? TUTORIAL_WAVES[wave - 1] : generateWave(wave);
   return swarmWave(wave, base);
 }
@@ -500,18 +518,21 @@ export function waveDef(wave: number): WaveDef | null {
  * Flatten a wave into a tick-ordered spawn schedule. Ties keep group order (stable sort). Flyer
  * groups spawn as flights on the fixed swarm clock (not scaled by rush or endless tightening).
  */
-export function buildSchedule(wave: number): Spawn[] {
-  const def = waveDef(wave);
+export function buildSchedule(wave: number, plan?: SurgePlan | null): Spawn[] {
+  const def = waveDef(wave, plan);
   if (!def) return [];
+  const surge = plan != null && !plan.labelledOnly;
   const groups = [...def.groups];
-  if (isBossWave(wave)) groups.push(...bossGroups(wave));
-  const typeBoss = typeBossKindForWave(wave);
-  if (typeBoss) groups.push({ kind: typeBoss, count: 1, interval: 1, delay: secondsToTicks(2) });
+  if (!surge) {
+    if (isBossWave(wave)) groups.push(...bossGroups(wave));
+    const typeBoss = typeBossKindForWave(wave);
+    if (typeBoss) groups.push({ kind: typeBoss, count: 1, interval: 1, delay: secondsToTicks(2) });
+  }
   const rush = waveModifiers(wave).includes('rush');
   const intervalScale = (rush ? 0.75 : 1) * endlessIntervalScale(wave);
   const out: Spawn[] = [];
   for (const grp of groups) {
-    if (grp.kind === 'flyer') {
+    if (!surge && grp.kind === 'flyer') {
       for (let i = 0; i < grp.count; i++) out.push({ tick: grp.delay + flyerSpawnOffset(i), kind: grp.kind });
       continue;
     }
@@ -519,8 +540,9 @@ export function buildSchedule(wave: number): Spawn[] {
     for (let i = 0; i < grp.count; i++) out.push({ tick: grp.delay + i * interval, kind: grp.kind });
   }
 
-  // The walking shield rides mid-wave, so it covers enemies rather than leading the pack.
-  const popups = popupCountForWave(wave);
+  // The walking shield rides mid-wave, so it covers enemies rather than leading the pack. A surge
+  // carries none: its whole budget is the body and the tail.
+  const popups = surge ? 0 : popupCountForWave(wave);
   if (popups > 0) {
     let last = 0;
     for (const sp of out) last = Math.max(last, sp.tick);

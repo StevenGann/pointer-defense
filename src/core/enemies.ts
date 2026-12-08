@@ -108,6 +108,12 @@ export const RAM_TOWER_DPS = 40;
 /** The Ram's mounted turret: 8 damage at 3 tiles (the Breacher's is 2 at 2.2). */
 export const RAM_TURRET_DAMAGE = 8;
 export const RAM_TURRET_RANGE = 3;
+/** At most this many towers are wrecked per wave, across all Rams (docs/THEMED-WAVES.md). */
+export const RAM_WRECK_BUDGET = 2;
+/** Wrecking is refused outright before this wave (docs/THEMED-WAVES.md). */
+export const RAM_WRECK_MIN_WAVE = 10;
+/** How many tiles ahead a Ram looks to commit to — and telegraph — the tower it will wreck. */
+export const RAM_WRECK_TELEGRAPH_TILES = 2;
 
 /** The base enemy type a boss variant counts as for tower rules (and art). */
 export function baseEnemyKind(kind: EnemyKind): EnemyKind {
@@ -251,6 +257,8 @@ export interface Enemy {
   heading: number;
   /** Tower id this enemy is currently chewing through (a wall for a Breacher, any tower for a Ram). */
   attackTowerId: number | null;
+  /** Ram only: the non-wall tower it has committed to wreck (marked on the board until it lands). */
+  wreckTargetId: number | null;
   /** Breacher/Ram only: ticks until the mounted turret may fire again (0 = ready). */
   turretCooldown: number;
   /** Flyer only: ticks remaining it moves straight in `heading` before homing (brood scatter). */
@@ -356,6 +364,7 @@ export function createEnemy(id: number, kind: EnemyKind, wave: number, spawn: Ti
     stunUntilTick: 0,
     heading,
     attackTowerId: null,
+    wreckTargetId: null,
     turretCooldown: 0,
     scatterTicks: 0,
     broodCooldown: kind === 'flyer-boss' ? CARRIER_BROOD_INTERVAL_TICKS : 0,
