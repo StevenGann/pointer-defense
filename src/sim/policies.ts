@@ -16,9 +16,10 @@
  */
 
 import type { RunState } from '../core/state.ts';
-import { currentPath, exitTile, overclockCap, spawnTile, towerAt } from '../core/state.ts';
-import { TOWER_STATS, isTowerUnlocked, isTowerKind, upgradeCost, type TowerKind } from '../core/towers.ts';
-import { isPopupEnemy, radiusOf } from '../core/enemies.ts';
+import { currentPath, exitTile, overclockCap, spawnTile, STARTING_INTEGRITY, towerAt } from '../core/state.ts';
+import { TOWER_STATS, effectiveStats, isDown, isOffline, isRepairing, isTowerUnlocked, isTowerKind, MAX_TIER, repairCost, repairHpToRestore, upgradeCost, type Branch, type Tier, type Tower, type TowerKind } from '../core/towers.ts';
+import { isBossKind, isPopupEnemy, radiusOf } from '../core/enemies.ts';
+import { EARLY_CALL_FLOOR, earlyCallBonus } from '../core/waves.ts';
 import { buildField, isSealed, pathTiles } from '../core/pathfield.ts';
 import { COLS, ROWS, tileAt, type Tile } from '../core/grid.ts';
 import { toggleCombinations, toggleOpenAt } from '../core/levels.ts';
@@ -31,6 +32,8 @@ import { pointerUpgradeState } from '../core/pointer.ts';
 export type BuildAction =
   | { type: 'place'; kind: TowerKind; col: number; row: number }
   | { type: 'upgrade'; col: number; row: number }
+  | { type: 'branch'; col: number; row: number; branch: Branch }
+  | { type: 'repair'; col: number; row: number }
   | { type: 'sell'; col: number; row: number }
   | { type: 'upgradePointer' };
 
@@ -497,7 +500,8 @@ function futureSpecialistSlots(counts: Record<string, number>): number {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Cheap-greedy upgrade pass: one upgrade per call, in the harness's restart-from-top order.
+// Cheap-greedy upgrade pass: one upgrade per call, in the harness's restart-from-top order. This is
+// the `spread` policy's faithful port; `builder` uses `nextUpgradeDeep` below instead.
 
 function nextUpgrade(s: RunState, maxTier: number): BuildAction | null {
   for (const t of s.towers) {
@@ -508,6 +512,100 @@ function nextUpgrade(s: RunState, maxTier: number): BuildAction | null {
     return { type: 'upgrade', col: t.col, row: t.row };
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Competent upgrade pass (builder): value-per-salvage over every affordable step, and a branch
+// choice at tier 2 so a damage tower can keep climbing past the branch tier. The value of a tower
+// is its rough DPS (splash/pierce/beams folded in) with a small reach bonus, so the cheapest step
+// that buys the most damage wins, and deep towers stay worth pushing.
+
+/** A rough "how much damage does this tower contribute" figure, used only to rank upgrade steps. */
+function combatValue(kind: TowerKind, tier: number, branch: Branch | null): number {
+  const probe = { kind, tier: tier as Tier, branch } as unknown as Tower;
+  const st = effectiveStats(probe);
+  if (st.damage <= 0 || st.fireInterval <= 0) return 0;
+  let targets = 1;
+  if (st.splash > 0) targets = Math.max(targets, 1 + st.splash * 2);
+  if (st.pierce > 0) targets = Math.max(targets, 1 + st.pierce * 0.5);
+  if (st.beams > 1) targets = Math.max(targets, st.beams * st.beamDamage);
+  if (st.chainCount > 0) targets = Math.max(targets, 1 + st.chainCount * st.chainDamage);
+  return ((st.damage * targets) / st.fireInterval) * (1 + st.range / 8);
+}
+
+/** The branch choices worth considering for a kind; C exists only for walls/cursors (never here). */
+function branchOptions(kind: TowerKind): Branch[] {
+  switch (kind) {
+    case 'cannon':
+      return ['A']; // B is a Minesweeper and never fires; A keeps the splash
+    case 'frost':
+      return ['A']; // keep the slow role (B trades the slow for pulse damage)
+    case 'beacon':
+      return ['A']; // B is a pointer relay and the policy's pointer is weak
+    case 'repair':
+      return []; // the repair tower never branches
+    default:
+      return ['A', 'B'];
+  }
+}
+
+/** The next damaged tower worth repairing: offline towers first, then the most expensive board. */
+function nextRepair(s: RunState): BuildAction | null {
+  let best: { col: number; row: number } | null = null;
+  let bestScore = -Infinity;
+  for (const t of s.towers) {
+    if (t.maxHp <= 0) continue;
+    if (isRepairing(t, s.clock)) continue;
+    const missing = repairHpToRestore(t);
+    if (missing <= 0) continue;
+    const offline = isOffline(t);
+    // Only bother once the damage is worth fixing: an offline tower always is, otherwise wait until
+    // it is below half health so repairs are not sprayed on scratches.
+    if (!offline && missing / t.maxHp < 0.5) continue;
+    const cost = repairCost(t);
+    if (cost <= 0 || s.economy.salvage < cost) continue;
+    const score = (offline ? 1_000_000 : 0) + t.spent;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { col: t.col, row: t.row };
+    }
+  }
+  return best ? { type: 'repair', col: best.col, row: best.row } : null;
+}
+
+/** The next upgrade or branch action, choosing the best value per salvage across the whole board. */
+function nextUpgradeDeep(s: RunState, maxTier: number): BuildAction | null {
+  let best: BuildAction | null = null;
+  let bestScore = 0;
+  for (const t of s.towers) {
+    if (isDown(t, s.clock)) continue; // a down tower is repaired, never upgraded
+    if (t.kind === 'wall' || t.kind === 'cursor') continue; // handled elsewhere, never here
+    if (t.tier >= maxTier) continue;
+    const cost = upgradeCost(t);
+    if (cost === null) continue;
+    if (s.economy.salvage < cost) continue;
+
+    const before = combatValue(t.kind, t.tier, t.branch);
+    if (t.tier === 2 && t.kind !== 'repair') {
+      // Tier 2 -> 3 is a branch choice; the value of the step is the best branch's gain.
+      for (const b of branchOptions(t.kind)) {
+        const gain = combatValue(t.kind, 3, b) - before;
+        const score = gain / cost;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { type: 'branch', col: t.col, row: t.row, branch: b };
+        }
+      }
+    } else {
+      const gain = Math.max(0, combatValue(t.kind, t.tier + 1, t.branch) - before);
+      const score = gain / cost;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { type: 'upgrade', col: t.col, row: t.row };
+      }
+    }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -546,10 +644,12 @@ function meshBuildAction(s: RunState, ctx: PolicyContext, aa: AaPlan): BuildActi
 
 // ---------------------------------------------------------------------------------------------
 // The ground build plan shared by `spread` and `builder`, re-entered once per action (run.ts
-// applies each action, then re-asks). The only difference between the two policies is the AA plan.
+// applies each action, then re-asks). `spread` is the faithful port (competent=false); `builder`
+// turns on the competent pass: repairs, value-per-salvage deep upgrades with branch choices, and
+// continued coverage building once the maze plan is exhausted.
 
-function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: AaPlan): BuildAction | null {
-  const maxTier = numParam(params.maxTier, 5);
+function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: AaPlan, competent = false): BuildAction | null {
+  const maxTier = numParam(params.maxTier, competent ? MAX_TIER : 5);
   const maxTowers = numParam(params.maxTowers, 45);
   const coverage = numParam(params.coverage, 0) > 0;
   const onlyKind = onlyKindParam(params);
@@ -557,7 +657,12 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
   const plan = WALL_PLANS[s.levelId] ?? WALL_PLANS['open-field'];
   const wave = s.wave + 1; // the wave about to start, exactly as the harness passes into buildPhase
 
-  if (ctx.stage === 'maze') {
+  if (competent) {
+    const repair = nextRepair(s);
+    if (repair) return repair;
+  }
+
+  const stageMaze = (): BuildAction | null => {
     if (mazeWallMode) {
       // A wall maze has no damage in its walls, so the build interleaves a damage tower into the maze
       // as it goes — roughly one for every two walls, starting from the first affordable action —
@@ -589,37 +694,39 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
       if (ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
         return null; // maze towers still wanted but locked or unaffordable — wait for the next wave
       }
-      ctx.stage = 'upgrade';
-    } else {
-      // The maze towers are the policy's damage in a gun-maze: with an `onlyKind` target they are
-      // built from that kind instead of guns, at the same tiles in the same order. The unlock wave
-      // and cost are both part of what is being measured, so a maze tower the policy cannot yet place
-      // is waited for and never silently downgraded.
-      const placeKind = onlyKind ?? 'gun';
-      if (
-        ctx.wallIdx < plan.length &&
-        s.towers.length < maxTowers &&
-        isTowerUnlocked(placeKind, s.wave) &&
-        s.economy.salvage >= TOWER_STATS[placeKind].cost
-      ) {
-        const t = plan[ctx.wallIdx];
-        ctx.wallIdx++;
-        return { type: 'place', kind: placeKind, col: t.col, row: t.row };
-      }
-      if (onlyKind && ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
-        return null; // maze towers still wanted but locked or unaffordable — wait for the next wave
-      }
-      ctx.stage = 'upgrade';
+      ctx.stage = competent ? 'specialist' : 'upgrade';
+      return null;
     }
-  }
+    // The maze towers are the policy's damage in a gun-maze: with an `onlyKind` target they are
+    // built from that kind instead of guns, at the same tiles in the same order. The unlock wave
+    // and cost are both part of what is being measured, so a maze tower the policy cannot yet place
+    // is waited for and never silently downgraded.
+    const placeKind = onlyKind ?? 'gun';
+    if (
+      ctx.wallIdx < plan.length &&
+      s.towers.length < maxTowers &&
+      isTowerUnlocked(placeKind, s.wave) &&
+      s.economy.salvage >= TOWER_STATS[placeKind].cost
+    ) {
+      const t = plan[ctx.wallIdx];
+      ctx.wallIdx++;
+      return { type: 'place', kind: placeKind, col: t.col, row: t.row };
+    }
+    if (onlyKind && ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
+      return null; // maze towers still wanted but locked or unaffordable — wait for the next wave
+    }
+    ctx.stage = competent ? 'specialist' : 'upgrade';
+    return null;
+  };
 
-  if (ctx.stage === 'upgrade') {
-    const up = nextUpgrade(s, maxTier);
+  const stageUpgrade = (): BuildAction | null => {
+    const up = (competent ? nextUpgradeDeep : nextUpgrade)(s, maxTier);
     if (up) return up;
-    ctx.stage = 'specialist';
-  }
+    ctx.stage = competent ? 'coverage' : 'specialist';
+    return null;
+  };
 
-  if (ctx.stage === 'specialist') {
+  const stageSpecialist = (): BuildAction | null => {
     if (ctx.pendingUpgrade) {
       const t = towerAt(s, ctx.pendingUpgrade.col, ctx.pendingUpgrade.row);
       const pu = ctx.pendingUpgrade;
@@ -664,26 +771,56 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
       if (placeKind === 'frost' || placeKind === 'beacon') ctx.pendingUpgrade = { col: tile.col, row: tile.row };
       return { type: 'place', kind: placeKind, col: tile.col, row: tile.row };
     }
-    ctx.stage = 'coverage';
-  }
+    ctx.stage = competent ? 'upgrade' : 'coverage';
+    return null;
+  };
 
-  if (ctx.stage === 'coverage') {
+  const stageCoverage = (): BuildAction | null => {
     if (ctx.wallIdx >= plan.length) {
       const path = currentPath(s);
-      if (coverage || path.length < 30) {
+      if (competent || coverage || path.length < 30) {
         const reserve = futureSpecialistSlots(ctx.counts);
-        // Coverage guns are damage towers, so they follow `onlyKind` (defaulting to gun). The maze
-        // towers are the maze stage's business (`mazeBlocks`/`onlyKind`), not this question's.
-        const placeKind = onlyKind ?? 'gun';
-        if (s.towers.length + reserve < maxTowers && s.economy.salvage >= TOWER_STATS[placeKind].cost) {
-          const tile = tileForKind(s, path, placeKind);
-          if (tile) return { type: 'place', kind: placeKind, col: tile.col, row: tile.row };
+        // Once the maze plan is exhausted and there are legal tiles left under the cap, keep buying
+        // damage towers in existing coverage instead of banking the salvage. Damage kinds follow
+        // `onlyKind` when set; `builder` prefers the strongest unlocked damage kind that has a tile,
+        // while `spread` keeps its faithful gun-only coverage.
+        const kinds = (onlyKind ? [onlyKind] : competent ? ['laser', 'cannon', 'taser', 'gun'] : ['gun']) as readonly TowerKind[];
+        for (const kind of kinds) {
+          if (!isTowerUnlocked(kind, s.wave)) continue;
+          if (s.towers.length + reserve >= maxTowers) break;
+          if (s.economy.salvage < TOWER_STATS[kind].cost) break;
+          const tile = tileForKind(s, path, kind);
+          if (!tile) continue;
+          ctx.counts[kind] = (ctx.counts[kind] ?? 0) + 1;
+          return { type: 'place', kind, col: tile.col, row: tile.row };
         }
       }
     }
     ctx.stage = 'done';
-  }
+    return null;
+  };
 
+  // A build phase walks the stages in policy order; each stage either returns an action or advances
+  // `ctx.stage`. `builder` puts the specialist/AA spread ahead of deep upgrades so flyer defence is
+  // never starved by a greedy upgrade pass.
+  const order: readonly PolicyContext['stage'][] = competent
+    ? ['maze', 'specialist', 'upgrade', 'coverage']
+    : ['maze', 'upgrade', 'specialist', 'coverage'];
+  const dispatch: Record<PolicyContext['stage'], () => BuildAction | null> = {
+    maze: stageMaze,
+    upgrade: stageUpgrade,
+    specialist: stageSpecialist,
+    coverage: stageCoverage,
+    done: () => null,
+  };
+
+  for (const stage of order) {
+    if (ctx.stage !== stage) continue;
+    const before = ctx.stage;
+    const action = dispatch[stage]();
+    if (action) return action;
+    if (ctx.stage === before) return null; // the stage made no progress: build phase done this wave
+  }
   return null;
 }
 
@@ -846,6 +983,39 @@ function builderAaPlan(params: PolicyParams): AaPlan {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Early wave calls (builder only)
+
+/**
+ * Whether the builder should start the next wave early: only while the board is healthy (no leaks
+ * and no offline tower), the current wave is nearly spent (a couple of enemies, none a boss, no big
+ * remaining spawn queue), and the call still pays more than the floor bonus. The overlap is the cost
+ * being weighed against the salvage the bonus pays.
+ */
+function shouldCallEarly(s: RunState): boolean {
+  if (s.phase !== 'wave') return false;
+  if (s.wave + 1 > s.waveLimit) return false;
+  if (s.integrity < STARTING_INTEGRITY) return false;
+  for (const t of s.towers) if (isOffline(t)) return false;
+
+  let remaining = 0;
+  for (const e of s.enemies) {
+    if (e.dead || e.wave !== s.wave) continue;
+    if (isBossKind(e.kind)) return false;
+    remaining++;
+  }
+  for (const r of s.runs) if (r.wave === s.wave) remaining += r.spawns.length;
+  if (remaining > 2) return false;
+
+  return earlyCallBonus(s.waveTick, s.wave + 1) > EARLY_CALL_FLOOR;
+}
+
+/** The builder's per-tick action: an early wave call when it is worth it, otherwise a pointer click. */
+function builderTick(s: RunState, ctx: PolicyContext, params: PolicyParams): TickAction | null {
+  if (shouldCallEarly(s)) return { type: 'callWave' };
+  return tickClick(s, ctx, params);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Policy registry
 
 const SPREAD_POLICY: Policy = {
@@ -913,8 +1083,8 @@ const BUILDER_POLICY: Policy = {
     ctx.pendingUpgrade = null;
     ctx.ticksIntoWave = 0;
   },
-  build: (s, ctx, params) => buildPlan(s, ctx, params, builderAaPlan(params)),
-  tick: tickClick,
+  build: (s, ctx, params) => buildPlan(s, ctx, params, builderAaPlan(params), true),
+  tick: builderTick,
 };
 
 const POLICIES: Record<string, Policy> = {
@@ -934,7 +1104,7 @@ export function getPolicy(id: string): Policy {
 const DEFAULT_PARAMS: Record<string, PolicyParams> = {
   spread: { cps: 3, accuracy: 0.35, maxTier: 5, maxTowers: 45, coverage: 0 },
   clicker: { cps: 3, accuracy: 0.35 },
-  builder: { cps: 3, accuracy: 0.35, maxTier: 5, maxTowers: 45, coverage: 0, aaFrom: 4, aaEvery: 3, aaBattery: 5, aaPairs: 3, aaShare: 0.8, meshWalls: 0 },
+  builder: { cps: 3, accuracy: 0.35, maxTier: MAX_TIER, maxTowers: 45, coverage: 0, aaFrom: 4, aaEvery: 3, aaBattery: 5, aaPairs: 3, aaShare: 0.8, meshWalls: 0 },
 };
 
 /** Merge the caller's params over the policy defaults, so a record is self-describing. */

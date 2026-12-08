@@ -11,11 +11,14 @@
  */
 
 import {
+  anyTowerRepairing,
+  chooseBranch,
   createRunState,
   placeTower,
   pointerDown,
   pointerUp,
   sellTower,
+  startRepair,
   startWave,
   tick,
   upgradePointer,
@@ -77,6 +80,12 @@ function applyBuildAction(s: RunState, action: BuildAction): void {
       break;
     case 'upgrade':
       upgradeTower(s, action.col, action.row);
+      break;
+    case 'branch':
+      chooseBranch(s, action.col, action.row, action.branch);
+      break;
+    case 'repair':
+      startRepair(s, action.col, action.row);
       break;
     case 'sell':
       sellTower(s, action.col, action.row);
@@ -170,6 +179,9 @@ export function runOne(task: RunTask): RunRecord {
   for (let wave = 1; ; wave++) {
     policy.beginBuild(ctx);
     runBuildPhase(s, policy, ctx, params);
+    // Let any repairs the policy started finish before the wave begins, so the repaired towers are
+    // back on the field and the route is re-sealed (mirrors Auto's "waiting for repairs").
+    for (let guard = 0; guard < TICK_HZ * 30 && anyTowerRepairing(s); guard++) tick(s);
     peakBoardValue = Math.max(peakBoardValue, boardValue(s));
 
     integrityAtWave.push(s.integrity);
