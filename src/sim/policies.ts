@@ -38,7 +38,7 @@ export type TickAction =
   | { type: 'click'; x: number; y: number }
   | { type: 'callWave' };
 
-export type PolicyParams = Record<string, number>;
+export type PolicyParams = Record<string, number | string>;
 
 export interface PolicyContext {
   /** Private mulberry32 state for click/accuracy decisions (never touches the run's own rng). */
@@ -66,6 +66,11 @@ export interface Policy {
   build(s: RunState, ctx: PolicyContext, params: PolicyParams): BuildAction | null;
   /** The next per-tick action (click/call), or null; called once per wave-phase tick before `tick(s)`. */
   tick(s: RunState, ctx: PolicyContext, params: PolicyParams): TickAction | null;
+}
+
+/** Read a numeric policy parameter, falling back to `dflt` when absent or not a number. */
+function numParam(v: number | string | undefined, dflt: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : dflt;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -104,8 +109,8 @@ function clickAction(s: RunState, ctx: PolicyContext, accuracy: number): TickAct
 }
 
 function tickClick(s: RunState, ctx: PolicyContext, params: PolicyParams): TickAction | null {
-  const cps = params.cps ?? 3;
-  const accuracy = params.accuracy ?? 0.35;
+  const cps = numParam(params.cps, 3);
+  const accuracy = numParam(params.accuracy, 0.35);
   const interval = Math.max(1, Math.round(TICK_HZ / cps));
   let action: TickAction | null = null;
   if (s.enemies.length > 0 && ctx.ticksIntoWave % interval === 0) {
@@ -406,8 +411,37 @@ function aaTarget(wave: number): number {
   return wave >= 5 ? Math.min(4, 1 + Math.floor((wave - 5) / 20)) : 0;
 }
 
-function decideKind(s: RunState, counts: Record<string, number>, wave: number, skip: Set<string>): TowerKind {
-  if (!skip.has('aa') && counts.aa < aaTarget(wave) && isTowerUnlocked('aa', s.wave)) return 'aa';
+// ---------------------------------------------------------------------------------------------
+// AA planning (PHASE 7): how many AA towers a wave needs and where to put them. `spread` keeps the
+// wave-5..20 schedule with the air-lane picker; `builder` reads aaFrom/aaEvery for the schedule and
+// aaBattery/aaPairs/aaShare/meshWalls for the battery + scattered-pair flyer defence.
+
+interface AaPlan {
+  /** Number of AA towers required before `wave` starts. */
+  required(wave: number): number;
+  /** Candidate AA tiles, best first (an empty list means "no legal tile"). */
+  tiles(s: RunState, path: Tile[]): Tile[];
+  /** Whether the AA share budget still permits spending `cost` on another air-defence purchase. */
+  allowed(s: RunState, cost: number): boolean;
+  /** Builder only: ordered Mesh-wall tiles, best first (absent/empty = no Mesh walls). */
+  meshTiles?(s: RunState, path: Tile[]): Tile[];
+  /** Builder only: how many Mesh walls to build in total. */
+  meshCount?: number;
+  /** Builder only: how many AA towers must be standing before Mesh walls are bought. */
+  meshAfter?: number;
+}
+
+const SPREAD_AA: AaPlan = {
+  required: aaTarget,
+  tiles(s) {
+    const t = chooseAirTile(s);
+    return t ? [t] : [];
+  },
+  allowed: () => true,
+};
+
+function decideKind(s: RunState, counts: Record<string, number>, wave: number, skip: Set<string>, aa: AaPlan): TowerKind {
+  if (!skip.has('aa') && counts.aa < aa.required(wave) && isTowerUnlocked('aa', s.wave) && aa.allowed(s, TOWER_STATS.aa.cost)) return 'aa';
   if (counts.frost < frostTarget(wave) && isTowerUnlocked('frost', s.wave)) return 'frost';
   if (counts.beacon < beaconTarget(wave) && isTowerUnlocked('beacon', s.wave)) return 'beacon';
   if (counts.laser < laserTarget(wave) && isTowerUnlocked('laser', s.wave)) return 'laser';
@@ -442,12 +476,47 @@ function nextUpgrade(s: RunState, maxTier: number): BuildAction | null {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The spread build plan, re-entered once per action (run.ts applies each action, then re-asks).
+// Mesh walls (builder only)
 
-function spreadBuild(s: RunState, ctx: PolicyContext, params: PolicyParams): BuildAction | null {
-  const maxTier = params.maxTier ?? 5;
-  const maxTowers = params.maxTowers ?? 45;
-  const coverage = (params.coverage ?? 0) > 0;
+/**
+ * One Mesh-wall step for the builder: reinforce a placed wall toward its Mesh tier, then place the
+ * next one. A Mesh wall needs the tier-3 branch, which the policy action set cannot choose, so the
+ * builder takes a wall to tier 2 (the furthest `upgrade` reaches) and leaves the branch to the player.
+ */
+function meshBuildAction(s: RunState, ctx: PolicyContext, aa: AaPlan): BuildAction | null {
+  const count = aa.meshCount ?? 0;
+  if (count <= 0 || !aa.meshTiles) return null;
+  // Reinforce any wall already on the board before buying another, even when the last one is placed.
+  let tier1 = false;
+  for (const t of s.towers) {
+    if (t.kind !== 'wall' || t.tier !== 1) continue;
+    tier1 = true;
+    const cost = upgradeCost(t);
+    if (cost !== null && s.economy.salvage >= cost && aa.allowed(s, cost)) {
+      return { type: 'upgrade', col: t.col, row: t.row };
+    }
+  }
+  if (tier1) return null;
+  const built = ctx.counts.mesh ?? 0;
+  if (built >= count) return null;
+  if (s.economy.salvage < TOWER_STATS.wall.cost) return null;
+  if (!aa.allowed(s, TOWER_STATS.wall.cost)) return null;
+  for (const tile of aa.meshTiles(s, currentPath(s))) {
+    if (towerAt(s, tile.col, tile.row)) continue;
+    ctx.counts.mesh = built + 1;
+    return { type: 'place', kind: 'wall', col: tile.col, row: tile.row };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The ground build plan shared by `spread` and `builder`, re-entered once per action (run.ts
+// applies each action, then re-asks). The only difference between the two policies is the AA plan.
+
+function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: AaPlan): BuildAction | null {
+  const maxTier = numParam(params.maxTier, 5);
+  const maxTowers = numParam(params.maxTowers, 45);
+  const coverage = numParam(params.coverage, 0) > 0;
   const plan = WALL_PLANS[s.levelId] ?? WALL_PLANS['open-field'];
   const gunCost = TOWER_STATS.gun.cost;
   const wave = s.wave + 1; // the wave about to start, exactly as the harness passes into buildPhase
@@ -481,8 +550,23 @@ function spreadBuild(s: RunState, ctx: PolicyContext, params: PolicyParams): Bui
     }
     for (let guard = 0; guard < 400; guard++) {
       if (s.towers.length >= maxTowers) break;
-      const kind = decideKind(s, ctx.counts, wave, ctx.skip);
+      // Mesh walls (builder only) once the AA count reaches the plan's mesh threshold.
+      if ((aa.meshCount ?? 0) > 0 && (ctx.counts.aa ?? 0) >= (aa.meshAfter ?? 0)) {
+        const mesh = meshBuildAction(s, ctx, aa);
+        if (mesh) return mesh;
+      }
+      const kind = decideKind(s, ctx.counts, wave, ctx.skip, aa);
       if (kind === 'gun') break;
+      if (kind === 'aa') {
+        for (const tile of aa.tiles(s, currentPath(s))) {
+          if (s.economy.salvage < TOWER_STATS.aa.cost) break;
+          if (towerAt(s, tile.col, tile.row)) continue; // fall back to the next-best tile
+          ctx.counts.aa = (ctx.counts.aa ?? 0) + 1;
+          return { type: 'place', kind: 'aa', col: tile.col, row: tile.row };
+        }
+        ctx.skip.add('aa');
+        continue;
+      }
       const tile = tileForKind(s, currentPath(s), kind);
       if (!tile) {
         ctx.skip.add(kind);
@@ -520,6 +604,158 @@ function clickerBuild(s: RunState, _ctx: PolicyContext, _params: PolicyParams): 
 }
 
 // ---------------------------------------------------------------------------------------------
+// Builder AA policy (PHASE 7)
+
+/** Total salvage invested in the flyer defence: AA towers plus the Mesh walls built for them. */
+function airDefenceSpend(s: RunState): number {
+  let sum = 0;
+  for (const t of s.towers) if (t.kind === 'aa' || t.kind === 'wall') sum += t.spent;
+  return sum;
+}
+
+/** The flyers' base path: the route through the air field, where only a Mesh wall blocks. */
+function airRoute(s: RunState): Tile[] {
+  return pathTiles(s.flyerField, spawnTile(s));
+}
+
+/**
+ * Number of AA towers required before `wave` starts. The battery is the core of the defence, so it is
+ * wanted in full from `aaFrom`; scattered pairs then arrive two at a time, one pair every `aaEvery`
+ * waves, as flyers become more numerous.
+ */
+function builderAaRequired(wave: number, aaFrom: number, aaEvery: number, aaBattery: number, aaPairs: number): number {
+  if (wave < aaFrom) return 0;
+  let want = aaBattery;
+  for (let i = 0; i < aaPairs; i++) {
+    if (wave >= aaFrom + (i + 1) * aaEvery) want += 2;
+  }
+  return want;
+}
+
+/** Sort candidate tiles by score, best first; ties keep the row-major order candidates arrive in. */
+function rankTiles(candidates: Tile[], score: (c: number, r: number) => number): Tile[] {
+  const scored = candidates.map((t) => ({ t, s: score(t.col, t.row) }));
+  scored.sort((a, b) => b.s - a.s);
+  return scored.map((x) => x.t);
+}
+
+/** The ground-route tiles that form the final approach into the exit (within `range` of it). */
+function exitApproachTiles(path: Tile[], range: number): Tile[] {
+  const exit = path[path.length - 1];
+  const r2 = range * range;
+  return path.filter((p) => tileDist2(p, exit) <= r2);
+}
+
+/**
+ * The battery: buildable tiles ranked by how much of the air route they cover, preferring tiles
+ * that also cover the ground exit approach. The convergence point is where the air route is densest,
+ * which is the region around the exit; ranking by air-route coverage finds it without hard-coding.
+ */
+function batteryTiles(s: RunState, path: Tile[]): Tile[] {
+  const range = TOWER_STATS.aa.range;
+  const air = airRoute(s);
+  const approach = exitApproachTiles(path, range);
+  return rankTiles(allCandidates(s, path), (c, r) => {
+    const airCover = coverCount(air, c, r, range);
+    let approachCover = 0;
+    for (const p of approach) if (tileDist2({ col: c, row: r }, p) <= range * range) approachCover++;
+    return airCover * 1000 + approachCover;
+  });
+}
+
+/**
+ * Scattered pairs: two AA towers per pair, placed at points spaced along the air route rather than
+ * bunched at either end. Each pair's anchor is the route tile at a fraction of the way along, and its
+ * two towers are the nearest legal buildable tiles to that anchor (coverage breaks the tie).
+ */
+function pairTiles(s: RunState, path: Tile[], pairs: number): Tile[] {
+  const range = TOWER_STATS.aa.range;
+  const air = airRoute(s);
+  const candidates = allCandidates(s, path);
+  const out: Tile[] = [];
+  const used = new Set<number>();
+  for (let p = 0; p < pairs; p++) {
+    const frac = (p + 0.5) / pairs;
+    const anchor = air[Math.round(frac * (air.length - 1))];
+    const ranked = rankTiles(candidates, (c, r) => {
+      const d2 = tileDist2({ col: c, row: r }, anchor);
+      return coverCount(air, c, r, range) - d2;
+    });
+    let placed = 0;
+    for (const t of ranked) {
+      if (placed >= 2) break;
+      const i = idx(t.col, t.row);
+      if (used.has(i)) continue;
+      used.add(i);
+      out.push(t);
+      placed++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Mesh walls: legal buildable tiles on the air route, exit-ward first, so a Mesh there funnels the
+ * final approach into the battery. `allCandidates` already rejects any tile that seals the ground
+ * route, which is exactly the "rather than seal the ground route" guard.
+ */
+function meshWallTiles(s: RunState, path: Tile[]): Tile[] {
+  const air = airRoute(s);
+  const order = new Map<number, number>();
+  air.forEach((t, i) => order.set(idx(t.col, t.row), i));
+  const onRoute = allCandidates(s, path).filter((t) => order.has(idx(t.col, t.row)));
+  return rankTiles(onRoute, (c, r) => order.get(idx(c, r))!);
+}
+
+/** Assemble the full ordered air-defence placement: battery first, then pairs, then Mesh walls. */
+function builderAirTiles(
+  s: RunState,
+  path: Tile[],
+  aaBattery: number,
+  aaPairs: number,
+  meshWalls: number,
+): { aa: Tile[]; mesh: Tile[] } {
+  const used = new Set<number>();
+  const take = (list: Tile[], n: number): Tile[] => {
+    const out: Tile[] = [];
+    for (const t of list) {
+      if (out.length >= n) break;
+      const i = idx(t.col, t.row);
+      if (used.has(i)) continue;
+      used.add(i);
+      out.push(t);
+    }
+    return out;
+  };
+  const battery = take(batteryTiles(s, path), aaBattery);
+  const pairs = take(pairTiles(s, path, aaPairs), 2 * aaPairs);
+  const mesh = take(meshWallTiles(s, path), meshWalls);
+  return { aa: [...battery, ...pairs], mesh };
+}
+
+/** Build the AA plan for `builder`, reading its air-defence parameters. */
+function builderAaPlan(params: PolicyParams): AaPlan {
+  const aaFrom = numParam(params.aaFrom, 4);
+  const aaEvery = Math.max(1, numParam(params.aaEvery, 3));
+  const aaBattery = Math.max(0, Math.floor(numParam(params.aaBattery, 3)));
+  const aaPairs = Math.max(0, Math.floor(numParam(params.aaPairs, 2)));
+  const share = numParam(params.aaShare, 0.4);
+  const meshWalls = Math.max(0, Math.floor(numParam(params.meshWalls, 0)));
+  return {
+    required: (wave) => builderAaRequired(wave, aaFrom, aaEvery, aaBattery, aaPairs),
+    tiles: (s, path) => builderAirTiles(s, path, aaBattery, aaPairs, meshWalls).aa,
+    allowed: (s, cost) => {
+      const next = airDefenceSpend(s) + cost;
+      const nextTotal = s.salvageSpent + cost;
+      return nextTotal <= 0 || next / nextTotal <= share;
+    },
+    meshTiles: (s, path) => builderAirTiles(s, path, aaBattery, aaPairs, meshWalls).mesh,
+    meshCount: meshWalls,
+    meshAfter: aaBattery,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Policy registry
 
 const SPREAD_POLICY: Policy = {
@@ -541,7 +777,7 @@ const SPREAD_POLICY: Policy = {
     ctx.pendingUpgrade = null;
     ctx.ticksIntoWave = 0;
   },
-  build: spreadBuild,
+  build: (s, ctx, params) => buildPlan(s, ctx, params, SPREAD_AA),
   tick: tickClick,
 };
 
@@ -565,9 +801,33 @@ const CLICKER_POLICY: Policy = {
   tick: tickClick,
 };
 
+const BUILDER_POLICY: Policy = {
+  id: 'builder',
+  createContext(_params, seed) {
+    return {
+      rng: seed | 0,
+      ticksIntoWave: 0,
+      wallIdx: 0,
+      counts: { gun: 0, cannon: 0, taser: 0, frost: 0, laser: 0, aa: 0, beacon: 0 },
+      stage: 'maze',
+      skip: new Set(),
+      pendingUpgrade: null,
+    };
+  },
+  beginBuild(ctx) {
+    ctx.stage = 'maze';
+    ctx.skip = new Set();
+    ctx.pendingUpgrade = null;
+    ctx.ticksIntoWave = 0;
+  },
+  build: (s, ctx, params) => buildPlan(s, ctx, params, builderAaPlan(params)),
+  tick: tickClick,
+};
+
 const POLICIES: Record<string, Policy> = {
   spread: SPREAD_POLICY,
   clicker: CLICKER_POLICY,
+  builder: BUILDER_POLICY,
 };
 
 export const POLICY_IDS: readonly string[] = Object.keys(POLICIES);
@@ -581,6 +841,7 @@ export function getPolicy(id: string): Policy {
 const DEFAULT_PARAMS: Record<string, PolicyParams> = {
   spread: { cps: 3, accuracy: 0.35, maxTier: 5, maxTowers: 45, coverage: 0 },
   clicker: { cps: 3, accuracy: 0.35 },
+  builder: { cps: 3, accuracy: 0.35, maxTier: 5, maxTowers: 45, coverage: 0, aaFrom: 4, aaEvery: 3, aaBattery: 3, aaPairs: 2, aaShare: 0.4, meshWalls: 0 },
 };
 
 /** Merge the caller's params over the policy defaults, so a record is self-describing. */

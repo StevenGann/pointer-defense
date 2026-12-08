@@ -28,6 +28,24 @@ const count = Math.max(1, parseInt(flag('--count', '256'), 10) || 1);
 const mapSeed = parseInt(flag('--map-seed', '1'), 10) || 1;
 const mapStyleFlag = flag('--map-style', 'mixed');
 
+// `--param k=v,k=v` — a policy parameter set applied to every run. Values that parse as finite
+// numbers become numbers; everything else stays a string.
+function parseParams(raw) {
+  const out = {};
+  if (!raw) return out;
+  for (const part of raw.split(',')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const k = part.slice(0, eq).trim();
+    const v = part.slice(eq + 1).trim();
+    if (!k || v === '') continue;
+    const n = Number(v);
+    out[k] = Number.isFinite(n) ? n : v;
+  }
+  return out;
+}
+const params = parseParams(flag('--param', ''));
+
 // `authored` is every level the game ships (what scripts/balance.mjs also runs by default). A comma
 // list narrows it. `generated` builds a corpus in-process; a `.json` argument loads a corpus that was
 // previously written with --map-out.
@@ -59,11 +77,14 @@ const seeds = Array.from({ length: seedsN }, (_, i) => i + 1);
 
 // The complete task list up front: maps x policies x seeds, in that order. The final file order is
 // exactly this order, so it is stable no matter how tasks are dispatched or completed.
+const hasParams = Object.keys(params).length > 0;
 const tasks = [];
 for (const { id, level } of mapLevels) {
   for (const policyId of policies) {
     for (const seed of seeds) {
-      tasks.push(level ? { mapId: id, policyId, seed, level } : { mapId: id, policyId, seed });
+      const task = level ? { mapId: id, policyId, seed, level } : { mapId: id, policyId, seed };
+      if (hasParams) task.params = params;
+      tasks.push(task);
     }
   }
 }
