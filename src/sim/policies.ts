@@ -55,6 +55,8 @@ export interface PolicyContext {
   skip: Set<string>;
   /** A Frost/Beacon just placed that the plan wants to upgrade once before continuing. */
   pendingUpgrade: { col: number; row: number } | null;
+  /** Wall maze only: maze walls placed since the last interleaved damage tower (two walls per damage). */
+  interleave: number;
 }
 
 export interface Policy {
@@ -432,6 +434,18 @@ function aaTarget(wave: number): number {
   return wave >= 5 ? Math.min(4, 1 + Math.floor((wave - 5) / 20)) : 0;
 }
 
+/**
+ * The damage kind for a wall maze's interleaved damage tower: the damage portion of the specialist
+ * ladder (`decideKind` with AA and support skipped), so the arm ramps gun → cannon → taser → laser the
+ * same way a specialist spread does. `onlyKind` overrides it at the call site.
+ */
+function decideDamageKind(s: RunState, counts: Record<string, number>, wave: number): TowerKind {
+  if (counts.laser < laserTarget(wave) && isTowerUnlocked('laser', s.wave)) return 'laser';
+  if (counts.taser < taserTarget(wave) && isTowerUnlocked('taser', s.wave)) return 'taser';
+  if (counts.cannon < cannonTarget(wave) && isTowerUnlocked('cannon', s.wave)) return 'cannon';
+  return 'gun';
+}
+
 // ---------------------------------------------------------------------------------------------
 // AA planning (PHASE 7): how many AA towers a wave needs and where to put them. `spread` keeps the
 // wave-5..20 schedule with the air-lane picker; `builder` reads aaFrom/aaEvery for the schedule and
@@ -544,26 +558,59 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
   const wave = s.wave + 1; // the wave about to start, exactly as the harness passes into buildPhase
 
   if (ctx.stage === 'maze') {
-    // The maze towers are the policy's damage in a gun-maze: with an `onlyKind` target they are built
-    // from that kind instead of guns, at the same tiles in the same order. `mazeBlocks`='wall' replaces
-    // them with wall towers (cheap blocking terrain) and leaves the damage to the specialists. The
-    // unlock wave and cost are both part of what is being measured, so a maze tower the policy cannot
-    // yet place is waited for and never silently downgraded.
-    const placeKind = mazeWallMode ? 'wall' : onlyKind ?? 'gun';
-    if (
-      ctx.wallIdx < plan.length &&
-      s.towers.length < maxTowers &&
-      isTowerUnlocked(placeKind, s.wave) &&
-      s.economy.salvage >= TOWER_STATS[placeKind].cost
-    ) {
-      const t = plan[ctx.wallIdx];
-      ctx.wallIdx++;
-      return { type: 'place', kind: placeKind, col: t.col, row: t.row };
+    if (mazeWallMode) {
+      // A wall maze has no damage in its walls, so the build interleaves a damage tower into the maze
+      // as it goes — roughly one for every two walls, starting from the first affordable action —
+      // instead of finishing the walls first and starving the early waves. The damage kind is the
+      // policy's own (`onlyKind`, else the specialist damage ladder) and sits where the specialist
+      // tile selection would put it, inside the maze.
+      if (ctx.interleave >= 2) {
+        const dmg = onlyKind ?? decideDamageKind(s, ctx.counts, wave);
+        if (s.towers.length < maxTowers && isTowerUnlocked(dmg, s.wave) && s.economy.salvage >= TOWER_STATS[dmg].cost) {
+          const tile = tileForKind(s, currentPath(s), dmg);
+          if (tile) {
+            ctx.interleave -= 2;
+            ctx.counts[dmg] = (ctx.counts[dmg] ?? 0) + 1;
+            return { type: 'place', kind: dmg, col: tile.col, row: tile.row };
+          }
+        }
+      }
+      if (
+        ctx.wallIdx < plan.length &&
+        s.towers.length < maxTowers &&
+        isTowerUnlocked('wall', s.wave) &&
+        s.economy.salvage >= TOWER_STATS.wall.cost
+      ) {
+        const t = plan[ctx.wallIdx];
+        ctx.wallIdx++;
+        ctx.interleave++;
+        return { type: 'place', kind: 'wall', col: t.col, row: t.row };
+      }
+      if (ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
+        return null; // maze towers still wanted but locked or unaffordable — wait for the next wave
+      }
+      ctx.stage = 'upgrade';
+    } else {
+      // The maze towers are the policy's damage in a gun-maze: with an `onlyKind` target they are
+      // built from that kind instead of guns, at the same tiles in the same order. The unlock wave
+      // and cost are both part of what is being measured, so a maze tower the policy cannot yet place
+      // is waited for and never silently downgraded.
+      const placeKind = onlyKind ?? 'gun';
+      if (
+        ctx.wallIdx < plan.length &&
+        s.towers.length < maxTowers &&
+        isTowerUnlocked(placeKind, s.wave) &&
+        s.economy.salvage >= TOWER_STATS[placeKind].cost
+      ) {
+        const t = plan[ctx.wallIdx];
+        ctx.wallIdx++;
+        return { type: 'place', kind: placeKind, col: t.col, row: t.row };
+      }
+      if (onlyKind && ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
+        return null; // maze towers still wanted but locked or unaffordable — wait for the next wave
+      }
+      ctx.stage = 'upgrade';
     }
-    if ((onlyKind || mazeWallMode) && ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
-      return null; // maze towers still wanted but locked or unaffordable — wait for the next wave
-    }
-    ctx.stage = 'upgrade';
   }
 
   if (ctx.stage === 'upgrade') {
@@ -812,6 +859,7 @@ const SPREAD_POLICY: Policy = {
       stage: 'maze',
       skip: new Set(),
       pendingUpgrade: null,
+      interleave: 0,
     };
   },
   beginBuild(ctx) {
@@ -835,6 +883,7 @@ const CLICKER_POLICY: Policy = {
       stage: 'done',
       skip: new Set(),
       pendingUpgrade: null,
+      interleave: 0,
     };
   },
   beginBuild(ctx) {
@@ -855,6 +904,7 @@ const BUILDER_POLICY: Policy = {
       stage: 'maze',
       skip: new Set(),
       pendingUpgrade: null,
+      interleave: 0,
     };
   },
   beginBuild(ctx) {

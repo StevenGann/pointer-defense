@@ -2484,10 +2484,11 @@ function chewTower(s: RunState, e: Enemy, tower: Tower): void {
 }
 
 /**
- * The non-wall tower a Ram will wreck if it keeps walking, or undefined. It looks `RAM_WRECK_TELEGRAPH_TILES`
+ * The tower a Ram will wreck if it keeps walking, or undefined. It looks `RAM_WRECK_TELEGRAPH_TILES`
  * steps ahead along the Ram's own field (`ramField`), so a commit happens a beat before the Ram lands
- * and gives the player time to sell the marked tower. A wall (or an open gate) in the way is the Ram's
- * next stop, not a wreck, so it returns undefined; an offline or repairing tower is walked over.
+ * and gives the player time to sell the marked tower. A wall is a valid wreck target now (docs
+ * THEMED-WAVES.md); an open gate is still the Ram's next stop rather than a wreck, and an offline or
+ * repairing tower is walked over.
  */
 function ramWreckTarget(s: RunState, e: Enemy): Tower | undefined {
   let col = e.col;
@@ -2497,7 +2498,7 @@ function ramWreckTarget(s: RunState, e: Enemy): Tower | undefined {
     const next = stepToward(s.ramField, col, row, lastDir);
     if (!next) break;
     const tower = towerAt(s, next.col, next.row);
-    if (tower && isChewable(s, e, tower)) return isWall(tower) ? undefined : tower;
+    if (tower && isChewable(s, e, tower)) return tower;
     lastDir = next.col !== col ? (next.col > col ? 2 : 1) : (next.row < row ? 0 : 3);
     col = next.col;
     row = next.row;
@@ -2516,9 +2517,10 @@ function wreckBudgetUsed(s: RunState): number {
 
 /**
  * Advance a Ram's wreck commitment. While it walks (not already chewing) it looks ahead; when a
- * non-wall tower is within telegraph range and the wave's two-wreck budget is open (and the wave is
- * past `RAM_WRECK_MIN_WAVE`), it commits — which marks the tower on the board. A lost target (sold,
- * wrecked by another Ram, or driven offline) releases the commitment without consuming the budget.
+ * tower (wall included) is within telegraph range and the wave's two-wreck budget is open (and the
+ * wave is past `RAM_WRECK_MIN_WAVE`), it commits — which marks the tower on the board. A lost target
+ * (sold, wrecked by another Ram, or driven offline) releases the commitment without consuming the
+ * budget.
  */
 function updateRamCommit(s: RunState, e: Enemy): void {
   const target = ramWreckTarget(s, e);
@@ -2533,9 +2535,10 @@ function updateRamCommit(s: RunState, e: Enemy): void {
 }
 
 /**
- * Wreck a non-wall tower the Ram has landed on: it leaves the board, returns no salvage, and cannot
- * be repaired. Every board structure that referenced the tower is dropped in the same tick, exactly
- * like a destroyed wall, so a wrecked tower is gone from ownership, targeting and the flow field.
+ * Wreck a tower the Ram has landed on (wall included): it leaves the board, returns no salvage, and
+ * cannot be repaired. Every board structure that referenced the tower is dropped in the same tick,
+ * exactly like a destroyed wall, so a wrecked tower is gone from ownership, targeting and the flow
+ * field.
  */
 function wreckTower(s: RunState, e: Enemy, tower: Tower): void {
   e.wreckTargetId = null;
@@ -2774,9 +2777,9 @@ function moveEnemies(s: RunState): void {
         if (e.kind === 'breacher' || e.kind === 'breacher-boss') {
           const tower = towerAt(s, next.col, next.row);
           if (isChewable(s, e, tower)) {
-            // A Ram wrecks the non-wall tower it committed to, rather than chewing it offline; a
-            // refused wreck (early waves or a spent budget) falls through to the ordinary chew.
-            if (e.kind === 'breacher-boss' && !isWall(tower) && e.wreckTargetId === tower.id) {
+            // A Ram wrecks the tower it committed to, rather than chewing it offline; a refused wreck
+            // (early waves or a spent budget) falls through to the ordinary chew.
+            if (e.kind === 'breacher-boss' && e.wreckTargetId === tower.id) {
               wreckTower(s, e, tower);
             } else {
               e.attackTowerId = tower.id;

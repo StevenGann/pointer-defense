@@ -16309,13 +16309,15 @@ const pageText = (id) => pageById(id).body.join('\n');
   }
 }
 
-// A wall is chewed through wallDps and is never wrecked or marked.
+// A wall is a valid wreck target now: the Ram marks and wrecks it on the two-per-wave budget, and a
+// wrecked wall returns no salvage and cannot be repaired (docs/THEMED-WAVES.md).
 {
   const s = stateOnLevel('open-field');
   s.wave = 20;
   s.economy.salvage = 1000000;
   placeTower(s, 'wall', 5, 5);
   const wall = towerAt(s, 5, 5);
+  const salvageBefore = s.economy.salvage;
   s.phase = 'wave';
   s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
   const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
@@ -16326,9 +16328,34 @@ const pageText = (id) => pageById(id).body.join('\n');
     tick(s);
     if (wreckMarkedTowerIds(s).has(wall.id)) marked = true;
   }
-  check(!marked, 'a wall is never marked for wrecking');
-  check(s.wrecks === 0, 'a wall is never wrecked');
-  check(wall.hp === 0 && !towerAt(s, 5, 5), 'the Ram chews the wall to destruction');
+  check(marked, 'a wall is marked for wrecking');
+  check(s.wrecks === 1, 'a wall is wrecked');
+  check(s.wrecksThisWave === 1, 'a wrecked wall is charged to the two-per-wave budget');
+  check(!towerAt(s, 5, 5) && !s.towers.includes(wall), 'a wrecked wall is gone from the board');
+  check(s.economy.salvage === salvageBefore, 'a wrecked wall returns no salvage');
+  check(!startRepair(s, 5, 5), 'a wrecked wall cannot be repaired');
+}
+
+// On waves 1–9 a wall is still refused: the Ram chews it through wallDps, leaving no marker or wreck.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 5;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'wall', 5, 5);
+  const wall = towerAt(s, 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 5, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  let marked = false;
+  for (let i = 0; i < 20000 && towerAt(s, 5, 5); i++) {
+    tick(s);
+    if (wreckMarkedTowerIds(s).has(wall.id)) marked = true;
+  }
+  check(!marked, 'a wall is not marked for wrecking on waves 1–9');
+  check(s.wrecks === 0, 'a wall is not wrecked on waves 1–9');
+  check(wall.hp === 0 && !towerAt(s, 5, 5), 'the Ram chews the wall to destruction on waves 1–9');
 }
 
 // The telegraph: the marker exists before the wreck lands, and the wreck lands when the Ram arrives.

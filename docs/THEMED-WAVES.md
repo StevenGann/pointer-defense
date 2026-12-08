@@ -143,8 +143,10 @@ The Ram (`breacher-boss`) gains a new outcome for towers it reaches: **wrecked**
 - Wrecked is not offline. An offline tower stays on the board, stops firing and can be repaired
   (`isOffline`, `damageTower`). A wrecked tower leaves the board, returns **no salvage**, and cannot
   be repaired.
-- It applies to every non-wall tower. Walls are not wrecked; they are chewed by `wallDps` as they are
-  today, which is what makes a wall line the answer to a Ram.
+- It applies to every tower, walls included. A wall the Ram reaches is wrecked like any other tower —
+  removed, no salvage, no repair — and a Ram that has not committed to a wreck still chews a wall
+  through `wallDps` as it does today. A wall line is still an answer to a Ram: it is now a cheaper
+  loss, not an immune one.
 - The Ram commits to a target a few seconds before it lands: the target is marked on the board, and
   the marker is what makes the wreck a decision rather than an ambush. Selling the tower before the
   Ram reaches it returns the usual 70%.
@@ -168,7 +170,9 @@ game can do, and it stays a good mechanic only while the player can see it, pric
 - Total spawns in a surge — body plus tail — fit the wave's cap.
 - A Ram wrecks at most one tower per appearance and at most two towers per wave.
 - A wrecked tower is removed, returns no salvage, and is absent from the repair flow.
-- A wall is never wrecked.
+- A wall is wrecked on the same two-per-wave budget as a tower, and a wrecked wall is removed, returns
+  no salvage, and cannot be repaired.
+- A Ram on waves 1–9 chews a wall rather than wrecking it.
 - Selling a marked tower before the Ram lands returns `floor(spent * 0.7)`.
 - The banner disappears after three seconds without input and does not consume a pointer press.
 
