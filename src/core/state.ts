@@ -75,6 +75,9 @@ import {
   RAM_TOWER_DPS,
   RAM_TURRET_DAMAGE,
   RAM_TURRET_RANGE,
+  RAM_WRECK_BUDGET,
+  RAM_WRECK_MIN_WAVE,
+  RAM_WRECK_TELEGRAPH_TILES,
   slowFactorFor,
   speedPerTick,
   WIRECUTTER_EMP_RADIUS,
@@ -304,6 +307,7 @@ export type GameEvent =
   | { type: 'wallDestroyed'; x: number; y: number }
   | { type: 'turretShot'; x: number; y: number; targetX: number; targetY: number }
   | { type: 'towerOffline'; x: number; y: number; towerId: number }
+  | { type: 'towerWrecked'; x: number; y: number; towerId: number }
   | { type: 'adSpawned'; kind: AdKind }
   | { type: 'adDismissed'; kind: AdKind }
   | { type: 'traySpawned' }
@@ -523,6 +527,8 @@ export interface RunState {
   milestoneBossByPointer: boolean;
   /** Cumulative wall hit points removed by breachers this run (for the balance harness). */
   wallDamageTaken: number;
+  /** Towers wrecked by the Ram this run (removed from the board, no salvage, no repair). */
+  wrecks: number;
   /** Simulation paused by P: the view keeps rendering, the sim clock stands still. */
   paused: boolean;
   /** Speed multiplier fed into the accumulator (1, 2 or 3); never applied to the fixed tick. */
@@ -647,6 +653,8 @@ export interface RunState {
   salvageHitZeroThisWave: boolean;
   /** True while this wave has seen a tower go offline (shadow-broke). */
   towerOfflineThisWave: boolean;
+  /** Towers wrecked by the Ram this wave (reset at wave start; the two-per-wave budget). */
+  wrecksThisWave: number;
   /** True once salvage hit zero and a tower went offline in the same wave (shadow-broke). */
   shadowBroke: boolean;
 
@@ -781,6 +789,7 @@ export function createRunState(profile: Profile = defaultProfile(), level: Level
     clearedFlawlessWave: false,
     milestoneBossByPointer: false,
     wallDamageTaken: 0,
+    wrecks: 0,
     paused: false,
     speed: 1,
     onboarding: profile.reboots === 0 && profile.achievements.length === 0,
@@ -840,6 +849,7 @@ export function createRunState(profile: Profile = defaultProfile(), level: Level
     cheatSpawns: 0,
     salvageHitZeroThisWave: false,
     towerOfflineThisWave: false,
+    wrecksThisWave: 0,
     shadowBroke: false,
     maxBeamKills: 0,
     maxChainKills: 0,
@@ -1089,6 +1099,15 @@ export function disabledTowerIds(s: RunState): Set<number> {
   const ids = new Set<number>();
   for (const t of s.towers) {
     if (isEmpDisabled(t, s.clock) || (s.towerDisabled.get(t.id) ?? 0) > 0) ids.add(t.id);
+  }
+  return ids;
+}
+
+/** Ids of the towers a Ram has committed to wreck right now (the board's telegraph markers). */
+export function wreckMarkedTowerIds(s: RunState): Set<number> {
+  const ids = new Set<number>();
+  for (const e of s.enemies) {
+    if (!e.dead && e.wreckTargetId !== null) ids.add(e.wreckTargetId);
   }
   return ids;
 }
@@ -1419,6 +1438,9 @@ export function sellTower(s: RunState, col: number, row: number): boolean {
   s.synergyRev++;
   s.blocked.delete(row * s.grid.cols + col);
   s.mines = s.mines.filter((m) => m.towerId !== t.id);
+  for (const e of s.enemies) {
+    if (e.wreckTargetId === t.id) e.wreckTargetId = null; // a sold tower is never wrecked
+  }
   s.economy.salvage += refund;
   s.soldTower = true;
   s.towersSold++;
@@ -1589,6 +1611,7 @@ export function startWave(s: RunState): boolean {
   s.idleTicks = 0;
   s.salvageHitZeroThisWave = false;
   s.towerOfflineThisWave = false;
+  s.wrecksThisWave = 0;
   s.autoWaveAtTick = 0; // any start — manual or automatic — cancels a pending countdown
   s.leaksByWave.set(s.wave, 0);
   s.modifiers = waveModifiers(s.wave);
@@ -2460,6 +2483,82 @@ function chewTower(s: RunState, e: Enemy, tower: Tower): void {
   }
 }
 
+/**
+ * The non-wall tower a Ram will wreck if it keeps walking, or undefined. It looks `RAM_WRECK_TELEGRAPH_TILES`
+ * steps ahead along the Ram's own field (`ramField`), so a commit happens a beat before the Ram lands
+ * and gives the player time to sell the marked tower. A wall (or an open gate) in the way is the Ram's
+ * next stop, not a wreck, so it returns undefined; an offline or repairing tower is walked over.
+ */
+function ramWreckTarget(s: RunState, e: Enemy): Tower | undefined {
+  let col = e.col;
+  let row = e.row;
+  let lastDir = e.lastDir;
+  for (let i = 0; i < RAM_WRECK_TELEGRAPH_TILES; i++) {
+    const next = stepToward(s.ramField, col, row, lastDir);
+    if (!next) break;
+    const tower = towerAt(s, next.col, next.row);
+    if (tower && isChewable(s, e, tower)) return isWall(tower) ? undefined : tower;
+    lastDir = next.col !== col ? (next.col > col ? 2 : 1) : (next.row < row ? 0 : 3);
+    col = next.col;
+    row = next.row;
+  }
+  return undefined;
+}
+
+/** Towers the wave's budget has already committed: actual wrecks plus live pending Ram commits. */
+function wreckBudgetUsed(s: RunState): number {
+  let committed = 0;
+  for (const e of s.enemies) {
+    if (!e.dead && e.wreckTargetId !== null) committed++;
+  }
+  return s.wrecksThisWave + committed;
+}
+
+/**
+ * Advance a Ram's wreck commitment. While it walks (not already chewing) it looks ahead; when a
+ * non-wall tower is within telegraph range and the wave's two-wreck budget is open (and the wave is
+ * past `RAM_WRECK_MIN_WAVE`), it commits — which marks the tower on the board. A lost target (sold,
+ * wrecked by another Ram, or driven offline) releases the commitment without consuming the budget.
+ */
+function updateRamCommit(s: RunState, e: Enemy): void {
+  const target = ramWreckTarget(s, e);
+  if (e.wreckTargetId !== null) {
+    if (target !== undefined && target.id === e.wreckTargetId) return; // still committed, still valid
+    e.wreckTargetId = null; // the target is gone or no longer on the path
+  }
+  if (target === undefined) return;
+  if (s.wave >= RAM_WRECK_MIN_WAVE && wreckBudgetUsed(s) < RAM_WRECK_BUDGET) {
+    e.wreckTargetId = target.id;
+  }
+}
+
+/**
+ * Wreck a non-wall tower the Ram has landed on: it leaves the board, returns no salvage, and cannot
+ * be repaired. Every board structure that referenced the tower is dropped in the same tick, exactly
+ * like a destroyed wall, so a wrecked tower is gone from ownership, targeting and the flow field.
+ */
+function wreckTower(s: RunState, e: Enemy, tower: Tower): void {
+  e.wreckTargetId = null;
+  s.wrecksThisWave++;
+  s.wrecks++;
+  s.towers = s.towers.filter((t) => t.id !== tower.id);
+  s.blocked.delete(tower.row * s.grid.cols + tower.col);
+  s.mines = s.mines.filter((m) => m.towerId !== tower.id);
+  s.synergyRev++;
+  if (s.selectedTowerId === tower.id) s.selectedTowerId = null;
+  for (const o of s.enemies) {
+    if (o.attackTowerId === tower.id) {
+      o.attackTowerId = null;
+      o.targetCol = -1;
+      o.targetRow = -1;
+    }
+    if (o.wreckTargetId === tower.id) o.wreckTargetId = null;
+  }
+  rebuildField(s);
+  recomputeAuras(s.towers, s.clock);
+  s.events.push({ type: 'towerWrecked', x: tower.col + 0.5, y: tower.row + 0.5, towerId: tower.id });
+}
+
 /** Clamp a world coordinate to the board's interior, so a scatter never drives a flyer off-screen. */
 function clampToBoard(v: number, max: number): number {
   return Math.min(max - 1e-4, Math.max(0, v));
@@ -2649,6 +2748,9 @@ function moveEnemies(s: RunState): void {
       continue;
     }
 
+    // A Ram walking (not chewing) telegraphs its next wreck a beat before it lands.
+    if (e.kind === 'breacher-boss' && e.attackTowerId === null) updateRamCommit(s, e);
+
     // Chewing: a breacher chews a wall; the Ram chews any tower in its path, standing still.
     if (e.attackTowerId !== null) {
       const target = s.towers.find((t) => t.id === e.attackTowerId);
@@ -2672,13 +2774,19 @@ function moveEnemies(s: RunState): void {
         if (e.kind === 'breacher' || e.kind === 'breacher-boss') {
           const tower = towerAt(s, next.col, next.row);
           if (isChewable(s, e, tower)) {
-            e.attackTowerId = tower.id;
-            e.targetCol = next.col;
-            e.targetRow = next.row;
-            faceTower(e, tower);
-            chewTower(s, e, tower);
-            remaining = 0;
-            break;
+            // A Ram wrecks the non-wall tower it committed to, rather than chewing it offline; a
+            // refused wreck (early waves or a spent budget) falls through to the ordinary chew.
+            if (e.kind === 'breacher-boss' && !isWall(tower) && e.wreckTargetId === tower.id) {
+              wreckTower(s, e, tower);
+            } else {
+              e.attackTowerId = tower.id;
+              e.targetCol = next.col;
+              e.targetRow = next.row;
+              faceTower(e, tower);
+              chewTower(s, e, tower);
+              remaining = 0;
+              break;
+            }
           }
         }
         e.targetCol = next.col;

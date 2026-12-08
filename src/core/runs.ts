@@ -31,6 +31,7 @@ export function buildRunRecord(state: RunState, outcome: RunOutcome): RunRecord 
     durationTicks: state.tick,
     outcome,
     victory: outcome === 'victory',
+    wrecks: state.wrecks,
   };
 }
 

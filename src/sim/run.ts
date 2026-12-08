@@ -48,6 +48,7 @@ export interface RunRecord {
   peakBoardValue: number;
   wavesCalledEarly: number;
   wallClockMs: number;
+  wrecks: number;
   surges: { wave: number; theme: string; body: number; tail: number }[];
 }
 
@@ -215,6 +216,7 @@ export function runOne(task: RunTask): RunRecord {
     peakBoardValue,
     wavesCalledEarly: s.earlyCalls,
     wallClockMs,
+    wrecks: s.wrecks,
     surges,
   };
 }

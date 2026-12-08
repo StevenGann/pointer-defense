@@ -2321,6 +2321,11 @@ function drainEvents(): void {
         effects.addHitSpark(ev.x, ev.y);
         sfx.play('cannon');
         break;
+      case 'towerWrecked':
+        effects.addBurst(ev.x, ev.y, 1.2);
+        effects.addHitSpark(ev.x, ev.y);
+        sfx.play('cannon');
+        break;
       case 'adSpawned':
         sfx.play('ad');
         break;

@@ -111,6 +111,7 @@ export interface RunSave {
   clearedFlawlessWave: boolean;
   milestoneBossByPointer: boolean;
   wallDamageTaken: number;
+  wrecks: number;
   paused: boolean;
   speed: 1 | 2 | 3;
   onboarding: boolean;
@@ -170,6 +171,7 @@ export interface RunSave {
   cheatSpawns: number;
   salvageHitZeroThisWave: boolean;
   towerOfflineThisWave: boolean;
+  wrecksThisWave: number;
   shadowBroke: boolean;
   maxBeamKills: number;
   maxChainKills: number;
@@ -251,6 +253,7 @@ export function captureRun(state: RunState): RunSave {
     clearedFlawlessWave: state.clearedFlawlessWave,
     milestoneBossByPointer: state.milestoneBossByPointer,
     wallDamageTaken: state.wallDamageTaken,
+    wrecks: state.wrecks,
     paused: state.paused,
     speed: state.speed,
     onboarding: state.onboarding,
@@ -310,6 +313,7 @@ export function captureRun(state: RunState): RunSave {
     cheatSpawns: state.cheatSpawns,
     salvageHitZeroThisWave: state.salvageHitZeroThisWave,
     towerOfflineThisWave: state.towerOfflineThisWave,
+    wrecksThisWave: state.wrecksThisWave,
     shadowBroke: state.shadowBroke,
     maxBeamKills: state.maxBeamKills,
     maxChainKills: state.maxChainKills,
@@ -612,6 +616,9 @@ function parseEnemy(v: unknown): Enemy | null {
   const heading = num(v.heading);
   const attackTowerId = v.attackTowerId === null ? null : int(v.attackTowerId);
   if (v.attackTowerId !== null && attackTowerId === null) return null;
+  // The wreck target shipped after the first run-save schema; an older save simply has none.
+  const wreckTargetId = v.wreckTargetId === undefined || v.wreckTargetId === null ? null : int(v.wreckTargetId);
+  if (v.wreckTargetId !== undefined && v.wreckTargetId !== null && wreckTargetId === null) return null;
   const turretCooldown = int(v.turretCooldown);
   const scatterTicks = int(v.scatterTicks);
   const broodCooldown = int(v.broodCooldown);
@@ -628,7 +635,7 @@ function parseEnemy(v: unknown): Enemy | null {
   return {
     id, kind, wave, isBoss, towerDamaged, hp, maxHp, shield, maxShield, shieldsRemaining, dist, spawnTick,
     x, y, prevX, prevY, col, row, targetCol, targetRow, lastDir, value, slowFactor, slowUntilTick, stunUntilTick, heading,
-    attackTowerId, turretCooldown, scatterTicks, broodCooldown, routeIndex, laneOffset, swayPhase, flightDist,
+    attackTowerId, wreckTargetId, turretCooldown, scatterTicks, broodCooldown, routeIndex, laneOffset, swayPhase, flightDist,
     flightOffX, flightOffY, flightDirX, flightDirY, dead,
   };
 }
@@ -941,6 +948,7 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
   const clearedFlawlessWave = bool(save.clearedFlawlessWave);
   const milestoneBossByPointer = bool(save.milestoneBossByPointer);
   const wallDamageTaken = num(save.wallDamageTaken);
+  const wrecks = save.wrecks === undefined ? 0 : int(save.wrecks);
   const paused = bool(save.paused);
   const speed: 1 | 2 | 3 | null = save.speed === 1 || save.speed === 2 || save.speed === 3 ? (save.speed as 1 | 2 | 3) : null;
   const onboarding = bool(save.onboarding);
@@ -952,7 +960,7 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
   // Older v:1 saves predate the defeat payout, so a missing flag defaults to false/0.
   const defeatCredited = save.defeatCredited === undefined ? false : bool(save.defeatCredited);
   const defeatGained = save.defeatGained === undefined ? 0 : int(save.defeatGained);
-  if (weakPointHits === null || adsDismissed === null || leaksByWavePairs === null || flyerLeaksByWavePairs === null || calledEarly === null || clearedWaveNoLeaks === null || bossKilledByPointer === null || weakPointKills === null || critHits === null || salvagePeak === null || soldTower === null || earlyCallsInARow === null || clearedFlawlessWave === null || milestoneBossByPointer === null || wallDamageTaken === null || paused === null || speed === null || onboarding === null || placedFirstTower === null || autoWave === null || autoWaveAtTick === null || godMode === null || cheatsUsed === null || defeatCredited === null || defeatGained === null) return null;
+  if (weakPointHits === null || adsDismissed === null || leaksByWavePairs === null || flyerLeaksByWavePairs === null || calledEarly === null || clearedWaveNoLeaks === null || bossKilledByPointer === null || weakPointKills === null || critHits === null || salvagePeak === null || soldTower === null || earlyCallsInARow === null || clearedFlawlessWave === null || milestoneBossByPointer === null || wallDamageTaken === null || wrecks === null || paused === null || speed === null || onboarding === null || placedFirstTower === null || autoWave === null || autoWaveAtTick === null || godMode === null || cheatsUsed === null || defeatCredited === null || defeatGained === null) return null;
 
   const upgradesRaw = strArray(save.upgrades);
   if (upgradesRaw === null) return null;
@@ -1017,6 +1025,7 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
   const cheatSpawns = int(save.cheatSpawns);
   const salvageHitZeroThisWave = bool(save.salvageHitZeroThisWave);
   const towerOfflineThisWave = bool(save.towerOfflineThisWave);
+  const wrecksThisWave = save.wrecksThisWave === undefined ? 0 : int(save.wrecksThisWave);
   const shadowBroke = bool(save.shadowBroke);
   const maxBeamKills = int(save.maxBeamKills);
   const maxChainKills = int(save.maxChainKills);
@@ -1031,7 +1040,7 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
   const bossKilledByOverride = bool(save.bossKilledByOverride);
   const bossKilledAtOneIntegrity = bool(save.bossKilledAtOneIntegrity);
   const salvageSpent = int(save.salvageSpent);
-  if (clearedWallOnlyWave === null || clearedNoUpgradeWave === null || clearedTwoKinds === null || clearedNoSpendWave === null || clearedBossNoLeak === null || clearedSellAllWave === null || clearedNoTowerWave === null || soldTowerSameWave === null || calledEarlyBeforeTower === null || wavesClearedSinceLeak === null || cheatSpawns === null || salvageHitZeroThisWave === null || towerOfflineThisWave === null || shadowBroke === null || maxBeamKills === null || maxChainKills === null || maxSplashKills === null || maxSlowCount === null || beaconBuffKill === null || cursorRepairsByTowerPairs === null || pointerIdleTicks === null || idleTowerKilled === null || pointerKillTicks === null || idleTicks === null || bossKilledByOverride === null || bossKilledAtOneIntegrity === null || salvageSpent === null) return null;
+  if (clearedWallOnlyWave === null || clearedNoUpgradeWave === null || clearedTwoKinds === null || clearedNoSpendWave === null || clearedBossNoLeak === null || clearedSellAllWave === null || clearedNoTowerWave === null || soldTowerSameWave === null || calledEarlyBeforeTower === null || wavesClearedSinceLeak === null || cheatSpawns === null || salvageHitZeroThisWave === null || towerOfflineThisWave === null || wrecksThisWave === null || shadowBroke === null || maxBeamKills === null || maxChainKills === null || maxSplashKills === null || maxSlowCount === null || beaconBuffKill === null || cursorRepairsByTowerPairs === null || pointerIdleTicks === null || idleTowerKilled === null || pointerKillTicks === null || idleTicks === null || bossKilledByOverride === null || bossKilledAtOneIntegrity === null || salvageSpent === null) return null;
 
   const grid = createGrid(level);
   const toggles = level.toggles ?? [];
@@ -1118,6 +1127,7 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
     clearedFlawlessWave,
     milestoneBossByPointer,
     wallDamageTaken,
+    wrecks,
     paused,
     speed,
     onboarding,
@@ -1177,6 +1187,7 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
     cheatSpawns,
     salvageHitZeroThisWave,
     towerOfflineThisWave,
+    wrecksThisWave,
     shadowBroke,
     maxBeamKills,
     maxChainKills,

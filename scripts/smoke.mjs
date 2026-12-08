@@ -59,6 +59,7 @@ import { FLYER_OFF_KIND_DAMAGE,
   synergyRange,
   damageWall,
   rebuildField,
+  wreckMarkedTowerIds,
 } from '../src/core/state.ts';
 import { TOWER_STATS, TOWER_KINDS, TOWER_UNLOCK_WAVE, towerUnlockWave, isTowerUnlocked, effectiveStats, upgradeCost, createTower, sellValue, wallMaxHp, wallBlocksFlyers, isGateLocked, isToggleGate, isRepairing, isOffline, isEmpDisabled, isDown, hasBranches, recomputeAuras, repairCost, repairDurationTicks, TOGGLE_LOCK_TICKS, CURSOR_REPAIR_THRESHOLD, cursorRadius, cursorClickRate, cursorClickIntervalTicks, cursorClickDamageFactor, isFullyUpgraded, repairHealingCount, repairHealTargets, isMinesweeper, isMortar, MINE_INTERVAL_TICKS, MINE_ARM_TICKS, MINE_EXPIRE_TICKS, MINE_LIVE_CAP, MINE_DAMAGE, MINE_BLAST_RADIUS, CURSOR_CLICK_DAMAGE_FACTOR, repairHealRate, repairRadius, MAX_TIER, TIERS, kindMaxTier, COMBAT_KINDS, BRANCH_TIER } from '../src/core/towers.ts';
 import { killReward, waveClearBonus } from '../src/core/economy.ts';
@@ -98,7 +99,7 @@ import {
   replaceLibraryMap,
 } from '../src/core/editorstore.ts';
 import { computeEditorLayout, editorExitAt, editorToolbarAt } from '../src/view/editor.ts';
-import { baseEnemyKind, BASTION_SHIELD_LAYERS, BASTION_SHIELD_LAYER_VALUE, createEnemy, enemyKillValue, ENEMY_STATS, ENEMY_KINDS, BOSS_KINDS, isBossKind, isBossVariant, isPopupEnemy, isFlyerKind, slowFactorFor, PACER_AURA_RADIUS, waveHpScale, waveValueScale, BREACHER_TURRET_RANGE, BREACHER_TURRET_DAMAGE, BREACHER_TURRET_INTERVAL_TICKS, CARRIER_BROOD_COUNT, CARRIER_BROOD_INTERVAL_TICKS, CARRIER_BROOD_SCATTER_TICKS, CARRIER_DEATH_BROOD_COUNT, DREADNOUGHT_PLATING, DREADNOUGHT_SLOW_RESIST, WIRECUTTER_EMP_RADIUS, WIRECUTTER_EMP_TICKS, RAM_TOWER_DPS, RAM_TURRET_DAMAGE, RAM_TURRET_RANGE } from '../src/core/enemies.ts';
+import { baseEnemyKind, BASTION_SHIELD_LAYERS, BASTION_SHIELD_LAYER_VALUE, createEnemy, enemyKillValue, ENEMY_STATS, ENEMY_KINDS, BOSS_KINDS, isBossKind, isBossVariant, isPopupEnemy, isFlyerKind, slowFactorFor, PACER_AURA_RADIUS, waveHpScale, waveValueScale, BREACHER_TURRET_RANGE, BREACHER_TURRET_DAMAGE, BREACHER_TURRET_INTERVAL_TICKS, CARRIER_BROOD_COUNT, CARRIER_BROOD_INTERVAL_TICKS, CARRIER_BROOD_SCATTER_TICKS, CARRIER_DEATH_BROOD_COUNT, DREADNOUGHT_PLATING, DREADNOUGHT_SLOW_RESIST, WIRECUTTER_EMP_RADIUS, WIRECUTTER_EMP_TICKS, RAM_TOWER_DPS, RAM_TURRET_DAMAGE, RAM_TURRET_RANGE, RAM_WRECK_BUDGET, RAM_WRECK_MIN_WAVE, RAM_WRECK_TELEGRAPH_TILES } from '../src/core/enemies.ts';
 import { missileSeed, AA_SALVO_COUNT, CANNON_SHELL_SPEED } from '../src/core/projectiles.ts';
 import { rngNext } from '../src/core/rng.ts';
 import { surgeChance, surgePlan, surgeSequence } from '../src/core/surges.ts';
@@ -16260,6 +16261,169 @@ const pageText = (id) => pageById(id).body.join('\n');
   const normal = computeRightPanel(l, s);
   check(normal.nextWave.icon === null, 'preview: a normal wave carries no surge icon');
   check(!normal.nextWave.rows.some((row) => row.startsWith('SURGE')), 'preview: a normal wave names no surge');
+}
+
+// --- The Ram's wreck (docs/THEMED-WAVES.md "The Ram and permanent destruction") -----------------
+{
+  check(RAM_WRECK_BUDGET === 2, 'the wreck budget is two towers per wave');
+  check(RAM_WRECK_MIN_WAVE === 10, 'wrecking is refused before wave 10');
+  check(RAM_WRECK_TELEGRAPH_TILES === 2, 'the Ram telegraphs two tiles before it lands');
+}
+
+// Eleven Rams on one wave wreck exactly two towers — never eleven — because the budget is shared.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  for (const c of [5, 6, 7, 8, 9, 10, 11, 12, 13]) placeTower(s, 'gun', c, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  for (let i = 0; i < 11; i++) {
+    const ram = createEnemy(100 + i, 'breacher-boss', 20, SPAWN, EXIT);
+    ram.turretCooldown = Number.MAX_SAFE_INTEGER; // isolate the wreck from turret fire
+    s.enemies.push(ram);
+  }
+  for (let i = 0; i < 20000 && s.phase === 'wave'; i++) tick(s);
+  check(s.wrecks === 2, `eleven Rams wreck exactly two towers (${s.wrecks})`);
+  check(s.wrecksThisWave === 2, `the two wrecks are charged to one wave (${s.wrecksThisWave})`);
+  check(s.wrecks < 11, 'a Ram wave never wrecks a tower for every Ram');
+}
+
+// Waves 1–9 refuse the wreck outright: the Ram chews the tower offline instead, and leaves no marker.
+{
+  for (const wave of [1, 5, 9]) {
+    const s = stateOnLevel('open-field');
+    s.wave = wave;
+    s.economy.salvage = 1000000;
+    placeTower(s, 'gun', 5, 5);
+    const gun = towerAt(s, 5, 5);
+    s.phase = 'wave';
+    s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+    const ram = createEnemy(1, 'breacher-boss', wave, SPAWN, EXIT);
+    ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+    s.enemies.push(ram);
+    for (let i = 0; i < 20000 && gun.hp > 0; i++) tick(s);
+    check(s.wrecks === 0, `no wreck on wave ${wave}`);
+    check(wreckMarkedTowerIds(s).size === 0, `no marker left behind on wave ${wave}`);
+    check(gun.hp === 0 && towerAt(s, 5, 5) === gun, `wave ${wave}: the Ram chews the tower offline, it stays on the board`);
+  }
+}
+
+// A wall is chewed through wallDps and is never wrecked or marked.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'wall', 5, 5);
+  const wall = towerAt(s, 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  let marked = false;
+  for (let i = 0; i < 20000 && towerAt(s, 5, 5); i++) {
+    tick(s);
+    if (wreckMarkedTowerIds(s).has(wall.id)) marked = true;
+  }
+  check(!marked, 'a wall is never marked for wrecking');
+  check(s.wrecks === 0, 'a wall is never wrecked');
+  check(wall.hp === 0 && !towerAt(s, 5, 5), 'the Ram chews the wall to destruction');
+}
+
+// The telegraph: the marker exists before the wreck lands, and the wreck lands when the Ram arrives.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'gun', 5, 5);
+  const gun = towerAt(s, 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  let markedTick = -1;
+  let wreckedTick = -1;
+  for (let i = 0; i < 20000 && wreckedTick < 0; i++) {
+    tick(s);
+    if (markedTick < 0 && wreckMarkedTowerIds(s).has(gun.id)) markedTick = i;
+    if (!towerAt(s, 5, 5)) wreckedTick = i;
+  }
+  check(markedTick >= 0, 'the Ram marks its target on the board');
+  check(wreckedTick > markedTick, `the marker exists before the wreck lands (marked ${markedTick}, wrecked ${wreckedTick})`);
+  check(s.wrecks === 1, 'the committed tower is wrecked once');
+}
+
+// Selling a marked tower first returns floor(spent * 0.7) and the wreck does not happen.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'gun', 5, 5);
+  const gun = towerAt(s, 5, 5);
+  const spent = gun.spent;
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  let sold = false;
+  let refund = 0;
+  for (let i = 0; i < 20000 && !sold; i++) {
+    tick(s);
+    if (wreckMarkedTowerIds(s).has(gun.id)) {
+      const before = s.economy.salvage;
+      check(sellTower(s, 5, 5), 'the marked tower can be sold before the Ram lands');
+      refund = s.economy.salvage - before;
+      sold = true;
+    }
+  }
+  check(sold, 'the tower was sold while marked');
+  check(refund === Math.floor(spent * 0.7), `selling the marked tower returns floor(spent * 0.7) (${refund} of ${spent})`);
+  for (let i = 0; i < 2000; i++) tick(s); // the Ram arrives at the now-empty tile
+  check(s.wrecks === 0, 'the wreck does not happen after the marked tower is sold');
+}
+
+// A wrecked tower is gone from the board and targeting, returns no salvage, and cannot be repaired.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'gun', 5, 5);
+  const gun = towerAt(s, 5, 5);
+  const salvageBefore = s.economy.salvage;
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  for (let i = 0; i < 20000 && towerAt(s, 5, 5); i++) tick(s);
+  check(s.wrecks === 1, 'the tower is wrecked');
+  check(!towerAt(s, 5, 5) && !s.towers.includes(gun), 'a wrecked tower is gone from the board and from targeting');
+  check(s.economy.salvage === salvageBefore, 'a wrecked tower returns no salvage');
+  check(!startRepair(s, 5, 5), 'a wrecked tower cannot be repaired');
+}
+
+// The per-wave budget resets at wave start while the run total keeps counting.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 20;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'gun', 5, 5);
+  placeTower(s, 'gun', 6, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  for (let i = 0; i < 20000 && s.wrecks < 2; i++) tick(s);
+  check(s.wrecksThisWave === 2, 'the wave budget is exhausted at two wrecks');
+  s.enemies = [];
+  s.phase = 'build';
+  startWave(s);
+  check(s.wrecksThisWave === 0, 'the per-wave wreck budget resets at wave start');
+  check(s.wrecks === 2, 'the run total keeps counting past the wave reset');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

@@ -14,6 +14,7 @@ import {
   synergyLayout,
   towerRangeMult,
   effectiveRange,
+  wreckMarkedTowerIds,
   type Mine,
   type RunState,
 } from '../core/state.ts';
@@ -833,6 +834,14 @@ export class BoardView {
     for (let i = towerIndex; i < this.towerMarkSprites.length; i++) this.towerMarkSprites[i].visible = false;
     for (let i = towerIndex; i < this.wrenchSprites.length; i++) this.wrenchSprites[i].visible = false;
     for (let i = wallOverlayIndex; i < this.wallOverlaySprites.length; i++) this.wallOverlaySprites[i].visible = false;
+
+    // A Ram's committed wreck targets: a red frame that reads as an imminent, distinct threat — not
+    // the offline wrench, not the EMP bolt. It holds for the whole telegraph and vanishes on a sell.
+    for (const id of wreckMarkedTowerIds(state)) {
+      const marked = state.towers.find((t) => t.id === id);
+      if (!marked) continue;
+      drawWreckMarker(this.overlay, board.x + (marked.col + 0.5) * cell, board.y + (marked.row + 0.5) * cell, cell, state.clock);
+    }
 
     // Tower-status auras: one sprite per status per tower, cycling on the asset's own animation while
     // the status holds and hidden otherwise. They sit in their own layer above the plinth and never
@@ -2745,6 +2754,26 @@ function drawEmpTag(g: Graphics, cx: number, cy: number, cell: number): void {
     x0 + s * 0.35, y0 + s * 0.4,
     x0 + s * 0.7, y0,
   ]).fill({ color: PAL.amber });
+}
+
+/** A Ram's wreck telegraph: a pulsing red frame with corner brackets, distinct from the offline wrench. */
+function drawWreckMarker(g: Graphics, cx: number, cy: number, cell: number, clock: number): void {
+  const half = cell / 2;
+  const inset = 2;
+  const x0 = cx - half + inset;
+  const y0 = cy - half + inset;
+  const x1 = cx + half - inset;
+  const y1 = cy + half - inset;
+  const len = Math.max(4, Math.round(cell * 0.28));
+  const pulse = 0.5 + 0.5 * Math.sin(clock * 0.3);
+  const alpha = 0.55 + 0.45 * pulse;
+  const color = 0xd00000;
+  g.rect(x0, y0, x1 - x0, y1 - y0).stroke({ width: 2, color, alpha });
+  g.moveTo(x0, y0 + len).lineTo(x0, y0).lineTo(x0 + len, y0);
+  g.moveTo(x1 - len, y0).lineTo(x1, y0).lineTo(x1, y0 + len);
+  g.moveTo(x1, y1 - len).lineTo(x1, y1).lineTo(x1 - len, y1);
+  g.moveTo(x0 + len, y1).lineTo(x0, y1).lineTo(x0, y1 - len);
+  g.stroke({ width: 2, color, alpha });
 }
 
 /** An offline tower's marking: a desaturating wash over the body plus a small red crossed wrench. */
