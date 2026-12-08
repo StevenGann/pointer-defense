@@ -90,6 +90,7 @@ export interface RunSave {
   enemySlowTicks: number;
   towerDisabled: readonly (readonly [number, number])[];
   rng: number;
+  surgeSeed: number;
   specs: SpecLevels;
   rp: number;
   rpEarned: number;
@@ -229,6 +230,7 @@ export function captureRun(state: RunState): RunSave {
     enemySlowTicks: state.enemySlowTicks,
     towerDisabled: mapPairs(state.towerDisabled),
     rng: state.rng,
+    surgeSeed: state.surgeSeed,
     specs: state.specs,
     rp: state.rp,
     rpEarned: state.rpEarned,
@@ -911,7 +913,8 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
   const towerDisabled = new Map<number, number>(towerDisabledPairs);
 
   const rng = int(save.rng);
-  if (rng === null) return null;
+  const surgeSeed = int(save.surgeSeed);
+  if (rng === null || surgeSeed === null) return null;
 
   const specs = parseSpecs(save.specs);
   const rp = int(save.rp);
@@ -1083,6 +1086,7 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
     synergyHoldTarget: new Map(),
     shatterBursts: [],
     rng,
+    surgeSeed,
     viewport: {
       width: 1280,
       height: 800,

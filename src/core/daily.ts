@@ -1,4 +1,5 @@
 import { LEVELS, type Level } from './levels.ts';
+import { surgeSeedFor } from './surges.ts';
 
 /**
  * The daily challenge (docs/DAILY.md): one seeded run per local day, the same for everyone on that
@@ -35,6 +36,11 @@ export function dailyLevel(date: string): Level {
 /** The run seed for a date: hash(date). */
 export function dailySeed(date: string): number {
   return hashDaily(date);
+}
+
+/** The surge seed for a date, so every player's daily has the same surges. */
+export function dailySurgeSeed(date: string): number {
+  return surgeSeedFor(dailySeed(date));
 }
 
 export interface DailyPlan {

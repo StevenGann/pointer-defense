@@ -176,6 +176,7 @@ import {
   type ModifierId,
   type Spawn,
 } from './waves.ts';
+import { surgePlanAt, surgeSeedFor, type SurgePlan } from './surges.ts';
 import { AD_AUTOUPDATE_DAMAGE_MULT, AD_TIMEZONE_SPEED_MULT, tickAds, type Ad, type AdKind } from './ads.ts';
 import {
   AA_SALVO_COUNT,
@@ -464,6 +465,8 @@ export interface RunState {
   shatterBursts: ShatterBurst[];
   /** Seeded PRNG state (see rng.ts). */
   rng: number;
+  /** The run's surge seed, derived from `rng` at run creation (see surges.ts). */
+  surgeSeed: number;
   /** Desktop geometry for ad placement, updated by the view on resize. */
   viewport: {
     width: number;
@@ -683,6 +686,7 @@ export function createRunState(profile: Profile = defaultProfile(), level: Level
   if (reason !== null) throw new Error(`Level ${level.id} rejected: ${reason}`);
   const daily = opts.daily ?? null;
   const waveLimit = opts.waveLimit ?? WAVE_COUNT;
+  const runSeed = opts.seed ?? daily?.seed ?? 0x9e3779b9;
   const grid = createGrid(level);
   const blocked = new Set<number>();
   const toggles = level.toggles ?? [];
@@ -744,7 +748,8 @@ export function createRunState(profile: Profile = defaultProfile(), level: Level
     synergyHoldSince: new Map(),
     synergyHoldTarget: new Map(),
     shatterBursts: [],
-    rng: opts.seed ?? daily?.seed ?? 0x9e3779b9,
+    rng: runSeed,
+    surgeSeed: surgeSeedFor(runSeed),
     viewport: {
       width: 1280,
       height: 800,
@@ -1547,6 +1552,14 @@ export function cycleTargetMode(s: RunState, col: number, row: number): void {
   t.targetMode = t.targetMode === 'first' ? 'strong' : t.targetMode === 'strong' ? 'close' : 'first';
 }
 
+/**
+ * The surge plan the next wave will start with, or null. This is what the wave preview reads to show
+ * a surge's theme ahead of time, without reaching into the run's surge internals.
+ */
+export function nextWaveSurge(s: RunState): SurgePlan | null {
+  return surgePlanAt(s.wave + 1, s.surgeSeed);
+}
+
 export function startWave(s: RunState): boolean {
   const early = s.phase === 'wave';
   if (s.phase !== 'build' && !early) return false;
@@ -1558,7 +1571,7 @@ export function startWave(s: RunState): boolean {
   // placement. A tower selected for inspection (selectedTowerId) stays selected.
   s.selected = null;
   s.wave += 1;
-  s.runs.push({ wave: s.wave, startTick: s.clock, spawns: buildSchedule(s.wave) });
+  s.runs.push({ wave: s.wave, startTick: s.clock, spawns: buildSchedule(s.wave, surgePlanAt(s.wave, s.surgeSeed)) });
   s.waveSnapshots.set(s.wave, {
     salvage: s.economy.salvage,
     salvageSpent: s.salvageSpent,

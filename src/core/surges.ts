@@ -54,6 +54,15 @@ function hash(seed: number): number {
 }
 
 /**
+ * A run's surge seed, derived deterministically from its own seed (docs/THEMED-WAVES.md "Seeding").
+ * Because it is a pure function of the run seed, a replay and the harness reproduce the same surge
+ * sequence without persisting anything extra.
+ */
+export function surgeSeedFor(runSeed: number): number {
+  return hash(runSeed);
+}
+
+/**
  * A fresh draw stream for one wave, seeded from `hash(seed ^ wave)` (docs/THEMED-WAVES.md "Seeding").
  * Each call returns the next float in [0, 1); the stream is pure per wave and never shared across waves.
  */
@@ -130,6 +139,21 @@ export function surgePlan(wave: number, seed: number, wavesSince: number): Surge
     forced: false,
     labelledOnly: false,
   };
+}
+
+/**
+ * The surge plan for one wave, recomputed from wave 10 forward. Stateless: nothing but the seed is
+ * persisted, and at most a hundred steps means it is cheap enough to call once per started wave.
+ */
+export function surgePlanAt(wave: number, seed: number): SurgePlan | null {
+  if (wave < 10) return null;
+  let wavesSince = 0;
+  for (let w = 10; w <= wave; w++) {
+    const plan = surgePlan(w, seed, wavesSince);
+    if (w === wave) return plan;
+    wavesSince = plan ? 0 : wavesSince + 1;
+  }
+  return null;
 }
 
 /**

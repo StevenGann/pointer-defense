@@ -103,6 +103,11 @@ heavier option if the late game turns out too soft.
 Total spawns in a surge — body plus tail — must respect `WAVE_ENEMY_CAP` (110). If the body would
 cross it, the body is reduced, never the tail.
 
+A surge **replaces** the wave's normal composition rather than stacking on it. The tail is that
+wave's boss, so a milestone boss or type boss that would otherwise spawn is not spawned, and the
+pop-up waves that begin at wave 15 are suppressed for that wave. Stacking both would put two boss
+events in one wave and make the tail read as noise.
+
 ## The announcement
 
 A surge is announced **one wave ahead and again at the start of the wave**.
