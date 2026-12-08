@@ -223,9 +223,9 @@ function audit(level) {
 
 function flagsOf(a) {
   const f = [];
-  // Flyers ignore terrain and other towers, so what matters is the ratio, not the length: an air
-  // route that is much shorter than the ground route lets flyers skip most of the maze.
-  if (a.airRoute < a.groundRoute * 0.6) f.push(`air shortcut (${a.airRoute} vs ${a.groundRoute} ground)`);
+  // An air route shorter than the ground route is intentional: flyers ignoring terrain and most
+  // towers is what makes them the threat, and the wobble on their flight path is the counterweight.
+  // The ratio belongs in the report as a description of the map's character, not as a defect.
   // Placement refuses a wall that would seal the route, so a seal cost of 1 is a maze ceiling of
   // one tile. That is only a defect when the authored route is also short enough to need mazing.
   if (a.sealCost <= 1 && a.groundRoute < 40) f.push('no mazing room, short route');
@@ -271,6 +271,11 @@ const widths = cols.map(([h], i) =>
 const line = (vals) => vals.map((v, i) => v.padStart(widths[i])).join('  ');
 console.log(line(cols.map(([h]) => h)));
 for (const a of rows) console.log(line(cols.map(([, fn]) => fn(a))));
+
+console.log('\nAIR SHARE (air route as a share of the ground route; low is a map where flyers cut across)');
+for (const a of [...rows].sort((x, y) => x.airRoute / x.groundRoute - y.airRoute / y.groundRoute)) {
+  console.log(`  ${a.id.padEnd(12)} ${((100 * a.airRoute) / a.groundRoute).toFixed(0)}%`);
+}
 
 console.log('\nFLAGS');
 const flagged = rows.filter((a) => a.flags.length > 0);
