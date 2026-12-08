@@ -810,6 +810,7 @@ export const he: Catalogue = {
   'shell.maps.title': 'בחר מפה',
   'shell.maps.best': 'שיא: גל {n}',
   'shell.maps.best.none': 'טרם שוחק',
+  'shell.maps.unlock': 'הגיעו לגל {wave} בכל מפה',
   'shell.achievement': 'הישג: {name}',
   'shell.notice.popupEscaped': 'החלון הקופץ עזב — ללא נזק',
   'shell.notice.shutterOpen': 'תריס {index} נפתח',

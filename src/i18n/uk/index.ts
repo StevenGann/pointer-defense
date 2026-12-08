@@ -806,6 +806,7 @@ export const uk: Catalogue = {
   'shell.maps.title': 'Вибір карти',
   'shell.maps.best': 'Найкраща хвиля: {n}',
   'shell.maps.best.none': 'Не зіграно',
+  'shell.maps.unlock': 'Досягніть хвилі {wave} на будь-якій карті',
   'shell.achievement': 'Досягнення: {name}',
   'shell.notice.popupEscaped': 'Спливне вікно зникло — без шкоди',
   'shell.notice.shutterOpen': 'Стулку {index} відчинено',

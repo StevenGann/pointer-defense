@@ -579,6 +579,7 @@ export const ru = {
   'shell.maps.title': 'Выбор карты',
   'shell.maps.best': 'Лучшая волна: {n}',
   'shell.maps.best.none': 'Не сыграно',
+  'shell.maps.unlock': 'Достигните волны {wave} на любой карте',
   'shell.achievement': 'Достижение: {name}',
   'shell.notice.popupEscaped': 'Всплывающее окно ушло — урона нет',
   'shell.notice.shutterOpen': 'Затвор {index} открыт',

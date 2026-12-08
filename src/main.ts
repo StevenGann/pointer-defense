@@ -30,7 +30,8 @@ import {
   type RunState,
 } from './core/state.ts';
 import { advanceKonami, cheatsEnabled, KONAMI_SEQUENCE, setCheatsUnlocked, SPAWN_KINDS, spawnKindLabel } from './core/cheats.ts';
-import { LEVELS, type Level } from './core/levels.ts';
+import { type Level } from './core/levels.ts';
+import { ROSTER, unlockedCount } from './core/roster.ts';
 import { dailyAvailable, dailyDate, dailyFor, dailyMenuLabel, DAILY_WAVES } from './core/daily.ts';
 import { addSeenEnemies, checkProfileAchievements, effectiveUiScale, loadProfile, prefersReducedMotion, saveProfile, SPEC_KINDS, type Profile, type RunOutcome, type SpecKind, type UiScale } from './core/save.ts';
 import { clearRunSave, loadRunSave, saveRun } from './core/runsave.ts';
@@ -365,7 +366,7 @@ let screen: Screen =
 let runOrigin: 'play' | 'load' | 'editor' = 'play';
 // The rolling Konami cursor: how far into the sequence the player has typed (docs/KONAMI-CHEATS.md).
 let konamiCursor = 0;
-// The map-selection gallery (docs/MAP-SELECT.md): focus is a LEVELS index, remembered by map id.
+// The map-selection gallery (docs/MAP-SELECT.md): focus is a roster index, remembered by map id.
 // Scroll is view state only: it is never persisted and resets to the focused row whenever the gallery
 // opens. `mapsThumbDrag` is true while the pointer drags the scrollbar thumb.
 let mapsFocus: number = mapFocusForId(readRememberedMap());
@@ -1141,7 +1142,7 @@ function openMaps(): void {
   profile.lastChoice = 'play';
   saveProfile(profile);
   recordsSession.hide();
-  mapsFocus = mapFocusForId(readRememberedMap());
+  mapsFocus = Math.min(mapFocusForId(readRememberedMap()), unlockedCount(profile.runs) - 1);
   mapsScroll = Math.floor(mapsFocus / MAP_GRID_COLS);
   mapsBest = bestByMapMap(profile.runs);
   mapsHover = null;
@@ -1150,6 +1151,7 @@ function openMaps(): void {
 
 /** Start the focused gallery card's map and remember the choice for the next launch. */
 function startSelectedMap(): void {
+  if (mapsFocus >= unlockedCount(profile.runs)) return; // a locked card is visible but not selectable
   const level = mapLevelAt(mapsFocus);
   rememberMap(level.id);
   startRun(level, 'play');
@@ -1163,7 +1165,7 @@ function closeMaps(): void {
 
 /** Map a pointer y to a gallery row by inverting the thumb's proportional travel. */
 function mapsScrollForThumbY(y: number): number {
-  const grid = computeMapGrid(layout.client, LEVELS.length, mapsScroll);
+  const grid = computeMapGrid(layout.client, ROSTER.length, mapsScroll);
   const arrow = scrollArrowLen(grid.scrollbar);
   const travel = grid.view.h - arrow * 2 - grid.thumb.h;
   if (travel <= 0) return 0;
@@ -1184,7 +1186,7 @@ function dailyMenu(): { label: string; disabled: boolean } {
 function startDaily(): void {
   const date = dailyDate();
   if (!dailyAvailable(profile.daily, date)) return;
-  const { seed, level } = dailyFor(date);
+  const { seed, level } = dailyFor(date, profile);
   state = createRunState(profile, level, { waveLimit: DAILY_WAVES, daily: { date, seed }, seed });
   resetRunNotified();
   resetRunVisuals();
@@ -1902,7 +1904,7 @@ app.canvas.addEventListener('pointermove', (e) => {
       mapsScroll = mapsScrollForThumbY(y);
       return;
     }
-    mapsHover = mapCardAt(layout.client, x, y, LEVELS.length, mapsScroll);
+    mapsHover = mapCardAt(layout.client, x, y, ROSTER.length, mapsScroll);
     return;
   }
 });
@@ -1911,7 +1913,7 @@ app.canvas.addEventListener('pointerdown', (e) => {
   const { x, y } = canvasPoint(e);
   if (screen === 'maps') {
     if (e.button !== 0) return;
-    const grid = computeMapGrid(layout.client, LEVELS.length, mapsScroll);
+    const grid = computeMapGrid(layout.client, ROSTER.length, mapsScroll);
     if (grid.overflow) {
       if (pointInRect(grid.thumb, x, y)) {
         mapsThumbDrag = true;
@@ -1931,8 +1933,9 @@ app.canvas.addEventListener('pointerdown', (e) => {
         return;
       }
     }
-    const idx = mapCardAt(layout.client, x, y, LEVELS.length, mapsScroll);
+    const idx = mapCardAt(layout.client, x, y, ROSTER.length, mapsScroll);
     if (idx !== null) {
+      if (idx >= unlockedCount(profile.runs)) return; // a locked card is visible but not selectable
       mapsFocus = idx;
       startSelectedMap();
     }
@@ -2110,7 +2113,7 @@ app.canvas.addEventListener('wheel', (e) => {
   }
   // The gallery scrolls one row per notch while the pointer is inside its view.
   if (screen === 'maps') {
-    const grid = computeMapGrid(layout.client, LEVELS.length, mapsScroll);
+    const grid = computeMapGrid(layout.client, ROSTER.length, mapsScroll);
     if (pointInRect(grid.view, x, y)) {
       e.preventDefault();
       mapsScroll = clampMapScroll(mapsScroll + Math.sign(e.deltaY), grid.scrollMax);
@@ -2179,8 +2182,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (screen === 'maps') {
-    const grid = computeMapGrid(layout.client, LEVELS.length, mapsScroll);
-    const r = mapGalleryKey(mapsFocus, key, grid.rowsVisible);
+    const grid = computeMapGrid(layout.client, ROSTER.length, mapsScroll);
+    const r = mapGalleryKey(mapsFocus, key, grid.rowsVisible, unlockedCount(profile.runs));
     mapsFocus = r.focus;
     if (r.action === 'start') startSelectedMap();
     else if (r.action === 'back') closeMaps();
@@ -2596,7 +2599,7 @@ app.ticker.add((ticker) => {
   } else if (screen === 'maps') {
     loadInput.style.display = 'none';
     nameInput.style.display = 'none';
-    mapsScreenView.draw(layout, mapsFocus, mapsHover, mapsBest, mapsScroll);
+    mapsScreenView.draw(layout, mapsFocus, mapsHover, mapsBest, mapsScroll, unlockedCount(profile.runs));
   }
 
   cursor.position.set(mouse.hover.x, mouse.hover.y);

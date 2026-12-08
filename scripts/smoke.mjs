@@ -70,6 +70,7 @@ import { TICK_HZ, TICK_MS, secondsToTicks } from '../src/core/time.ts';
 import { buildField, buildPlainField, buildRouteField, pathTiles, stepToward, towerPenalty, WALL_PENALTY, BASE_COST, PENALTY_CAP } from '../src/core/pathfield.ts';
 import { COLS, ROWS, tileAt } from '../src/core/grid.ts';
 import { LEVELS, DEFAULT_LEVEL, createGrid, levelById, levelRoutes, toggleIndex, toggleOpenAt, validateLevel, MAX_TOGGLES } from '../src/core/levels.ts';
+import { ROSTER, rosterLevelAt, rosterIndexForId, rosterGateAt, highestSurvivedWave, unlockedCount, isRosterUnlocked } from '../src/core/roster.ts';
 import { encodeLevel, decodeCode, encodeBytes, CODEC_PREFIX } from '../src/core/codec.ts';
 import {
   createEditor,
@@ -12234,20 +12235,20 @@ function levelFixture(name) {
 
 /** A fresh daily run for a date, on the date's seeded map. */
 function dailyState(date) {
-  const { seed, level } = dailyFor(date);
+  const { seed, level } = dailyFor(date, defaultProfile());
   return createRunState(defaultProfile(), level, { waveLimit: DAILY_WAVES, daily: { date, seed }, seed });
 }
 
 // 1. The seed and map for a fixed date are stable and differ on the next date.
 {
-  const a = dailyFor('2026-11-20');
-  const b = dailyFor('2026-11-20');
-  const c = dailyFor('2026-11-21');
+  const profile = defaultProfile();
+  const a = dailyFor('2026-11-20', profile);
+  const b = dailyFor('2026-11-20', profile);
+  const c = dailyFor('2026-11-21', profile);
   check(a.seed === b.seed && a.level.id === b.level.id, 'daily: a fixed date maps to a stable seed and map');
   check(a.seed !== c.seed, 'daily: the next date maps to a different seed');
   check(dailySeed('2026-11-20') === hashDaily('2026-11-20'), 'daily: the seed is hash(date)');
-  check(dailyLevel('2026-11-20').id === LEVELS[hashDaily('2026-11-20') % LEVELS.length].id,
-    'daily: the map is LEVELS[hash(date) % LEVELS.length]');
+  check(dailyLevel(profile).id === 'turnstile', 'daily: a fresh profile runs on the first campaign map');
   check(LEVELS.some((l) => l.id === a.level.id), 'daily: the seeded map is an authored level');
 }
 
@@ -15267,18 +15268,20 @@ function dailyState(date) {
 
 {
   // 3. Selecting a card starts that exact level (the argument `startRun` receives).
-  for (let i = 0; i < LEVELS.length; i++) {
-    check(mapLevelAt(i) === LEVELS[i], `selecting card ${i} starts ${LEVELS[i].id}`);
+  for (let i = 0; i < ROSTER.length; i++) {
+    check(mapLevelAt(i) === rosterLevelAt(i), `selecting card ${i} starts ${rosterLevelAt(i).id}`);
   }
   check(mapFocusForId(null) === 0, 'a missing remembered id focuses the first card');
-  check(mapFocusForId('fork') === LEVELS.findIndex((l) => l.id === 'fork'), 'a remembered id focuses its own card');
+  check(mapFocusForId('turnstile') === 0, 'a remembered id focuses its own card');
+  check(mapFocusForId('trident') === ROSTER.length - 1, 'the last campaign map focuses its own card');
+  check(mapFocusForId('fork') === 0, 'a non-campaign map is not selectable (clamps to the first card)');
   check(mapFocusForId('bogus') === 0, 'a stale remembered id clamps to the first card');
 
   // 4. Enter starts the focused card, Esc returns to the menu.
   check(mapGalleryKey(2, 'enter').action === 'start' && mapGalleryKey(2, 'enter').focus === 2,
     'Enter starts the focused card');
   check(mapGalleryKey(2, 'escape').action === 'back', 'Esc returns to the menu');
-  check(mapGalleryKey(2, 'home').focus === 0 && mapGalleryKey(2, 'end').focus === LEVELS.length - 1,
+  check(mapGalleryKey(2, 'home').focus === 0 && mapGalleryKey(2, 'end').focus === ROSTER.length - 1,
     'Home/End jump to the first and last card');
 
   // 5. Arrow focus follows visual order in both directions.
@@ -15305,9 +15308,9 @@ function dailyState(date) {
     setLocale(mod[Object.keys(mod)[0]], code);
     clearTextWidthCache();
     setDirection(code === 'he' ? 'rtl' : 'ltr');
-    const cards = computeMapGrid(l.client, LEVELS.length, 0).cards;
-    const view = computeMapGrid(l.client, LEVELS.length, 0).view;
-    check(cards.length === LEVELS.length, `gallery fit: ${code} lays out every card`);
+    const cards = computeMapGrid(l.client, ROSTER.length, 0).cards;
+    const view = computeMapGrid(l.client, ROSTER.length, 0).view;
+    check(cards.length === ROSTER.length, `gallery fit: ${code} lays out every card`);
     for (const card of cards) {
       if (card.rect.x < view.x || card.rect.x + card.rect.w > view.x + view.w) {
         allFit = false;
@@ -15326,8 +15329,8 @@ function dailyState(date) {
       allFit = false;
       console.log(`  gallery fit miss: ${code} has ${overlaps} overlapping cards`);
     }
-    for (const level of LEVELS) {
-      const name = levelName(level.id);
+    for (const entry of ROSTER) {
+      const name = levelName(entry.id);
       if (textWidth(name, MAP_NAME_SIZE) > budget) {
         allFit = false;
         console.log(`  gallery fit miss: ${code} name "${name}" is ${textWidth(name, MAP_NAME_SIZE)} px`);
@@ -15355,8 +15358,8 @@ function dailyState(date) {
   check(readRememberedMap(store) === 'turnstile', 'pd.map.v1: the chosen id round-trips');
   rememberMap('fork', store);
   check(readRememberedMap(store) === 'fork', 'pd.map.v1: a new choice overwrites the old one');
-  check(mapFocusForId(readRememberedMap(store)) === LEVELS.findIndex((l) => l.id === 'fork'),
-    'pd.map.v1: the remembered id selects its card on reopen');
+  check(mapFocusForId(readRememberedMap(store)) === 0,
+    'pd.map.v1: a non-campaign id clamps to the first card on reopen');
 }
 
 {
@@ -15436,9 +15439,9 @@ function dailyState(date) {
   // 8f. moveMapFocus spans arbitrary rows, and pageup/pagedown move a page of rows.
   check(moveMapFocus(22, 'down', 26) === 25, 'scroll: down reaches the next row on a tall grid');
   check(moveMapFocus(23, 'down', 26) === 23, 'scroll: down clamps past the last card');
-  check(mapGalleryKey(0, 'pagedown', g26.rowsVisible).focus === Math.min(LEVELS.length - 1, g26.rowsVisible * MAP_GRID_COLS),
+  check(mapGalleryKey(0, 'pagedown', g26.rowsVisible, 26).focus === Math.min(26 - 1, g26.rowsVisible * MAP_GRID_COLS),
     'scroll: pagedown moves one page of rows');
-  check(mapGalleryKey(LEVELS.length - 1, 'pageup', g26.rowsVisible).focus === Math.max(0, LEVELS.length - 1 - g26.rowsVisible * MAP_GRID_COLS),
+  check(mapGalleryKey(26 - 1, 'pageup', g26.rowsVisible, 26).focus === Math.max(0, 26 - 1 - g26.rowsVisible * MAP_GRID_COLS),
     'scroll: pageup moves one page of rows back');
 }
 
@@ -16451,6 +16454,120 @@ const pageText = (id) => pageById(id).body.join('\n');
   startWave(s);
   check(s.wrecksThisWave === 0, 'the per-wave wreck budget resets at wave start');
   check(s.wrecks === 2, 'the run total keeps counting past the wave reset');
+}
+
+// --- Progression roster (docs/PROGRESSION.md) ------------------------------------------------
+/** A finished run record on a map that survived `clearedWaves` waves, for the unlock derivation. */
+function rosterRun(mapId, clearedWaves, wave = clearedWaves) {
+  return {
+    id: `r-${mapId}-${clearedWaves}-${wave}`,
+    at: '2026-01-01T00:00:00Z',
+    mapId,
+    mapName: mapId,
+    wave,
+    clearedWaves,
+    integrity: 1,
+    pointerStage: 1,
+    salvage: 1,
+    durationTicks: 1,
+    outcome: 'defeat',
+    victory: false,
+    wrecks: 0,
+  };
+}
+
+{
+  // 1. The campaign is the eight core maps in curriculum order, each with the gate that opens it.
+  check(ROSTER.length === 8, 'roster: the campaign holds the eight core maps');
+  check(
+    ROSTER.map((e) => e.id).join(',') === 'turnstile,open-field,shelves,switchyard,corridor,dumbbell,ladder,trident',
+    'roster: the core maps run in curriculum order',
+  );
+  check(
+    ROSTER.map((e) => e.gate).join(',') === '0,12,15,18,21,24,27,30',
+    'roster: the gates are 12/15/18/21/24/27/30 above the gateless first map',
+  );
+  check(rosterGateAt(0) === 0 && rosterGateAt(1) === 12 && rosterGateAt(7) === 30,
+    'roster: rosterGateAt reads the gate per index');
+  check(rosterIndexForId('turnstile') === 0 && rosterIndexForId('trident') === 7,
+    'roster: rosterIndexForId resolves campaign ids');
+}
+
+{
+  // 2. A fresh profile offers exactly one map.
+  const p = defaultProfile();
+  check(unlockedCount(p.runs) === 1, 'roster: a fresh profile unlocks exactly one map');
+  check(highestSurvivedWave(p.runs) === 0, 'roster: a fresh profile has survived no waves');
+  check(isRosterUnlocked(0, p.runs) && !isRosterUnlocked(1, p.runs),
+    'roster: only the first map is unlocked');
+}
+
+{
+  // 3. Reaching wave 12 on map 1 unlocks map 2; reaching 11 does not.
+  check(unlockedCount([rosterRun('turnstile', 11)]) === 1, 'roster: surviving wave 11 does not unlock map 2');
+  check(unlockedCount([rosterRun('turnstile', 12)]) === 2, 'roster: surviving wave 12 unlocks map 2');
+}
+
+{
+  // 4. Losing on the gate wave does not unlock; surviving it does. A defeat on wave 12 records
+  //    clearedWaves 11 (wave 12 started but not survived); surviving it records clearedWaves 12.
+  check(unlockedCount([rosterRun('turnstile', 11, 12)]) === 1, 'roster: a defeat on wave 12 does not unlock');
+  check(unlockedCount([rosterRun('turnstile', 12, 13)]) === 2, 'roster: surviving wave 12 unlocks');
+}
+
+{
+  // 5. A gate reached on any owned map unlocks the next one, not only the previous map.
+  check(unlockedCount([rosterRun('turnstile', 15)]) === 3,
+    'roster: surviving wave 15 on map 1 unlocks maps 2 and 3');
+  check(unlockedCount([rosterRun('turnstile', 24)]) === 6,
+    'roster: surviving wave 24 on map 1 unlocks through map 6');
+}
+
+{
+  // 6. Unlocks are monotonic and survive a save/load round trip. They are derived from the records
+  //    and never stored, so there is no lock state to re-lock.
+  const p = defaultProfile();
+  check(!('unlockedMaps' in p) && !('roster' in p) && !('mapsUnlocked' in p),
+    'roster: the profile stores no unlock state');
+  const store = { value: null, getItem() { return this.value; }, setItem(_k, v) { this.value = v; } };
+  p.runs.push(rosterRun('turnstile', 18));
+  saveProfile(p, store);
+  const loaded = loadProfile(store);
+  check(unlockedCount(loaded.runs) === 4, 'roster: the unlock survives a save/load round trip');
+  let prev = 0;
+  let monotone = true;
+  for (const w of [0, 11, 12, 15, 18, 21, 24, 27, 30, 30, 30]) {
+    const n = unlockedCount([rosterRun('turnstile', w)]);
+    if (n < prev) monotone = false;
+    prev = n;
+  }
+  check(monotone, 'roster: unlocks are monotonic in the highest survived wave');
+}
+
+{
+  // 7. The campaign offers exactly eight maps; the nine non-core maps stay in the level list for the
+  //    editor and the simulator but are not selectable in the campaign.
+  check(ROSTER.length === 8, 'roster: the campaign offers exactly eight maps');
+  check(LEVELS.length === 17, 'roster: all seventeen maps stay in the level list');
+  const rosterIds = new Set(ROSTER.map((e) => e.id));
+  const nonCore = LEVELS.filter((l) => !rosterIds.has(l.id));
+  check(nonCore.length === 9, 'roster: nine maps sit outside the campaign set');
+  check(nonCore.every((l) => rosterIndexForId(l.id) === -1),
+    'roster: the nine non-core maps are not in the campaign set');
+  check(nonCore.every((l) => mapFocusForId(l.id) === 0),
+    'roster: a non-core remembered id clamps to the first campaign card');
+}
+
+{
+  // 8. The daily runs on the highest unlocked map.
+  const fresh = defaultProfile();
+  check(dailyLevel(fresh).id === 'turnstile', 'roster: the daily runs on the first map for a fresh profile');
+  const mid = defaultProfile();
+  mid.runs.push(rosterRun('turnstile', 18));
+  check(dailyLevel(mid).id === 'switchyard', 'roster: the daily runs on the highest unlocked map');
+  const all = defaultProfile();
+  all.runs.push(rosterRun('turnstile', 30));
+  check(dailyLevel(all).id === 'trident', 'roster: surviving wave 30 unlocks every core map for the daily');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

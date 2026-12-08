@@ -772,6 +772,7 @@ export const fr: Catalogue = {
   'shell.maps.title': 'Choisir une carte',
   'shell.maps.best': 'Meilleur\u00A0: vague {n}',
   'shell.maps.best.none': 'Jamais joué',
+  'shell.maps.unlock': 'Atteignez la vague {wave} sur n\u2019importe quelle carte',
   'shell.achievement': 'Succès\u00A0: {name}',
   'shell.notice.popupEscaped': 'Pop-up parti — aucun dégât',
   'shell.notice.shutterOpen': 'Volet {index} ouvert',

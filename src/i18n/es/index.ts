@@ -830,6 +830,7 @@ export const es: Catalogue = {
   'shell.maps.title': 'Elegir mapa',
   'shell.maps.best': 'Mejor: oleada {n}',
   'shell.maps.best.none': 'Sin jugar',
+  'shell.maps.unlock': 'Alcanza la oleada {wave} en cualquier mapa',
   'shell.achievement': 'Logro: {name}',
   'shell.notice.popupEscaped': 'El emergente escapó — sin daños',
   'shell.notice.shutterOpen': 'La compuerta {index} se abrió',

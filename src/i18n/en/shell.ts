@@ -28,6 +28,7 @@ export const shell = {
   'shell.maps.title': 'Select a map',
   'shell.maps.best': 'Best: wave {n}',
   'shell.maps.best.none': 'Not played',
+  'shell.maps.unlock': 'Reach wave {wave} on any map',
   'shell.maps.count': '{n} maps',
 
   // Load-code dialog.
