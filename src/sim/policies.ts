@@ -539,15 +539,17 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
   const maxTowers = numParam(params.maxTowers, 45);
   const coverage = numParam(params.coverage, 0) > 0;
   const onlyKind = onlyKindParam(params);
+  const mazeWallMode = typeof params.mazeBlocks === 'string' && params.mazeBlocks === 'wall';
   const plan = WALL_PLANS[s.levelId] ?? WALL_PLANS['open-field'];
   const wave = s.wave + 1; // the wave about to start, exactly as the harness passes into buildPhase
 
   if (ctx.stage === 'maze') {
-    // The maze walls are damage towers: with an `onlyKind` target they are built from that kind
-    // instead of guns, at the same tiles in the same order. The unlock wave and the higher cost are
-    // both part of what is being measured, so a wall the policy cannot yet place is waited for and
-    // never silently downgraded to a gun.
-    const placeKind = onlyKind ?? 'gun';
+    // The maze towers are the policy's damage in a gun-maze: with an `onlyKind` target they are built
+    // from that kind instead of guns, at the same tiles in the same order. `mazeBlocks`='wall' replaces
+    // them with wall towers (cheap blocking terrain) and leaves the damage to the specialists. The
+    // unlock wave and cost are both part of what is being measured, so a maze tower the policy cannot
+    // yet place is waited for and never silently downgraded.
+    const placeKind = mazeWallMode ? 'wall' : onlyKind ?? 'gun';
     if (
       ctx.wallIdx < plan.length &&
       s.towers.length < maxTowers &&
@@ -558,8 +560,8 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
       ctx.wallIdx++;
       return { type: 'place', kind: placeKind, col: t.col, row: t.row };
     }
-    if (onlyKind && ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
-      return null; // maze walls still wanted but locked or unaffordable — wait for the next wave
+    if ((onlyKind || mazeWallMode) && ctx.wallIdx < plan.length && s.towers.length < maxTowers) {
+      return null; // maze towers still wanted but locked or unaffordable — wait for the next wave
     }
     ctx.stage = 'upgrade';
   }
@@ -624,7 +626,7 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
       if (coverage || path.length < 30) {
         const reserve = futureSpecialistSlots(ctx.counts);
         // Coverage guns are damage towers, so they follow `onlyKind` (defaulting to gun). The maze
-        // itself is not part of this question and stays the gun wall it is today.
+        // towers are the maze stage's business (`mazeBlocks`/`onlyKind`), not this question's.
         const placeKind = onlyKind ?? 'gun';
         if (s.towers.length + reserve < maxTowers && s.economy.salvage >= TOWER_STATS[placeKind].cost) {
           const tile = tileForKind(s, path, placeKind);
