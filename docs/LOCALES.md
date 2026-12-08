@@ -70,6 +70,43 @@ megabytes and the platform already ships one.
 3. Review: the first draft of every translation is machine-drafted and marked `draft: true` in the
    locale file; a locale with any draft key is listed in the settings dialog as a preview.
 
+## Roadmap: four more languages
+
+Desired, not scheduled. Each can be dropped or deferred without touching the others, and none of them
+should delay 1.0. The order below is by risk, not by preference.
+
+**Arabic (`ar`) and Persian (`fa`).** Right-to-left layout is already solved for Hebrew — panels,
+menus, mirrored chrome, the LTR island for numbers. What Hebrew does not exercise is *shaping*: Arabic
+letters take isolated, initial, medial and final forms, and a font without the joining tables renders
+disconnected letters that are unreadable but still measure correctly, so every layout test passes
+while the screen is wrong. Persian adds the zero-width non-joiner, which selects a letter's form
+without adding width — a naive word-wrap that trims or splits on it will change the word.
+- Font: the stack needs a face with Arabic and Persian coverage and correct shaping. The existing
+  platform-fallback rule holds; the smoke suite gains a check that a shaped string measures wider
+  than its isolated letters, which is the cheap way to catch a font that shapes nothing.
+- Digits: Latin digits by default (`Intl.NumberFormat` with the locale's own convention overriding),
+  because the game reads prices and wave counts constantly and mixed numerals read as a bug.
+- Persian calendar stays out of the save. The daily seed is a UTC date; the *display* may be
+  locale-formatted.
+
+**Korean (`ko`).** The easy one. Hangul, spaces, ordinary wrapping, `Intl.PluralRules` returns `other`
+alone. The work is a font stack entry and re-measured widths.
+
+**Japanese (`ja`).** No spaces, so `label.length * 7` is meaningless and word wrapping needs
+`Intl.Segmenter` with `granularity: 'word'`, plus the line-breaking rule that certain punctuation may
+not begin a line. Chinese already proves the measured-width path; Japanese adds the segmenter.
+
+**Everything above shares one cost that is not per-language:** every panel-fit assertion already runs
+once per locale, so each new locale multiplies the test matrix by the number of eras that ship. That
+combinatorics, not any single script, is the reason this is post-1.0 work.
+
+Two things to do *before* any of it, because they get harder later:
+
+1. **Finish the string migration.** Six modules are still outside the catalogue. Every language added
+   before that is finished multiplies the untranslated strings by the number of locales.
+2. **Make the font stack per-locale** rather than one global pixel face, so a locale can bring a face
+   with the coverage it needs without changing every screen that assumes a single typeface.
+
 ## Test plan
 
 1. Every locale file satisfies `Catalogue` (build-time), and `i18n:missing` reports zero untranslated
