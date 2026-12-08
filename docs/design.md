@@ -258,7 +258,7 @@ rather than something a gun line absorbs. The floor on armour damage is `min(1, 
 so that reduction is not rounded back up to a full point.
 | **Beacon** | 8 | 90 | 3.5 | none | — | — (still) | — | +60 % damage to towers in radius | a dense cluster worth buffing |
 | **Repair** | 18 | 220 | 4.5 | none (heals 2 HP/s) | — | — (still) | — | heals damaged towers in radius | a cluster of towers worth keeping alive |
-| **Wall** | 1 | 8 | — | none | — | — (still) | — | blocks the route, has hit points | a long maze made cheap |
+| **Wall** | 1 | 2 | — | none | — | — (still) | — | blocks the route, has hit points | a long maze made cheap |
 | **Cursor** | 24 | 200 | 3.0 | ½ your click damage | 1.5 s | — (still) | shielded, then nearest (fixed) | an autonomous hand that clicks for you | a pointer ladder worth feeding |
 
 Four towers are **locked** to one targeting mode and ignore the player's choice. The **Taser** always
@@ -449,7 +449,7 @@ a Repair tower — anything — gets the same Repair button the Wall does the mo
 
 **Cost.** `repairCost = ceil(0.5 × spent × (1 − hp / maxHp))`, where `spent` is the tower's total
 spend (the build price plus everything bought for it). Half the tower's value restores it completely,
-pro rata for partial damage: a Bulwark wall (spent 40, max 1080 HP) costs 20 to repair from 1 HP to
+pro rata for partial damage: a Bulwark wall (spent 34, max 1080 HP) costs 17 to repair from 1 HP to
 full, and 4 to repair at 80% health. Repairs are always cheaper than rebuilding, and much cheaper the
 earlier you repair.
 

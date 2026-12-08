@@ -2554,7 +2554,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
 
 // --- 18. Walls and breachers ----------------------------------------------------------------
 
-// 18a. A wall costs 8 and blocks the route exactly as a gun on the same tile does.
+// 18a. A wall costs 2 and blocks the route exactly as a gun on the same tile does.
 {
   const base = createRunState(); // corridor
   const baseLen = currentPath(base).length;
@@ -2971,7 +2971,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
 
 // --- 18j. Repair: cost formula, duration, and the "not functional" rule ----------------------
 {
-  // A Bulwark wall costs 40 spent and holds 1080 HP; its repair cost is half that, pro rata.
+  // A Bulwark wall costs 34 spent and holds 1080 HP; its repair cost is half that, pro rata.
   const s = stateOnLevel('open-field');
   s.economy.salvage = 10000;
   placeTower(s, 'wall', 5, 6);
@@ -2980,7 +2980,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   const wall = towerAt(s, 5, 6);
   const spent = wall.spent;
   const max = wall.maxHp;
-  check(spent === 40, `a Bulwark wall costs 40 spent (${spent})`);
+  check(spent === 34, `a Bulwark wall costs 34 spent (${spent})`);
   check(max === 1080, `a Bulwark wall holds 1080 HP (${max})`);
 
   const costAt = (damage) => {

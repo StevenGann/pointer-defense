@@ -274,7 +274,7 @@ export const TOWER_STATS: Readonly<Record<TowerKind, TowerStats>> = {
   wall: {
     name: 'Wall',
     blurb: 'Blocks the route, has hit points',
-    cost: 8,
+    cost: 2,
     range: 0,
     damage: 0,
     fireInterval: 0,
