@@ -573,6 +573,31 @@ function nextRepair(s: RunState): BuildAction | null {
   return best ? { type: 'repair', col: best.col, row: best.row } : null;
 }
 
+/**
+ * The next support-tower step: Frost, Beacon and Repair buy no damage, so `combatValue` scores every
+ * step on them at zero and they stay at the tier they were placed at forever. `supportTier` (a
+ * `builder` param, default 0 = off) pushes them to the given tier ahead of the damage pass, which is
+ * how a player who values a slow or an aura would spend. It exists so support changes can be
+ * measured at all — see docs/TOWER-REVIEW.md.
+ */
+function nextSupportUpgrade(s: RunState, supportTier: number): BuildAction | null {
+  if (supportTier <= 0) return null;
+  const cap = Math.min(supportTier, MAX_TIER);
+  for (const t of s.towers) {
+    if (t.kind !== 'frost' && t.kind !== 'beacon' && t.kind !== 'repair') continue;
+    if (isDown(t, s.clock)) continue;
+    if (t.tier >= cap) continue;
+    const cost = upgradeCost(t);
+    if (cost === null || s.economy.salvage < cost) continue;
+    if (t.tier === 2 && t.kind !== 'repair') {
+      const b = branchOptions(t.kind)[0];
+      if (b) return { type: 'branch', col: t.col, row: t.row, branch: b };
+    }
+    return { type: 'upgrade', col: t.col, row: t.row };
+  }
+  return null;
+}
+
 /** The next upgrade or branch action, choosing the best value per salvage across the whole board. */
 function nextUpgradeDeep(s: RunState, maxTier: number): BuildAction | null {
   let best: BuildAction | null = null;
@@ -720,6 +745,10 @@ function buildPlan(s: RunState, ctx: PolicyContext, params: PolicyParams, aa: Aa
   };
 
   const stageUpgrade = (): BuildAction | null => {
+    if (competent) {
+      const sup = nextSupportUpgrade(s, numParam(params.supportTier, 0));
+      if (sup) return sup;
+    }
     const up = (competent ? nextUpgradeDeep : nextUpgrade)(s, maxTier);
     if (up) return up;
     ctx.stage = competent ? 'coverage' : 'specialist';

@@ -221,9 +221,9 @@ Ordered by confidence. Each is a single constant or term.
 
 | # | Change | Confidence |
 |---|---|---|
-| 1 | Frost A: slowFactor 0.4 → 0.2, slowTicks 2.5 s → 4.0 s | Defect. Do it. |
-| 2 | Beacon: aura +3%/tier (0.6 → 1.17 at T20) | Defect. Do it. |
-| 3 | Repair: T2 3 HP/s, T3 4 HP/s, radius 5.0 / 5.5 | Defect. Do it. |
+| 1 | Frost A: slowFactor 0.4 → 0.2, slowTicks 2.5 s → 4.0 s | **Applied** |
+| 2 | Beacon: aura +3%/tier (0.6 → 1.17 at T20) | **Applied** |
+| 3 | Repair: T2 3 HP/s, T3 4 HP/s, radius 5.0 / 5.5 | **Applied** |
 | 4 | Taser B: +25% vs all, ×7 vs shielded retained | Low risk, fixes a dead branch |
 | 5 | Laser B: beams get armour pierce 4 | Low risk, removes a cliff |
 | 6 | AA Flak: interval multiplier 1.64 → 1.2 | Low risk, restores DPS |
@@ -235,6 +235,48 @@ Ordered by confidence. Each is a single constant or term.
 Items 1–3 are mistakes by any reading and should be fixed first. Items 4–6 are small and can ride
 along. Items 7–8 need a sim re-run to show they do what is claimed. Item 9 changes the game's whole
 feel and should be tried on a branch with a full 17-map re-baseline before it goes near `main`.
+
+## Batch 1 applied — what the simulator says
+
+The three defect fixes are in: Frost's Deep Freeze now slows to 20% for 4.0 s, a Beacon's aura grows
++3 percentage points per tier, and the Repair tower's three tiers read 2 / 3 / 4 HP/s with radius
+4.5 / 5.0 / 5.5.
+
+Measuring them exposed a hole in the instrument first.
+
+**The builder could not buy any of it.** `combatValue` — the function that ranks upgrade steps —
+reads damage, splash, pierce, beams, chain, interval and range. It has no slow term and no aura
+term, so every Frost branch and every Beacon step scores a gain of zero and is never chosen. Frost
+and Beacon sat at the tier their placement forces, and Repair was never upgraded at all. A plain
+re-run produced **identical waves on all 17 maps** before and after the fixes, which says nothing
+about the fixes themselves: nothing in that run ever bought the thing that changed.
+
+To make the changes measurable, the builder gained a `supportTier` param (default 0 = off) that
+pushes Frost, Beacon and Repair to a given tier ahead of the damage pass. It changes no existing
+baseline unless asked for.
+
+With `supportTier=3`, 17 authored maps, 1 seed:
+
+| Configuration | Mean | Median | Clear 100 | Spend |
+|---|---:|---:|---:|---:|
+| Old balance, support bought | 61.0 | 75 | 8/17 | 96.6% |
+| New balance, support bought | 62.2 | 75 | 8/17 | 96.5% |
+| New balance, support not bought | 62.2 | 75 | 8/17 | 96.6% |
+
+The comparison that matters is the first two. Under the old numbers, spending on support towers cost
+1.2 waves against not spending at all; under the new numbers it costs nothing and one map improves.
+
+Only `hourglass` moved: 30 → 50 at seed 1. Across four seeds the mean rises 76.2 → 81.2 with the
+median unchanged (one seed improved, three identical), so read it as a threshold effect on one seed
+rather than a systematic gain.
+
+**Verdict:** these are corrections a player will feel — a deep freeze that is actually deep, a
+beacon whose tiers do something, a repair tower with three real decisions — and buying them no longer
+taxes the player who does. The game does not get easier, which is the right outcome for a defect fix.
+
+**Instrument gap, now on record:** support-tower changes cannot be evaluated by the builder unless
+`supportTier` is set. Any future balance work on Frost, Beacon or Repair must set it or the result
+will be a false negative.
 
 ## What this review does not cover
 

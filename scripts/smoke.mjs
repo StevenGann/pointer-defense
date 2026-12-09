@@ -1446,18 +1446,22 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   b.branch = 'A';
   b.tier = 3;
   const command = effectiveStats(b);
-  check(Math.abs(command.auraDamage - 0.9) < 1e-9, `Command is +90%, not +30% (${command.auraDamage})`);
+  check(Math.abs(command.auraDamage - 0.96) < 1e-9, `Command is +96% at tier 3 (${command.auraDamage})`);
   b.branch = 'B';
   const relay = effectiveStats(b);
-  check(Math.abs(relay.auraDamage - 0.6) < 1e-9 && Math.abs(relay.auraPointerDamage - 0.5) < 1e-9,
-    'Relay keeps the +60% aura and adds +50% pointer damage');
+  check(Math.abs(relay.auraDamage - 0.66) < 1e-9 && Math.abs(relay.auraPointerDamage - 0.5) < 1e-9,
+    'Relay keeps the +66% tier-3 aura and adds +50% pointer damage');
   const relayLines = towerTooltipLines(b, s.clock);
-  check(relayLines.some((l) => l.includes('+60% damage')), `the Relay tooltip states its aura (${relayLines.join(' | ')})`);
+  check(relayLines.some((l) => l.includes('+66% damage')), `the Relay tooltip states its aura (${relayLines.join(' | ')})`);
   check(relayLines.some((l) => l.includes('50% pointer damage') && l.includes('0.75')),
     `the Relay tooltip states the pointer bonus (${relayLines.join(' | ')})`);
   b.branch = 'A';
   const cmdLines = towerTooltipLines(b, s.clock);
-  check(cmdLines.some((l) => l.includes('+90% damage')), `the Command tooltip states +90% (${cmdLines.join(' | ')})`);
+  check(cmdLines.some((l) => l.includes('+96% damage')), `the Command tooltip states +96% (${cmdLines.join(' | ')})`);
+  // The aura ladder: +3 percentage points per tier, so a tier-20 beacon is +117% before its branch.
+  b.tier = 20;
+  const deep = effectiveStats(b);
+  check(Math.abs(deep.auraDamage - 1.47) < 1e-9, `a tier-20 Command is +147% (${deep.auraDamage})`);
   const palette = paletteTooltipLines('beacon');
   check(palette.some((l) => l.includes('+60% damage')), `the palette says what a Beacon does (${palette.join(' | ')})`);
   check(paletteTooltipLines('beacon').some((l) => l.includes('Cursors')), 'the palette warns that Cursors take nothing');

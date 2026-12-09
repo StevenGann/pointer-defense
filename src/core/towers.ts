@@ -465,10 +465,12 @@ export function towerMaxHp(kind: TowerKind, tier: Tier, branch: Branch | null): 
 
 /**
  * A repair tower's heal rate (HP/s) and radius (tiles) at each tier. It is a three-tier tower that
- * stops at tier 3, so tiers 4 and 5 mirror tier 3 rather than being reachable.
+ * stops at tier 3, so tiers 4 and 5 mirror tier 3 rather than being reachable. Each tier buys both a
+ * heal step and a radius step: tier 2 used to cost 140 for half a tile of radius and no healing at
+ * all (docs/TOWER-REVIEW.md #3).
  */
-const REPAIR_HEAL_BY_TIER: Readonly<Record<number, number>> = { 1: 2, 2: 2, 3: 3, 4: 3, 5: 3 };
-const REPAIR_RADIUS_BY_TIER: Readonly<Record<number, number>> = { 1: 4.5, 2: 5.0, 3: 5.0, 4: 5.0, 5: 5.0 };
+const REPAIR_HEAL_BY_TIER: Readonly<Record<number, number>> = { 1: 2, 2: 3, 3: 4, 4: 4, 5: 4 };
+const REPAIR_RADIUS_BY_TIER: Readonly<Record<number, number>> = { 1: 4.5, 2: 5.0, 3: 5.5, 4: 5.5, 5: 5.5 };
 
 /** The repair tower's live heal rate in HP per second. */
 export function repairHealRate(t: Tower): number {
@@ -856,6 +858,8 @@ interface BranchEffect {
 const MARKSMAN_RANGE_MUL = 1.6;
 /** The rate the Marksman pays for that reach — deliberately the same number as MARKSMAN_RANGE_MUL. */
 const MARKSMAN_INTERVAL_MUL = MARKSMAN_RANGE_MUL;
+/** Aura growth per tier: +3 percentage points on top of the base aura, applied from tier 2. */
+const AURA_PER_TIER = 0.03;
 
 const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch, BranchEffect>>>>> = {
   gun: {
@@ -876,7 +880,10 @@ const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch,
     B: { shieldedDamageMul: 2.5 },
   },
   frost: {
-    A: { slowFactor: 0.4, slowTicks: secondsToTicks(2.5) },
+    // Deep Freeze buys a stronger hold, not a weaker one. The base pulse slows to 30% speed for
+    // 3.0 s; the branch takes it to 20% for 4.0 s. It previously read 0.4 / 2.5 s, which was
+    // *weaker and shorter* than taking no branch at all (docs/TOWER-REVIEW.md #1).
+    A: { slowFactor: 0.2, slowTicks: secondsToTicks(4.0) },
     // Shard: the pulse deals its damage to every enemy in radius, replacing the old single-target
     // hit plus splash. `slowFactor` stays 1 so the pulse reads it as the damage branch (docs/FROST-PULSE.md).
     B: { slowFactor: 1, damageMul: 4 },
@@ -996,6 +1003,13 @@ export function effectiveStats(tower: Tower): EffectiveStats {
   // range (the tier-2 +2% and the branch's own range multiplier).
   if (tower.tier >= 6) {
     range *= 1 + Math.min(0.1, 0.01 * (tower.tier - 5));
+  }
+
+  // The aura ladder: a beacon's aura grows +3 percentage points per tier, so a tier-20 beacon
+  // projects +117% rather than the flat +60% it used to. Without it the whole ladder bought
+  // 0.43 tiles of radius for 34,674 salvage (docs/TOWER-REVIEW.md #2).
+  if (base.auraDamage > 0 && tower.tier > 1) {
+    auraDamage += AURA_PER_TIER * (tower.tier - 1);
   }
 
   if (tower.branch !== null && tower.tier >= 3) {
