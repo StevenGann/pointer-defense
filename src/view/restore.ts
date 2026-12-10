@@ -462,7 +462,8 @@ export class RestoreView {
     this.titleText.text = t('dlg.restore.title');
     applyCaptionStyle(this.titleText, chromeGeom);
     if (CHROME === 'rule') {
-      this.titleText.anchor.x = 0;
+      // System 7 centres the title on a white plate (docs/THEMES-6.md).
+      this.titleText.anchor.x = 0.5;
       const pos = drawRuleTitlePlate(g, rl.titleBar, this.titleText.text);
       this.titleText.position.set(pos.x, pos.y);
     } else {
@@ -532,7 +533,9 @@ export class RestoreView {
     this.restartText.position.set(restartBtn.rect.x + restartBtn.rect.w / 2, restartBtn.rect.y + restartBtn.rect.h / 2);
 
     this.progressText.text = t('dlg.restore.progress');
-    this.progressText.position.set(rl.progress.rect.x, rl.progress.rect.y - 16);
+    // The label is centred on its y. It sits in the lower half of the 16 px gap between the button
+    // and the bar, so it clears the button above it.
+    this.progressText.position.set(rl.progress.rect.x, rl.progress.rect.y - 8);
     drawSegmentedBar(g, rl.progress.rect, rl.progress.fill);
   }
 

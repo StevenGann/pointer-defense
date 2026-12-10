@@ -216,8 +216,35 @@ function computeHelpNavTabs(strip: Rect): { id: HelpNavTab; label: string; rect:
     ['index', t('screen.help.nav.index')],
     ['search', t('screen.help.nav.search')],
   ];
-  const w = Math.floor(strip.w / 3);
-  return labels.map(([id, label], i) => ({ id, label, rect: { x: strip.x + i * w, y: strip.y, w, h: strip.h }, active: false }));
+  if (!helpNavTabsFitted(strip)) {
+    const w = Math.floor(strip.w / 3);
+    return labels.map(([id, label], i) => ({ id, label, rect: { x: strip.x + i * w, y: strip.y, w, h: strip.h }, active: false }));
+  }
+  // The tabs at their usual width are wider than the pane (a wide typeface such as Chicago). Each
+  // tab is then its label plus an equal share of the space that is left, and the label, the drawn
+  // tab and the hit rect are one rect.
+  const widths = labels.map(([, label]) => Math.ceil(textWidth(label, FONT_SIZE.small)));
+  const pad = Math.max(4, Math.floor((strip.w - 2 - HELP_NAV_TAB_GAP * 2 - widths.reduce((a, b) => a + b, 0)) / 3));
+  let x = strip.x + 2;
+  return labels.map(([id, label], i) => {
+    const rect: Rect = { x, y: strip.y, w: widths[i] + pad, h: strip.h };
+    x += rect.w + HELP_NAV_TAB_GAP;
+    return { id, label, rect, active: false };
+  });
+}
+
+/** The gap between two nav tabs, the same 2 px `computeTabStrip` leaves. */
+const HELP_NAV_TAB_GAP = 2;
+
+/**
+ * True when the three nav tabs, at the width `drawTabStrip` gives them (label at body size plus
+ * 22 px), do not fit the strip. The tabs are then laid out to fit (`computeHelpNavTabs`).
+ */
+function helpNavTabsFitted(strip: Rect): boolean {
+  const labels = [t('screen.help.nav.contents'), t('screen.help.nav.index'), t('screen.help.nav.search')];
+  let total = 2;
+  for (const label of labels) total += textWidth(label, FONT_SIZE.body) + 22 + HELP_NAV_TAB_GAP;
+  return total - HELP_NAV_TAB_GAP > strip.w;
 }
 
 function computeStatusBarRects(rect: Rect, widths: readonly number[]): StatusPanel[] {
@@ -1046,7 +1073,8 @@ export class HelpView {
     this.titleText.text = t('screen.help.title');
     applyCaptionStyle(this.titleText, chromeGeom);
     if (CHROME === 'rule') {
-      this.titleText.anchor.x = 0;
+      // System 7 centres the title on a white plate (docs/THEMES-6.md).
+      this.titleText.anchor.x = 0.5;
       const pos = drawRuleTitlePlate(g, hl.title, this.titleText.text);
       this.titleText.position.set(pos.x, pos.y);
     } else {
@@ -1083,7 +1111,17 @@ export class HelpView {
     // Nav tab strip at the foot.
     const activeIdx = session.navTab === 'contents' ? 0 : session.navTab === 'index' ? 1 : 2;
     const tabLabels = [t('screen.help.nav.contents'), t('screen.help.nav.index'), t('screen.help.nav.search')];
-    drawTabStrip(g, hl.navTabStrip, tabLabels, activeIdx);
+    const fitted = helpNavTabsFitted(hl.navTabStrip);
+    if (fitted) {
+      // Fitted tabs are drawn at their hit rects; the active one is lifted 2 px, as in a tab strip.
+      for (let i = 0; i < hl.navTabs.length; i++) {
+        const r = hl.navTabs[i].rect;
+        const active = i === activeIdx;
+        SKIN.tab(g, { x: r.x, y: active ? r.y - 2 : r.y, w: r.w, h: active ? r.h + 2 : r.h }, active ? 'selected' : 'normal');
+      }
+    } else {
+      drawTabStrip(g, hl.navTabStrip, tabLabels, activeIdx);
+    }
     let tabX = hl.navTabStrip.x;
     const tabW = Math.floor(hl.navTabStrip.w / 3);
     for (let i = 0; i < 3; i++) {
@@ -1092,7 +1130,8 @@ export class HelpView {
       t.style.fontWeight = 'normal';
       t.style.fill = i === activeIdx ? PAL.text : PAL.text;
       t.anchor.set(0.5, 0.5);
-      t.position.set(tabX + tabW / 2, hl.navTabStrip.y + Math.floor(hl.navTabStrip.h / 2));
+      const cx = fitted ? hl.navTabs[i].rect.x + hl.navTabs[i].rect.w / 2 : tabX + tabW / 2;
+      t.position.set(Math.round(cx), hl.navTabStrip.y + Math.floor(hl.navTabStrip.h / 2));
       tabX += tabW;
     }
 

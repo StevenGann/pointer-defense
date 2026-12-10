@@ -59,8 +59,8 @@ export interface Palette {
 /** Phase 3 reserved (docs/THEMES.md); empty for every theme this branch ships. */
 export interface EraRules {}
 
-/** The five chrome vocabularies: the Win95 bevel, DOS box-drawing, System 7 rules, Luna
- *  (docs/THEMES-3.md) and Aero glass (docs/THEMES-5.md). */
+/** The five chrome vocabularies: the Win95 bevel, DOS box-drawing, System 7's one-bit rules
+ *  (docs/THEMES-6.md), Luna (docs/THEMES-3.md) and Aero glass (docs/THEMES-5.md). */
 export type ChromeStyle = 'bevel' | 'rule' | 'box' | 'luna' | 'aero';
 
 /** The nine window measurements a theme supplies (docs/THEMES-2.md). */
@@ -210,10 +210,11 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
   macos7: {
     id: 'macos7',
     colors: {
-      desktop: 0xaaaaaa,
-      face: 0xdddddd,
+      // One-bit chrome (docs/THEMES-6.md): white, black, and 50% grey where a dither is too fine to draw.
+      desktop: 0x808080,
+      face: 0xffffff,
       light: 0xffffff,
-      slight: 0xeeeeee,
+      slight: 0xffffff,
       highlight: 0xffffff,
       shadow: 0x808080,
       dark: 0x000000,
@@ -221,8 +222,8 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       textDim: 0x808080,
       title: 0x000000,
       titleInverse: 0xffffff,
-      accent: 0x000080,
-      tooltipFace: 0xffffcc,
+      accent: 0x000000,
+      tooltipFace: 0xffffff,
       ok: 0x008000,
       warn: 0x808000,
       danger: 0x800000,
@@ -230,9 +231,10 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       purple: 0x800080,
       cursor: 0x000000,
     },
-    font: "Geneva, 'Helvetica Neue', Helvetica, Arial, sans-serif",
+    // ChicagoFLF ships in public/fonts and loads when the theme is first set (`loadSystem7Font`).
+    font: "ChicagoFLF, Chicago, Charcoal, Geneva, 'Helvetica Neue', Helvetica, Arial, sans-serif",
     chrome: 'rule',
-    metrics: { titleH: 19, menuH: 22, statusH: 20, controlBoxW: 11, controlBoxH: 11, tabH: 18, listScrollW: 15, listHeaderH: 18, windowMargin: 14 },
+    metrics: { titleH: 19, menuH: 20, statusH: 20, controlBoxW: 11, controlBoxH: 11, tabH: 18, listScrollW: 16, listHeaderH: 18, windowMargin: 14 },
   },
 };
 
@@ -245,7 +247,7 @@ export const THEME_ORDER: readonly ThemeId[] = ['win95', 'winxp', 'win7', 'dos',
  */
 export const PAL: Palette = { ...THEMES.win95.colors };
 
-import { FONT, setFontStack, textWidth } from './metrics.ts';
+import { FONT, clearTextWidthCache, setFontStack, textWidth } from './metrics.ts';
 
 export { FONT };
 /** The monospace stack for code runs inside Help pages. */
@@ -262,8 +264,9 @@ export const FONT_SIZE = {
 } as const;
 
 /**
- * The active theme's chrome vocabulary. Mutated in place by `setTheme`; the DOS (`box`) and System 7
- * (`rule`) paths still dispatch on it until their skins land (docs/THEMES-4.md).
+ * The active theme's chrome vocabulary. Mutated in place by `setTheme`; the DOS (`box`) path still
+ * dispatches on it until its skin lands (docs/THEMES-4.md). System 7 (`rule`) has a skin, and
+ * dispatches on it for its window model: a menu bar at the top of the screen and a centred title.
  */
 export let CHROME: ChromeStyle = 'bevel';
 
@@ -309,9 +312,6 @@ import {
   drawCheckbox,
   drawControlButtons,
   drawListView,
-  drawRuleControls,
-  drawRuleTitleBar,
-  drawRuleTitlePlate,
   drawScrollbar,
   drawStatusBar,
   drawTabStrip,
@@ -331,14 +331,59 @@ import {
   setLunaAtlasRenderer,
 } from './skins/luna.ts';
 import { aero7Skin, aeroTitleHaze, drawAeroBackdrop, drawAeroMainWindow } from './skins/aero7.ts';
+import {
+  drawSystem7Controls,
+  drawSystem7Desktop,
+  drawSystem7ScreenCorners,
+  drawSystem7TitleBar,
+  drawSystem7TitlePlate,
+  drawSystem7Window,
+  system7Skin,
+} from './skins/system7.ts';
 
 /**
- * The active skin (docs/THEMES-4.md). Swapped in place by `setTheme`; the DOS and System 7 themes keep
- * the 95 skin until their own renderers land, and dispatch through `CHROME` in the meantime.
+ * The active skin (docs/THEMES-4.md). Swapped in place by `setTheme`; the DOS theme keeps the 95 skin
+ * until its own renderer lands, and dispatches through `CHROME` in the meantime.
  */
 export let SKIN: Skin = bevel95Skin;
 /** The active skin's window inset, read by `computeLayout` so the caption, menu and client stack. */
 export let WINDOW_INSET = 2;
+
+let themeFontReady: (() => void) | null = null;
+
+/**
+ * Register what to do when a theme's own typeface finishes loading. Text drawn before then used a
+ * fallback face, so the caller rebuilds its views. Only System 7 ships a typeface (docs/THEMES-6.md).
+ */
+export function onThemeFontReady(cb: () => void): void {
+  themeFontReady = cb;
+}
+
+let system7FontRequested = false;
+
+/**
+ * Load ChicagoFLF from `public/fonts` (docs/THEMES-6.md). A canvas draws its fallback face until the
+ * file has arrived, so the registered callback runs once the face is usable. The file holds one
+ * weight. It is registered as both regular and bold so the browser does not smear a synthetic bold
+ * over it.
+ */
+function loadSystem7Font(): void {
+  if (system7FontRequested || typeof document === 'undefined' || typeof FontFace === 'undefined') return;
+  system7FontRequested = true;
+  const base = import.meta.env?.BASE_URL ?? '/';
+  const src = `url(${base}fonts/ChicagoFLF.ttf)`;
+  const faces = [new FontFace('ChicagoFLF', src, { weight: '400' }), new FontFace('ChicagoFLF', src, { weight: '700' })];
+  Promise.all(faces.map((f) => f.load()))
+    .then((loaded) => {
+      for (const f of loaded) document.fonts.add(f);
+      clearTextWidthCache();
+      themeFontReady?.();
+    })
+    .catch((err: unknown) => {
+      // The stack falls through to the system faces; the theme still works.
+      console.warn('System 7: ChicagoFLF did not load', err);
+    });
+}
 
 export function setTheme(id: ThemeId): void {
   Object.assign(PAL, THEMES[id].colors);
@@ -348,9 +393,10 @@ export function setTheme(id: ThemeId): void {
   CAPTION_FONT = THEMES[id].captionFont ?? THEMES[id].font;
   CAPTION = THEMES[id].caption ?? null;
   CAPTION_SHADOW = THEMES[id].captionShadow ?? null;
-  SKIN = id === 'winxp' ? lunaSkin : id === 'win7' ? aero7Skin : bevel95Skin;
+  SKIN = id === 'winxp' ? lunaSkin : id === 'win7' ? aero7Skin : id === 'macos7' ? system7Skin : bevel95Skin;
   WINDOW_INSET = SKIN.inset;
   rebuildLunaAtlas();
+  if (id === 'macos7') loadSystem7Font();
 }
 
 /** Register the app renderer so the Luna skin can bake its antialiased atlas (docs/THEMES-3.md). */
@@ -401,23 +447,30 @@ export interface Layout {
 
 export function computeLayout(vw: number, vh: number): Layout {
   const inset = WINDOW_INSET;
+  // System 7 keeps its menu bar at the top of the screen, not in the window (docs/THEMES-6.md). The
+  // window starts below the bar and has no menu band of its own.
+  const topMenu = CHROME === 'rule';
+  const screenMenuH = topMenu ? MENU_H : 0;
+  const windowMenuH = topMenu ? 0 : MENU_H;
   const win: Rect = {
     x: WINDOW_MARGIN,
-    y: WINDOW_MARGIN,
+    y: WINDOW_MARGIN + screenMenuH,
     w: vw - WINDOW_MARGIN * 2,
-    h: vh - WINDOW_MARGIN * 2,
+    h: vh - WINDOW_MARGIN * 2 - screenMenuH,
   };
   const title: Rect = { x: win.x + inset, y: win.y + inset, w: win.w - inset * 2, h: TITLE_H };
-  const menu: Rect = { x: win.x + inset, y: win.y + inset + TITLE_H, w: win.w - inset * 2, h: MENU_H };
+  const menu: Rect = topMenu
+    ? { x: 0, y: 0, w: vw, h: MENU_H }
+    : { x: win.x + inset, y: win.y + inset + TITLE_H, w: win.w - inset * 2, h: MENU_H };
   // The client area ends at the top of the status bar. The bevel/box/rule chrome keeps a one-inset
   // gap there because its frame fills that band with the face colour, so the client's bottom edge
   // must stop short of it. The painted styles (Luna, Aero) draw their own body edge, so their client
   // has no such gap and butts directly against the status bar (docs/THEMES-3.md, docs/THEMES-5.md).
   const client: Rect = {
     x: win.x + inset,
-    y: win.y + inset + TITLE_H + MENU_H,
+    y: win.y + inset + TITLE_H + windowMenuH,
     w: win.w - inset * 2,
-    h: win.h - inset * 2 - TITLE_H - MENU_H - STATUS_H - (paintedChrome() ? 0 : inset),
+    h: win.h - inset * 2 - TITLE_H - windowMenuH - STATUS_H - (paintedChrome() ? 0 : inset),
   };
   const status: Rect = { x: win.x + inset, y: win.y + win.h - inset - STATUS_H, w: win.w - inset * 2, h: STATUS_H };
 
@@ -534,25 +587,30 @@ export function menuWordRects(menu: Rect): Rect[] {
   const out: Rect[] = [];
   const items = menuItems();
   const luna = paintedChrome();
-  const pad = luna ? 7 : 0;
+  // System 7: each word is padded 8 px a side, the words touch, and the first starts 10 px in from
+  // the rounded corner of the screen (docs/THEMES-6.md).
+  const rule = CHROME === 'rule';
+  const pad = luna ? 7 : rule ? 8 : 0;
+  const lead = luna ? 0 : rule ? 10 : 6;
+  const gap = luna || rule ? 0 : 8;
   if (isRtl()) {
-    let x = menu.x + menu.w - (luna ? 0 : 6);
+    let x = menu.x + menu.w - lead;
     for (const item of items) {
       const width = textWidth(item.label, FONT_SIZE.body) + pad * 2;
       x -= width;
       out.push({ x, y: menu.y, w: width, h: menu.h });
-      x -= luna ? 0 : 8;
+      x -= gap;
     }
     return out;
   }
-  let x = menu.x + (luna ? 0 : 6);
+  let x = menu.x + lead;
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     // The first word drops its left padding so it sits flush at the content inset and the menu and
     // the list share a left edge; every other word keeps 7 px of horizontal padding (docs/THEMES-3.md).
-    const width = textWidth(item.label, FONT_SIZE.body) + (luna ? (i === 0 ? pad : pad * 2) : 0);
+    const width = textWidth(item.label, FONT_SIZE.body) + (luna ? (i === 0 ? pad : pad * 2) : pad * 2);
     out.push({ x, y: menu.y, w: width, h: menu.h });
-    x += width + (luna ? 0 : 8);
+    x += width + gap;
   }
   return out;
 }
@@ -789,12 +847,18 @@ export class ChromeView {
 
     // Aero: the desktop the glass shows through (docs/THEMES-5.md). The window margin is the same on
     // all four sides, so the viewport is the window grown by its own offset.
+    // System 7: the dithered desktop (docs/THEMES-6.md). Its window sits below the menu bar, so the
+    // viewport height is the window's foot plus one margin.
     const aero = CHROME === 'aero';
-    const backdropKey = aero ? `${l.window.x * 2 + l.window.w}x${l.window.y * 2 + l.window.h}` : '';
+    const rule = CHROME === 'rule';
+    const viewW = l.window.x * 2 + l.window.w;
+    const viewH = l.window.y + l.window.h + l.window.x;
+    const backdropKey = aero || rule ? `${CHROME}:${viewW}x${viewH}` : '';
     if (backdropKey !== this.backdropKey) {
       this.backdropKey = backdropKey;
       this.backdrop.clear();
-      if (aero) drawAeroBackdrop(this.backdrop, l.window.x * 2 + l.window.w + 2, l.window.y * 2 + l.window.h + 2);
+      if (aero) drawAeroBackdrop(this.backdrop, viewW + 2, viewH + 2);
+      else if (rule) drawSystem7Desktop(this.backdrop, viewW, viewH);
     }
 
     if (paintedChrome()) {
@@ -861,7 +925,8 @@ export class ChromeView {
       // Aero's strip is placed from the same title bar the pointer code hit-tests against.
       drawControlButtons(g, this.controlGlyphs, aero ? computeWindowChromeGeom(l.window).titleBar : caption, hoverTitle);
     } else {
-      frame(g, l.window, 'raised', PAL.face);
+      if (rule) drawSystem7Window(g, l.window, 1);
+      else frame(g, l.window, 'raised', PAL.face);
 
       // Title bar.
       if (CHROME === 'box') {
@@ -871,14 +936,15 @@ export class ChromeView {
         this.titleText.anchor.set(0, 0);
         this.titleText.position.set(l.title.x + 2, l.title.y + 2);
         drawBoxControls(g, l.title);
-      } else if (CHROME === 'rule') {
-        drawRuleTitleBar(g, l.title);
+      } else if (rule) {
+        // Six lines across the bar, the title centred on a white plate, a box at each end.
+        drawSystem7TitleBar(g, l.title);
         this.arrowIcon.visible = false;
         this.titleText.style.fill = PAL.text;
-        this.titleText.anchor.set(0, 0.5);
-        const pos = drawRuleTitlePlate(g, l.title, this.titleText.text);
+        this.titleText.anchor.set(0.5, 0.5);
+        const pos = drawSystem7TitlePlate(g, l.title, this.titleText.text);
         this.titleText.position.set(pos.x, pos.y);
-        drawRuleControls(g, l.title);
+        drawSystem7Controls(g, l.title);
       } else {
         g.rect(l.title.x, l.title.y, l.title.w, l.title.h).fill(PAL.title);
         const iconX = isRtl() ? l.title.x + l.title.w - 2 - 16 : l.title.x + 2;
@@ -917,12 +983,15 @@ export class ChromeView {
       const hovered = i === hoverMenu;
       if (hovered) {
         if (lunaMenu) SKIN.menuItem(g, r, 'hot');
+        else if (rule) SKIN.menuItem(g, { x: r.x, y: r.y, w: r.w, h: r.h - 1 }, 'hot');
         else SKIN.menuItem(g, { x: r.x - 3, y: r.y, w: r.w + 6, h: r.h }, 'hot');
       }
       this.menuTexts[i].style.fill = hovered ? SKIN.textColor('inverse') : PAL.text;
-      const leftPad = lunaMenu ? (i === 0 && !isRtl() ? 0 : 7) : 0;
+      const leftPad = lunaMenu ? (i === 0 && !isRtl() ? 0 : 7) : rule ? 8 : 0;
       this.menuTexts[i].position.set(r.x + leftPad, r.y + Math.floor(r.h / 2));
     }
+    // The menu bar spans the screen, so its two top corners are the screen's rounded corners.
+    if (rule) drawSystem7ScreenCorners(g, l.menu.w);
 
     // Client area: flat build and info panels flanking the sunken board well. The map gallery paints
     // its own Luna list on a flat face client (docs/THEMES-3.md), so the run screen's three columns
@@ -933,8 +1002,11 @@ export class ChromeView {
       g.rect(l.leftPanel.x, l.leftPanel.y, l.leftPanel.w, l.leftPanel.h).fill(PAL.face);
       frame(g, l.boardCol, frameKind('board-well'), PAL.face);
       g.rect(l.rightPanel.x, l.rightPanel.y, l.rightPanel.w, l.rightPanel.h).fill(PAL.face);
-      vline(g, l.leftPanel.x + l.leftPanel.w + 0.5, l.client.y, l.client.y + l.client.h, PAL.shadow);
-      vline(g, l.rightPanel.x - 0.5, l.client.y, l.client.y + l.client.h, PAL.shadow);
+      // The board well's own black rule divides the columns on System 7; a grey line beside it is noise.
+      if (!rule) {
+        vline(g, l.leftPanel.x + l.leftPanel.w + 0.5, l.client.y, l.client.y + l.client.h, PAL.shadow);
+        vline(g, l.rightPanel.x - 0.5, l.client.y, l.client.y + l.client.h, PAL.shadow);
+      }
     }
 
     // Status panes (sunken, 2px separators).
@@ -1015,7 +1087,7 @@ export {
   drawCheckbox,
   drawControlButtons,
   drawListView,
-  drawRuleTitlePlate,
+  drawSystem7TitlePlate as drawRuleTitlePlate,
   drawScrollbar,
   drawStatusBar,
   drawTabStrip,
@@ -1028,4 +1100,5 @@ export {
   lunaSkin,
   selColor,
   aero7Skin,
+  system7Skin,
 };

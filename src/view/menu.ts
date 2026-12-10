@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { SKIN, FONT, FONT_SIZE, menuIndex, menuWordRects, PAL, pointInRect, THEME_ORDER, type Layout, type MenuName, type Rect, type ThemeId } from './chrome.ts';
+import { CHROME, SKIN, FONT, FONT_SIZE, menuIndex, menuWordRects, PAL, pointInRect, THEME_ORDER, type Layout, type MenuName, type Rect, type ThemeId } from './chrome.ts';
 import { getArtTexture } from './art.ts';
 import { textWidth } from './hud.ts';
 import { isRtl } from './direction.ts';
@@ -339,6 +339,11 @@ export class MenuView {
     SKIN.menuPanel(g, rect);
     for (const item of items) {
       const t = this.textAt(this.textIndex++);
+      if (item.separator && CHROME === 'rule') {
+        // System 7 separates menu groups with a dotted line, which its skin draws (docs/THEMES-6.md).
+        SKIN.separator(g, item.rect.x + 1, item.rect.y + Math.floor(item.rect.h / 2), item.rect.w - 2);
+        continue;
+      }
       if (item.separator) {
         g.moveTo(item.rect.x + 2, item.rect.y + Math.floor(item.rect.h / 2))
           .lineTo(item.rect.x + item.rect.w - 2, item.rect.y + Math.floor(item.rect.h / 2))

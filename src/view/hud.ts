@@ -955,7 +955,14 @@ export class HudView {
       this.mapNext.text = t('hud.mapNext');
       this.mapNext.style.fill = PAL.text;
       this.mapNext.position.set(h.map.next.x + h.map.next.w / 2, h.map.next.y + Math.floor(h.map.next.h / 2));
-      this.mapLabel.text = t('hud.mapLabel', { name });
+      // The label shares its row with the Next button. A name too wide for the space left of the
+      // button is cut and ends in an ellipsis, so it never runs under the button.
+      const labelMaxW = h.map.row.w - h.map.next.w - 10;
+      let shown = name;
+      while (shown.length > 1 && textWidth(t('hud.mapLabel', { name: shown === name ? name : `${shown}…` }), FONT_SIZE.body) > labelMaxW) {
+        shown = shown.slice(0, -1).trimEnd();
+      }
+      this.mapLabel.text = t('hud.mapLabel', { name: shown === name ? name : `${shown}…` });
       const mp = textX(h.map.row, 'start');
       this.mapLabel.anchor.x = mp.anchor;
       this.mapLabel.position.set(mp.x, h.map.row.y + Math.floor(h.map.row.h / 2));

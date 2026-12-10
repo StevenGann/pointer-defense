@@ -14,9 +14,9 @@ Read it before writing a skin.
   fitted art, and must be labelled as an approximation.
 - **`aero.msstyles`** for Windows 7 where it can be reached; the caption is DWM glass and therefore
   partly compositor behaviour, not paint.
-- **System 7.5 / Mac OS 8 Appearance Manager**, via the Apple Human Interface Guidelines of the era
-  and the Chicago bitmap font. Authoritative on the one-pixel rule, the pinstripe, the 50%
-  checkerboard and the top-of-screen menu bar.
+- **System 7**: no tier-0 source has been opened. No measured bitmap is on file. The skin in
+  docs/THEMES-6.md is a reconstruction of the one-bit look from the tier-1 source below, and its
+  pixel sizes are fitted.
 - **MS-DOS / BIOS text mode**: 80×25 cells, code page 437 box-drawing glyphs, 16 colours. Authoritative
   because there is nothing else — the era had no drawing vocabulary beyond the character set.
 
@@ -38,8 +38,16 @@ Read it before writing a skin.
 - **BOOTSTRA.386** (kristopolous) and **TuiCss** (vinibiavatti1) — the DOS/BIOS text-mode references.
   Both are built out of character cells and terminal semantics rather than boxes and borders, which is
   the point: a DOS skin should be a grid of glyphs, not a rectangle with a different palette.
-- **classic.css** (npjg) — System 7 window furniture: pinstripes, the close box on the left, and the
-  menu bar at the top of the screen rather than inside the window.
+- **system.css** (sakofchit, https://raw.githubusercontent.com/sakofchit/system.css/main/style.css) —
+  the one-bit classic Macintosh grammar used by the System 7 skin: striped title bar with the title
+  on a white plate, black selected menu item, dotted menu separator, 2 px hard shadow, rounded push
+  button, dithered scroll track. The file names no OS version and shows no licence text. Its sizes
+  are in `rem` for the web and are not used.
+- **classic.css** (npjg) — not a System 7 source. Its README says it copies Mac OS 8.1, and its
+  `base.css` has no stripes, menus or scroll bars. An earlier version of this file listed it for
+  System 7; that was wrong (checked 2026-12-08).
+- **ChicagoFLF** (Robin Casady, public domain by the font's own licence field) — the System 7
+  typeface, in `public/fonts`.
 
 ## Tier 2 — inspiration, not measurement
 
@@ -55,8 +63,8 @@ marked as fitted.
 
 ## Open reference gaps
 
-- A **System 7** source with measurable bitmaps. classic.css covers the furniture; the pinstripe
-  period and the checkerboard phase are still eyeballed.
+- A **System 7** source with measurable bitmaps. The title-line count and period, the box sizes
+  and margins, the button radius and the scroll arrow shape are all fitted (docs/THEMES-6.md).
 - A **DOS** reference for our own window furniture, since DOS never had overlapping windows. The
   answer has to be invented within the era's grammar (double-line frame for a focused window, single
   for the rest, `▒` shading for disabled) and recorded as an invention.

@@ -432,7 +432,8 @@ export class UpgradesView {
     this.titleText.text = t('dlg.upgrades.title');
     applyCaptionStyle(this.titleText, chromeGeom);
     if (CHROME === 'rule') {
-      this.titleText.anchor.x = 0;
+      // System 7 centres the title on a white plate (docs/THEMES-6.md).
+      this.titleText.anchor.x = 0.5;
       const pos = drawRuleTitlePlate(g, ul.titleBar, this.titleText.text);
       this.titleText.position.set(pos.x, pos.y);
     } else {

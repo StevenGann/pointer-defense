@@ -8,7 +8,6 @@ import {
   CONTROL_BOX_H,
   CONTROL_BOX_W,
   FONT,
-  FONT_SIZE,
   LIST_SCROLL_W,
   PAL,
   TITLE_H,
@@ -27,18 +26,18 @@ import {
   type WindowChromeOpts,
 } from '../chrome.ts';
 import { getArtTexture } from '../art.ts';
-import { textWidth } from '../metrics.ts';
 import { isRtl, mirrorX } from '../direction.ts';
 import { captionButtonTokens, computeLunaTitleControls, computeLunaWindowChromeGeom, drawLunaScrollbar, drawLunaWindowChrome, lunaSkin, selColor } from './luna.ts';
 import { chromeTexture } from '../chromeArt.ts';
 import { computeAeroTitleControls, computeAeroWindowChromeGeom, drawAeroControlStrip, drawAeroScrollbar, drawAeroWindowChrome } from './aero7.ts';
+import { computeSystem7TitleControls, computeSystem7WindowChromeGeom, drawSystem7Scrollbar, drawSystem7WindowChrome } from './system7.ts';
 
 /**
  * The Windows 95 renderer (docs/THEMES-4.md): four greys, 2 px, light top-left, dark bottom-right, no
  * rounding, no gradient anywhere. The drawing below is the pre-skin chrome code moved verbatim so the
- * 95 screenshot diff is zero pixels. It also carries the DOS (`box`) and System 7 (`rule`) helpers —
- * those eras keep their drawing here until their own skins land in a later pass — and the thin
- * dispatch wrappers the rest of the view layer still calls.
+ * 95 screenshot diff is zero pixels. It also carries the DOS (`box`) helpers, which stay here until
+ * that era's own skin lands, and the thin dispatch wrappers the rest of the view layer still calls.
+ * System 7 (`rule`) has its own skin (docs/THEMES-6.md) and is only dispatched from here.
  */
 
 function hline(g: Graphics, x0: number, x1: number, y: number, color: number): void {
@@ -76,13 +75,12 @@ export function boxFrame(g: Graphics, r: Rect, raised: boolean, face: number): v
   g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: raised ? PAL.light : PAL.dark });
 }
 
-/** System 7: a fill, a 1 px dark outline and one inner top/left line (docs/THEMES-2.md). */
-export function ruleFrame(g: Graphics, r: Rect, raised: boolean, face: number): void {
-  g.rect(r.x, r.y, r.w, r.h).fill(face);
-  g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: PAL.dark });
-  const inner = raised ? PAL.highlight : PAL.shadow;
-  hline(g, r.x + 1, r.x + r.w - 1, r.y + 1.5, inner);
-  vline(g, r.x + 1.5, r.y + 1, r.y + r.h - 1, inner);
+/**
+ * True when the active skin draws every control itself: the two painted styles and System 7. The
+ * bevel and box styles still draw tabs, lists, check boxes and status bars from the code below.
+ */
+function skinDrawn(): boolean {
+  return paintedChrome() || CHROME === 'rule';
 }
 
 /**
@@ -101,9 +99,14 @@ export function frame(g: Graphics, r: Rect, kind: FrameKind, face: number = PAL.
     SKIN.surface(g, r, kind, hot ? 'hot' : undefined);
     return;
   }
+  if (CHROME === 'rule') {
+    // One-bit chrome has no hot colour, so `face` carries nothing the skin can show.
+    if (kind === 'field') SKIN.field(g, r);
+    else SKIN.surface(g, r, kind);
+    return;
+  }
   const raised = kind === 'raised';
   if (CHROME === 'box') boxFrame(g, r, raised, face);
-  else if (CHROME === 'rule') ruleFrame(g, r, raised, face);
   else classicBevel(g, r, raised, face);
 }
 
@@ -114,8 +117,11 @@ export function bevel(g: Graphics, r: Rect, raised: boolean, face: number = PAL.
     SKIN.surface(g, r, raised ? 'raised' : 'sunken', hot ? 'hot' : undefined);
     return;
   }
+  if (CHROME === 'rule') {
+    SKIN.surface(g, r, raised ? 'raised' : 'sunken');
+    return;
+  }
   if (CHROME === 'box') boxFrame(g, r, raised, face);
-  else if (CHROME === 'rule') ruleFrame(g, r, raised, face);
   else classicBevel(g, r, raised, face);
 }
 
@@ -254,18 +260,10 @@ function computeBoxTitleControls(title: Rect): TitleControls {
   };
 }
 
-/** System 7: a close box on the left and a zoom box on the right; no minimise or help (docs/THEMES-2.md). */
-function computeRuleTitleControls(title: Rect): TitleControls {
-  const by = title.y + Math.floor((title.h - CONTROL_BOX_H) / 2);
-  const close: Rect = { x: title.x + 2, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
-  const maximize: Rect = { x: title.x + title.w - 2 - CONTROL_BOX_W, y: by, w: CONTROL_BOX_W, h: CONTROL_BOX_H };
-  return { minimize: null, maximize, close };
-}
-
 /** Compute the title-bar control boxes for the active chrome style (docs/THEMES-2.md). */
 export function computeTitleControls(title: Rect): TitleControls {
   if (CHROME === 'box') return computeBoxTitleControls(title);
-  if (CHROME === 'rule') return computeRuleTitleControls(title);
+  if (CHROME === 'rule') return computeSystem7TitleControls(title);
   if (CHROME === 'luna') return computeLunaTitleControls(title);
   if (CHROME === 'aero') return computeAeroTitleControls(title);
   return computeBevelTitleControls(title);
@@ -280,6 +278,7 @@ function chromeTitleTextColor(): number {
 export function computeWindowChromeGeom(rect: Rect): WindowChromeGeom {
   if (CHROME === 'luna') return computeLunaWindowChromeGeom(rect);
   if (CHROME === 'aero') return computeAeroWindowChromeGeom(rect);
+  if (CHROME === 'rule') return computeSystem7WindowChromeGeom(rect);
   const titleBar: Rect = { x: rect.x + 2, y: rect.y + 2, w: rect.w - 4, h: TITLE_H };
   const controls = computeTitleControls(titleBar);
   return {
@@ -299,25 +298,6 @@ export function drawBoxTitleBar(g: Graphics, title: Rect): void {
   hline(g, title.x, title.x + title.w, title.y + title.h - 0.5, PAL.light);
 }
 
-/** System 7 title bar: PAL.highlight fill with a 1 px PAL.dark line every 2 px (docs/THEMES-2.md). */
-export function drawRuleTitleBar(g: Graphics, title: Rect): void {
-  g.rect(title.x, title.y, title.w, title.h).fill(PAL.highlight);
-  for (let x = title.x; x < title.x + title.w; x += 2) {
-    vline(g, x + 0.5, title.y, title.y + title.h, PAL.dark);
-  }
-}
-
-/**
- * System 7: fill a PAL.face plate behind the title text (text width + 8 px) so the pinstripes break
- * around it (docs/THEMES-2.md). Returns the left-anchored position for the title text.
- */
-export function drawRuleTitlePlate(g: Graphics, title: Rect, titleText: string): { x: number; y: number } {
-  const plateX = title.x + 2 + CONTROL_BOX_W + 2;
-  const plateW = textWidth(titleText, FONT_SIZE.body) + 8;
-  g.rect(plateX, title.y + 2, plateW, title.h - 4).fill(PAL.face);
-  return { x: plateX + 4, y: title.y + Math.floor(title.h / 2) };
-}
-
 /** DOS control glyphs: `_`, `□`, `×` drawn with lines (docs/THEMES-2.md). */
 export function drawBoxControls(g: Graphics, title: Rect): void {
   const c = computeTitleControls(title);
@@ -332,13 +312,6 @@ export function drawBoxControls(g: Graphics, title: Rect): void {
   }
 }
 
-/** System 7 control glyphs: a framed close box and a framed zoom box (docs/THEMES-2.md). */
-export function drawRuleControls(g: Graphics, title: Rect): void {
-  const c = computeTitleControls(title);
-  if (c.close) drawRuleGlyph(g, c.close, 'close');
-  if (c.maximize) drawRuleGlyph(g, c.maximize, 'zoom');
-}
-
 function drawBoxGlyph(g: Graphics, r: Rect, kind: 'min' | 'max' | 'close'): void {
   const cx = r.x + Math.floor(r.w / 2);
   const cy = r.y + Math.floor(r.h / 2);
@@ -349,16 +322,6 @@ function drawBoxGlyph(g: Graphics, r: Rect, kind: 'min' | 'max' | 'close'): void
   } else {
     g.moveTo(cx - 2, cy - 2).lineTo(cx + 2, cy + 2).stroke({ width: 1, color: PAL.text });
     g.moveTo(cx + 2, cy - 2).lineTo(cx - 2, cy + 2).stroke({ width: 1, color: PAL.text });
-  }
-}
-
-function drawRuleGlyph(g: Graphics, r: Rect, kind: 'close' | 'zoom'): void {
-  const cy = r.y + Math.floor(r.h / 2);
-  g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: PAL.dark });
-  if (kind === 'close') {
-    g.rect(r.x + 2, cy - 1.5, r.w - 4, 3).fill(PAL.dark);
-  } else {
-    g.rect(r.x + r.w - 4, r.y + 1, 3, 3).fill(PAL.dark);
   }
 }
 
@@ -393,22 +356,13 @@ function drawBoxWindowChrome(g: Graphics, rect: Rect): WindowChromeGeom {
   return geom;
 }
 
-/** System 7: a dark frame, pinstriped highlight title bar, close left and zoom right (docs/THEMES-2.md). */
-function drawRuleWindowChrome(g: Graphics, rect: Rect): WindowChromeGeom {
-  g.rect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1).stroke({ width: 1, color: PAL.dark });
-  const geom = computeWindowChromeGeom(rect);
-  drawRuleTitleBar(g, geom.titleBar);
-  drawRuleControls(g, geom.titleBar);
-  return geom;
-}
-
 /**
  * The window frame, title bar and control boxes for the active chrome style. The title text itself
  * is the caller's job (a `Graphics` cannot draw text); `titleX` / `titleY` give its anchor.
  */
 export function drawWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts = {}): WindowChromeGeom {
   if (CHROME === 'box') return drawBoxWindowChrome(g, rect);
-  if (CHROME === 'rule') return drawRuleWindowChrome(g, rect);
+  if (CHROME === 'rule') return drawSystem7WindowChrome(g, rect, opts);
   if (CHROME === 'luna') return drawLunaWindowChrome(g, rect, opts);
   if (CHROME === 'aero') return drawAeroWindowChrome(g, rect, opts);
   return drawBevelWindowChrome(g, rect, opts);
@@ -420,7 +374,7 @@ export function drawWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts
  */
 export function drawTabStrip(g: Graphics, rect: Rect, labels: readonly string[], active: number): TabRect[] {
   const tabs = computeTabStrip(rect, labels, active);
-  if (paintedChrome()) {
+  if (skinDrawn()) {
     for (const t of tabs) {
       SKIN.tab(g, t, t.active ? 'selected' : 'normal');
     }
@@ -443,7 +397,7 @@ export function drawTabStrip(g: Graphics, rect: Rect, labels: readonly string[],
  */
 export function drawListView(g: Graphics, field: Rect, columns: readonly ListColumn[], rowH: number, rowCount: number, selected: number, scroll: number): ListViewGeom {
   const geom = computeListView(field, columns, rowH, rowCount, scroll);
-  if (paintedChrome()) {
+  if (skinDrawn()) {
     SKIN.field(g, geom.field);
     SKIN.header(g, geom.header);
     const boundaries = [...geom.colX].sort((a, b) => a - b);
@@ -495,7 +449,7 @@ export function drawScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbS
     return;
   }
   if (CHROME === 'box') drawBoxScrollbar(g, rect, thumbFrac, thumbStart);
-  else if (CHROME === 'rule') drawRuleScrollbar(g, rect, thumbFrac, thumbStart);
+  else if (CHROME === 'rule') drawSystem7Scrollbar(g, rect, thumbFrac, thumbStart);
   else drawBevelScrollbar(g, rect, thumbFrac, thumbStart, hovered);
 }
 
@@ -547,19 +501,11 @@ function drawBoxScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart
   g.rect(thumb.x, thumb.y, thumb.w, thumb.h).fill(PAL.light);
 }
 
-/** System 7: a 1 px PAL.dark track, a PAL.face thumb outlined and shadowed on its right (docs/THEMES-2.md). */
-function drawRuleScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number): void {
-  g.rect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1).stroke({ width: 1, color: PAL.dark });
-  const thumb = plainThumb(rect, thumbFrac, thumbStart);
-  g.rect(thumb.x, thumb.y, thumb.w, thumb.h).fill(PAL.face).stroke({ width: 1, color: PAL.dark });
-  vline(g, thumb.x + thumb.w - 0.5, thumb.y, thumb.y + thumb.h, PAL.shadow);
-}
-
 /** A checkbox for the active chrome style, shared by the HUD and Restore (docs/THEMES-2.md). */
 export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; filled?: boolean; mark?: Sprite }): void {
   const check = opts.check === true;
   const filled = opts.filled === true;
-  const size = paintedChrome() ? 13 : CHROME === 'rule' ? 11 : 12;
+  const size = paintedChrome() ? 13 : 12;
   const box: Rect = {
     x: isRtl() ? r.x + r.w - size : r.x,
     y: r.y + Math.floor((r.h - size) / 2),
@@ -567,7 +513,7 @@ export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; fill
     h: size,
   };
 
-  if (paintedChrome()) {
+  if (skinDrawn()) {
     if (opts.mark) opts.mark.visible = false;
     SKIN.checkbox(g, box, { check, filled });
     return;
@@ -578,17 +524,6 @@ export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; fill
     if (check || filled) g.rect(box.x + 3, box.y + 3, box.w - 6, box.h - 6).fill(PAL.highlight);
     return;
   }
-  if (CHROME === 'rule') {
-    g.rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1).stroke({ width: 1, color: PAL.dark });
-    if (check) {
-      g.moveTo(box.x + 2, box.y + 5).lineTo(box.x + 4, box.y + 7).stroke({ width: 1, color: PAL.text });
-      g.moveTo(box.x + 4, box.y + 7).lineTo(box.x + 8, box.y + 3).stroke({ width: 1, color: PAL.text });
-    } else if (filled) {
-      g.rect(box.x + 3, box.y + 3, box.w - 6, box.h - 6).fill(PAL.dark);
-    }
-    return;
-  }
-
   bevel(g, box, false, PAL.highlight);
   if (filled) {
     g.rect(box.x, box.y, box.w, box.h).fill(PAL.accent);
@@ -621,7 +556,7 @@ export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; fill
 /** Draw the status bar: raised separators, a 1 px sunken groove at the top of each panel. Text is the caller's job. */
 export function drawStatusBar(g: Graphics, rect: Rect, widths: readonly number[]): StatusPanel[] {
   const panels = computeStatusBar(rect, widths);
-  if (paintedChrome()) {
+  if (skinDrawn()) {
     for (const p of panels) SKIN.panel(g, p);
     for (let i = 1; i < panels.length; i++) {
       const sx = panels[i].x;

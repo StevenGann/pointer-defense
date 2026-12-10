@@ -546,7 +546,8 @@ export class MenuScreenView {
     const chromeGeom = drawWindowChrome(g, win.window, { close: true, minimize: false, maximize: false, help: true });
     applyCaptionStyle(this.titleBarText, chromeGeom);
     if (CHROME === 'rule') {
-      this.titleBarText.anchor.x = 0;
+      // System 7 centres the title on a white plate (docs/THEMES-6.md).
+      this.titleBarText.anchor.x = 0.5;
       const pos = drawRuleTitlePlate(g, win.titleBar, this.titleBarText.text);
       this.titleBarText.position.set(pos.x, pos.y);
     } else {

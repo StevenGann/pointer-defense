@@ -160,7 +160,7 @@ import {
 import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
-import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin } from '../src/view/chrome.ts';
+import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin, aero7Skin, paintedChrome, drawWindowChrome, selColor } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView, MERGE_TICKS, REFRESH_TICKS, mergesInto } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
@@ -15939,7 +15939,7 @@ const pageText = (id) => pageById(id).body.join('\n');
   let complete = true;
   for (const id of THEME_ORDER) {
     const theme = THEMES[id];
-    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box', 'luna'].includes(theme.chrome)) complete = false;
+    if (typeof theme.font !== 'string' || !['bevel', 'rule', 'box', 'luna', 'aero'].includes(theme.chrome)) complete = false;
     if (typeof theme.colors.cursor !== 'number') complete = false;
     for (const k of METRIC_KEYS) {
       const v = theme.metrics[k];
@@ -16075,7 +16075,7 @@ const pageText = (id) => pageById(id).body.join('\n');
   // 1. Every Skin member is implemented by every skin (a runtime table, not a type check alone).
   const SKIN_MEMBERS = ['frame', 'caption', 'captionButton', 'surface', 'push', 'field', 'panel', 'group', 'header', 'tab', 'separator', 'checkbox', 'radio', 'focusRing', 'selection', 'scrollTrack', 'scrollThumb', 'scrollArrow', 'menuBar', 'menuItem', 'font', 'textColor', 'shadow', 'cursor'];
   let skinsComplete = true;
-  for (const skin of [bevel95Skin, lunaSkin]) {
+  for (const skin of [bevel95Skin, lunaSkin, aero7Skin]) {
     if (typeof skin.id !== 'string' || typeof skin.inset !== 'number') skinsComplete = false;
     for (const m of SKIN_MEMBERS) {
       if (typeof skin[m] !== 'function') skinsComplete = false;
@@ -16424,6 +16424,174 @@ const pageText = (id) => pageById(id).body.join('\n');
   startWave(s);
   check(s.wrecksThisWave === 0, 'the per-wave wreck budget resets at wave start');
   check(s.wrecks === 2, 'the run total keeps counting past the wave reset');
+}
+
+// --- Themes, phase 5: Aero (docs/THEMES-5.md) -----------------------------------------------------
+{
+  // 1. win7 is chrome 'aero' and setTheme swaps the skin, the inset and the metrics together.
+  check(THEMES.win7.chrome === 'aero', `themes 5: win7 chrome is 'aero' (${THEMES.win7.chrome})`);
+  setTheme('win7');
+  check(SKIN === aero7Skin && SKIN.id === 'win7' && WINDOW_INSET === 8, `themes 5: setTheme("win7") swaps the skin and inset 8 (${SKIN.id}/${WINDOW_INSET})`);
+  check(CHROME === 'aero' && paintedChrome(), 'themes 5: setTheme("win7") activates the aero chrome, a painted style');
+  check(TITLE_H === 22 && CONTROL_BOX_W === 29 && CONTROL_BOX_H === 19, `themes 5: win7 sets TITLE_H 22 and a 29 x 19 control box (${TITLE_H}/${CONTROL_BOX_W}/${CONTROL_BOX_H})`);
+
+  // 2. The main window's strip: three boxes with no gap, a 48 px close, hanging 1 px below the top edge.
+  const win = { x: 20, y: 20, w: 900, h: 600 };
+  const bar = computeWindowChromeGeom(win).titleBar;
+  const strip = computeTitleControls(bar);
+  check(
+    strip.close.w === 48 && strip.maximize.x + strip.maximize.w === strip.close.x && strip.minimize.x + strip.minimize.w === strip.maximize.x,
+    'themes 5: the caption strip is min, max and a 48 px close with no gaps',
+  );
+  check(strip.close.y === win.y + 1 && strip.close.x + strip.close.w === win.x + win.w - 6, 'themes 5: the caption strip hangs from the top edge, 6 px from the right');
+  check(strip.help === undefined, 'themes 5: the aero caption has no help box');
+
+  // 3. A dialog's close box is where the dialogs hit-test it: CONTROL_BOX_W wide, 2 px inside the title bar.
+  const dlg = computeWindowChromeGeom({ x: 100, y: 100, w: 300, h: 200 });
+  check(
+    dlg.close.x === dlg.titleBar.x + dlg.titleBar.w - 2 - CONTROL_BOX_W && dlg.close.w === CONTROL_BOX_W && dlg.close.h === CONTROL_BOX_H,
+    'themes 5: a dialog close box matches the rect the dialogs hit-test',
+  );
+  check(dlg.titleTextColor === 0x000000 && dlg.titleGlow > 0 && dlg.titleShadow === 0xffffff, 'themes 5: caption text is black with a white glow');
+
+  // 4. The layout: the body starts inset + TITLE_H below the top edge and meets the status bar.
+  const l5 = computeLayout(1280, 720);
+  check(l5.menu.y === l5.window.y + 8 + 22, `themes 5: the menu bar starts 30 px below the window top (${l5.menu.y - l5.window.y})`);
+  check(l5.client.y + l5.client.h === l5.status.y, 'themes 5: the client meets the status bar with no gap');
+
+  // 5. Every primitive draws headless without throwing, in every state.
+  let drew = true;
+  let drawError = '';
+  try {
+    const g5 = new Graphics();
+    const r5 = { x: 10, y: 10, w: 120, h: 24 };
+    const states = ['normal', 'hot', 'pressed', 'disabled', 'selected', 'focused'];
+    SKIN.frame(g5, { x: 0, y: 0, w: 300, h: 200 }, true);
+    SKIN.caption(g5, { x: 2, y: 2, w: 296, h: 20 }, 'Title', true);
+    drawWindowChrome(g5, { x: 0, y: 0, w: 300, h: 200 }, { close: true, minimize: true, maximize: false });
+    for (const st of states) {
+      for (const kind of ['min', 'max', 'close']) SKIN.captionButton(g5, { x: 0, y: 0, w: 29, h: 19 }, kind, st);
+      for (const face of ['raised', 'sunken', 'group', 'field', 'flat', 'header', 'tab', 'none']) SKIN.surface(g5, r5, face, st);
+      SKIN.push(g5, r5, st);
+      SKIN.field(g5, r5, st);
+      SKIN.header(g5, r5, st);
+      SKIN.tab(g5, r5, st);
+      SKIN.checkbox(g5, { x: 0, y: 0, w: 13, h: 13 }, { check: true, state: st });
+      SKIN.checkbox(g5, { x: 0, y: 0, w: 13, h: 13 }, { filled: true, state: st });
+      SKIN.radio(g5, { x: 0, y: 0, w: 12, h: 12 }, true, st);
+      SKIN.scrollThumb(g5, { x: 0, y: 0, w: 14, h: 40 }, st);
+      for (const dir of ['up', 'down', 'left', 'right']) SKIN.scrollArrow(g5, { x: 0, y: 0, w: 16, h: 16 }, dir, st);
+      SKIN.menuItem(g5, r5, st);
+    }
+    SKIN.surface(g5, r5, 'sunken');
+    SKIN.panel(g5, r5);
+    SKIN.group(g5, r5);
+    SKIN.separator(g5, 0, 0, 40, true);
+    SKIN.separator(g5, 0, 0, 40, false);
+    SKIN.focusRing(g5, r5);
+    SKIN.selection(g5, r5);
+    SKIN.scrollTrack(g5, { x: 0, y: 0, w: 16, h: 100 });
+    SKIN.menuBar(g5, { x: 0, y: 0, w: 300, h: 22 });
+    SKIN.menuPanel(g5, { x: 0, y: 0, w: 150, h: 90 });
+    for (const kind of ['default', 'point', 'help']) SKIN.cursor(kind, g5, 0, 0);
+  } catch (err) {
+    drew = false;
+    drawError = String(err && err.message ? err.message : err);
+  }
+  check(drew, drew ? 'themes 5: every aero primitive draws headless in every state' : `themes 5: an aero primitive threw (${drawError})`);
+
+  // 6. A raised frame is the 7.css control ramp: the #8E8F8F border, and no Luna #003C74 border.
+  const btn5 = new Graphics();
+  frame(btn5, { x: 0, y: 0, w: 40, h: 24 }, 'raised', PAL.face);
+  const sig5 = JSON.stringify(btn5.context.instructions.map((i) => [i.action, i.data.style.color]));
+  check(sig5.includes(String(0x8e8f8f)) && !sig5.includes('15476'), 'themes 5: an aero button carries the #8E8F8F border');
+
+  // 7. The other themes are restored whole.
+  setTheme('win95');
+  check(SKIN.id === 'win95' && WINDOW_INSET === 2 && CHROME === 'bevel' && !paintedChrome() && TITLE_H === 22 && CONTROL_BOX_W === 16, 'themes 5: setTheme("win95") restores the 95 skin, inset and metrics');
+}
+
+// --- Themes, phase 6: System 7 (docs/THEMES-6.md) -------------------------------------------------
+{
+  // 1. The theme has its own skin and is not one of the painted styles.
+  setTheme('macos7');
+  check(SKIN.id === 'macos7' && CHROME === 'rule' && WINDOW_INSET === 2 && !paintedChrome(), `themes 6: setTheme("macos7") selects the System 7 skin, inset 2 (${SKIN.id}/${CHROME}/${WINDOW_INSET})`);
+
+  // 2. One-bit palette: the chrome colours are black, white and the 50% grey that stands for a dither.
+  const oneBit = new Set([0x000000, 0xffffff, 0x808080]);
+  const chromeRoles = ['desktop', 'face', 'light', 'slight', 'highlight', 'shadow', 'dark', 'text', 'textDim', 'title', 'titleInverse', 'accent', 'tooltipFace'];
+  const offPalette = chromeRoles.filter((k) => !oneBit.has(THEMES.macos7.colors[k]));
+  check(offPalette.length === 0, `themes 6: every chrome colour is black, white or 50% grey (off: ${offPalette.join(', ') || 'none'})`);
+
+  // 3. The menu bar is at the top of the screen and spans it; the window starts below it.
+  const l6 = computeLayout(1100, 700);
+  check(l6.menu.x === 0 && l6.menu.y === 0 && l6.menu.w === 1100 && l6.menu.h === THEMES.macos7.metrics.menuH, `themes 6: the menu bar spans the top of the screen (${JSON.stringify(l6.menu)})`);
+  check(l6.window.y === l6.menu.h + THEMES.macos7.metrics.windowMargin, `themes 6: the window starts one margin below the menu bar (y ${l6.window.y})`);
+  check(l6.client.y === l6.title.y + TITLE_H, 'themes 6: the client starts at the foot of the title bar, with no menu band in the window');
+  check(l6.status.y + l6.status.h <= l6.window.y + l6.window.h && l6.window.y + l6.window.h <= 700, 'themes 6: the status bar and the window stay on the screen');
+  check(l6.board.y >= l6.client.y && l6.board.y + l6.boardH <= l6.client.y + l6.client.h, 'themes 6: the board fits the client area');
+
+  // 4. Menu words: 10 px lead, padded words that touch, each inside the bar.
+  const words6 = menuWordRects(l6.menu);
+  let touch6 = words6.length >= 3 && words6[0].x === 10;
+  for (let i = 1; i < words6.length; i++) if (words6[i].x !== words6[i - 1].x + words6[i - 1].w) touch6 = false;
+  check(touch6, `themes 6: menu words start 10 px in and touch (${words6.map((r) => r.x).join(',')})`);
+  check(menuNameAt(l6.menu, words6[0].x + 2, 5) === 'file', 'themes 6: the first menu word is hit at the top of the screen');
+
+  // 5. Title boxes: close 8 px from the left, zoom 8 px from the right, 11 x 11, no minimise, inside the bar.
+  const c6 = computeTitleControls(l6.title);
+  check(c6.minimize === null && c6.help === undefined, 'themes 6: no minimise box and no help box');
+  check(c6.close.x === l6.title.x + 8 && c6.maximize.x + c6.maximize.w === l6.title.x + l6.title.w - 8, `themes 6: close and zoom sit 8 px from the ends (${c6.close.x}, ${c6.maximize.x})`);
+  check(c6.close.w === 11 && c6.close.h === 11 && c6.close.y >= l6.title.y && c6.close.y + c6.close.h < l6.title.y + l6.title.h, 'themes 6: the close box is 11 x 11 and above the foot line of the title bar');
+
+  // 6. A secondary window: centred title anchor, close box in the left half and inside the title bar.
+  const g6 = new Graphics();
+  const rect6 = { x: 100, y: 100, w: 400, h: 300 };
+  const geom6 = drawWindowChrome(g6, rect6, { close: true, minimize: false, maximize: false });
+  check(geom6.titleX === Math.round(geom6.titleBar.x + geom6.titleBar.w / 2), `themes 6: a dialog title is anchored at the centre of its bar (${geom6.titleX})`);
+  check(geom6.minimize === null && geom6.close.x + geom6.close.w < rect6.x + rect6.w / 2 && geom6.close.x >= geom6.titleBar.x, 'themes 6: a dialog close box is in the left half of its title bar');
+  check(geom6.titleTextColor === 0x000000, 'themes 6: a dialog title is black');
+
+  // 7. Drawing is one-bit: a button, a field, a check box, a tab and a menu panel use no other colour.
+  const colours6 = (g) => g.context.instructions.map((i) => i.data.style?.color).filter((c) => typeof c === 'number');
+  const draw6 = new Graphics();
+  SKIN.push(draw6, { x: 0, y: 0, w: 60, h: 22 }, 'normal');
+  SKIN.push(draw6, { x: 0, y: 30, w: 60, h: 22 }, 'hot');
+  SKIN.push(draw6, { x: 0, y: 60, w: 60, h: 22 }, 'pressed');
+  SKIN.field(draw6, { x: 0, y: 90, w: 60, h: 22 });
+  SKIN.checkbox(draw6, { x: 0, y: 120, w: 12, h: 12 }, { check: true });
+  SKIN.tab(draw6, { x: 0, y: 140, w: 60, h: 18 }, 'selected');
+  SKIN.menuPanel(draw6, { x: 0, y: 170, w: 80, h: 60 });
+  SKIN.menuItem(draw6, { x: 0, y: 170, w: 80, h: 20 }, 'hot');
+  frame(draw6, { x: 0, y: 240, w: 60, h: 22 }, 'raised', PAL.face);
+  frame(draw6, { x: 0, y: 270, w: 60, h: 22 }, 'field', PAL.face);
+  const seen6 = colours6(draw6);
+  const stray6 = [...new Set(seen6.filter((c) => c !== 0x000000 && c !== 0xffffff))];
+  check(seen6.length >= 12 && stray6.length === 0, `themes 6: controls draw in black and white only (${seen6.length} fills and strokes, stray: ${stray6.map((c) => c.toString(16)).join(', ') || 'none'})`);
+
+  // 8. A button's state is the weight of its outline: 1, 2 and 3 px.
+  const weight6 = (state) => {
+    const g = new Graphics();
+    SKIN.push(g, { x: 0, y: 0, w: 60, h: 22 }, state);
+    return Math.max(...g.context.instructions.map((i) => (i.action === 'stroke' ? i.data.style.width : 0)));
+  };
+  check(weight6('normal') === 1 && weight6('hot') === 2 && weight6('pressed') === 3, `themes 6: a button outline is 1, 2 and 3 px at rest, hot and held (${weight6('normal')}, ${weight6('hot')}, ${weight6('pressed')})`);
+
+  // 9. Selection and menu highlight invert: black fill, white text.
+  check(SKIN.textColor('inverse') === 0xffffff && SKIN.textColor('body') === 0x000000 && selColor() === 0x000000, 'themes 6: selected text is white on black');
+
+  // 10. Scroll bars: 16 px wide, with a square arrow box at each end.
+  check(LIST_SCROLL_W === 16 && SKIN.scrollBarW(12) === 16 && SKIN.scrollArrowLen(16) === 16, 'themes 6: scroll bars are 16 px wide with 16 px arrow boxes');
+
+  // 11. The typeface ships with the game and leads the font stack.
+  check(THEMES.macos7.font.startsWith('ChicagoFLF') && FONT.startsWith('ChicagoFLF'), 'themes 6: ChicagoFLF leads the font stack');
+  check(existsSync(new URL('../public/fonts/ChicagoFLF.ttf', import.meta.url)), 'themes 6: public/fonts/ChicagoFLF.ttf exists');
+
+  // 12. The other themes keep the menu in the window and are restored whole.
+  setTheme('win95');
+  const l95 = computeLayout(1100, 700);
+  check(l95.menu.y === l95.title.y + TITLE_H && l95.client.y === l95.menu.y + l95.menu.h && l95.window.y === THEMES.win95.metrics.windowMargin, 'themes 6: Windows 95 keeps its menu band inside the window');
+  check(SKIN.id === 'win95' && WINDOW_INSET === 2 && CHROME === 'bevel' && TITLE_H === 22 && CONTROL_BOX_W === 16, 'themes 6: setTheme("win95") restores the 95 skin, inset and metrics');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

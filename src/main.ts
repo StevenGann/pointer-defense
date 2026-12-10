@@ -39,7 +39,7 @@ import { readRememberedMap, rememberMap } from './core/mapSave.ts';
 import { buyNode, effectsFor, treeNodeById } from './core/tree.ts';
 import { achievementName } from './core/achievements.ts';
 import { unlockAchievement } from './steam.ts';
-import { ChromeView, computeLayout, devicePointToLogical, FONT, PAL, pixelToWorld, pointInRect, scrollArrowLen, setSkinRenderer, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
+import { ChromeView, computeLayout, devicePointToLogical, FONT, onThemeFontReady, PAL, pixelToWorld, pointInRect, scrollArrowLen, setSkinRenderer, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
 import { SurgeBannerView, surgeBannerPlan, surgeBannerVariant } from './view/surgeBanner.ts';
@@ -189,6 +189,11 @@ function palCss(color: number): string {
 }
 
 let profile: Profile = loadProfile();
+// System 7 ships its own typeface. Text drawn before the file arrives used a fallback face, so the
+// views are rebuilt once it is ready (docs/THEMES-6.md).
+onThemeFontReady(() => {
+  if (profile.theme === 'macos7') rebuildChromeAndView();
+});
 setTheme(profile.theme);
 app.renderer.background.color = PAL.desktop;
 document.body.style.background = palCss(PAL.desktop);
