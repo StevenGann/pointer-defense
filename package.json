@@ -10,7 +10,7 @@
     "build": "tsc && vite build",
     "prebuild": "npm run ach-art && npm run upgrade-art && npm run news:build && npm run art:manifest",
     "build:steam": "tsc && vite build --base=./",
-    "prebuild:steam": "npm run ach-art && npm run upgrade-art && npm run art:manifest",
+    "prebuild:steam": "npm run ach-art && npm run upgrade-art && npm run news:build && npm run art:manifest",
     "ach-art": "node scripts/ach-art.mjs",
     "upgrade-art": "node scripts/upgrade-art.mjs",
     "art:manifest": "node scripts/art-manifest.mjs",

@@ -238,9 +238,17 @@ function newsLines(body: Rect): { lines: MenuNewsLine[]; height: number } {
     lines.push({ text: entry.date + ' \u2014 ' + entry.title, bold: true, x: body.x, y });
     y += NEWS_LINE_H;
     for (const item of entry.items) {
-      const wrapped = wrapNewsText(item, body.w);
+      // The bullet costs its own advance, so the wrap width leaves room for it rather than letting
+      // the first line run under the scrollbar.
+      const bulletW = Math.ceil(textWidth('\u2022 ', FONT_SIZE.small));
+      const wrapped = wrapNewsText(item, body.w - bulletW);
       for (let k = 0; k < wrapped.length; k++) {
-        lines.push({ text: wrapped[k], bold: false, x: k === 0 ? body.x : body.x + NEWS_HANG, y });
+        lines.push({
+          text: k === 0 ? '\u2022 ' + wrapped[k] : wrapped[k],
+          bold: false,
+          x: k === 0 ? body.x : body.x + NEWS_HANG,
+          y,
+        });
         y += NEWS_LINE_H;
       }
     }
