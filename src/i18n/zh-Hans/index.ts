@@ -790,6 +790,7 @@ export const zh: Catalogue = {
   'shell.menu.shortcut.editor': 'E',
   'shell.menu.shortcut.records': 'R',
   'shell.menu.shortcut.load': 'L',
+  'shell.news.title': '新闻',
 
   'shell.load.title': '载入代码',
   'shell.load.ok': '确定',

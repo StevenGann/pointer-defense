@@ -802,6 +802,7 @@ export const uk: Catalogue = {
   'shell.menu.shortcut.editor': 'E',
   'shell.menu.shortcut.records': 'R',
   'shell.menu.shortcut.load': 'L',
+  'shell.news.title': 'Новини',
 
   'shell.load.title': 'Завантажити код',
   'shell.load.ok': 'OK',

@@ -25,6 +25,7 @@ import { t } from '../i18n/index.ts';
 import { isRtl, mirrorIfRtl } from './direction.ts';
 import type { Tile } from '../core/grid.ts';
 import type { EnemyKind } from '../core/enemies.ts';
+import { NEWS_ENTRIES } from '../content/news.ts';
 
 /**
  * The main menu: a small application window sitting on a desktop that is still running a game behind
@@ -174,6 +175,124 @@ export function menuBarWordAt(l: Layout, px: number, py: number): 'file' | 'view
   if (x < 0) return null;
   const idx = Math.floor(x / (7 * 4 + 8)); // "File" width + spacing
   return (['file', 'view', 'help'] as const)[Math.min(2, idx)] ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// News panel (docs/NEWS-PANEL.md)
+
+export const NEWS_W = 260;
+export const NEWS_LINE_H = 14;
+const NEWS_PAD = 6;
+const NEWS_HANG = 8;
+const NEWS_ENTRY_GAP = 8;
+const NEWS_SCROLL_W = 3;
+
+export interface MenuNewsLine {
+  readonly text: string;
+  readonly bold: boolean;
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface MenuNewsLayout {
+  readonly window: Rect | null;
+  readonly titleBar: Rect;
+  readonly body: Rect;
+  readonly scroll: number;
+  readonly maxScroll: number;
+  readonly contentHeight: number;
+  readonly overflow: boolean;
+  readonly scrollbar: Rect;
+  readonly thumb: Rect;
+  readonly lines: readonly MenuNewsLine[];
+}
+
+const ZERO_RECT: Rect = { x: 0, y: 0, w: 0, h: 0 };
+
+/** Wrap one bullet at the panel width with a hanging indent on continuation lines. */
+function wrapNewsText(text: string, maxWidth: number): string[] {
+  const words = text.split(/\s+/).filter((w) => w.length > 0);
+  if (words.length === 0) return [''];
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const candidate = cur === '' ? w : cur + ' ' + w;
+    const limit = lines.length === 0 ? maxWidth : maxWidth - NEWS_HANG;
+    if (cur !== '' && Math.ceil(textWidth(candidate, FONT_SIZE.small)) > limit) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = candidate;
+    }
+  }
+  if (cur !== '') lines.push(cur);
+  return lines;
+}
+
+function newsLines(body: Rect): { lines: MenuNewsLine[]; height: number } {
+  const lines: MenuNewsLine[] = [];
+  let y = body.y;
+  for (let i = 0; i < NEWS_ENTRIES.length; i++) {
+    const entry = NEWS_ENTRIES[i];
+    if (i > 0) y += NEWS_ENTRY_GAP;
+    lines.push({ text: entry.date + ' \u2014 ' + entry.title, bold: true, x: body.x, y });
+    y += NEWS_LINE_H;
+    for (const item of entry.items) {
+      const wrapped = wrapNewsText(item, body.w);
+      for (let k = 0; k < wrapped.length; k++) {
+        lines.push({ text: wrapped[k], bold: false, x: k === 0 ? body.x : body.x + NEWS_HANG, y });
+        y += NEWS_LINE_H;
+      }
+    }
+  }
+  return { lines, height: y - body.y };
+}
+
+/**
+ * The News panel's geometry: a `NEWS_W`-wide window 16 px left of the menu window, sharing its `y`
+ * and `h`, with the same title-bar height. Null when the gutter between the client edge and the menu
+ * window is too narrow to hold it. Pure, so the wheel handler and the view can never disagree.
+ */
+export function computeMenuNews(l: Layout, scroll: number): MenuNewsLayout {
+  const win = computeMenuWindow(l);
+  const gutter = win.window.x - l.client.x;
+  if (gutter < NEWS_W + 16) {
+    return {
+      window: null,
+      titleBar: ZERO_RECT,
+      body: ZERO_RECT,
+      scroll: 0,
+      maxScroll: 0,
+      contentHeight: 0,
+      overflow: false,
+      scrollbar: ZERO_RECT,
+      thumb: ZERO_RECT,
+      lines: [],
+    };
+  }
+  const window: Rect = { x: win.window.x - 16 - NEWS_W, y: win.window.y, w: NEWS_W, h: win.window.h };
+  const titleBar: Rect = { x: window.x + 2, y: window.y + 2, w: NEWS_W - 4, h: TITLE_H };
+  const body: Rect = {
+    x: window.x + 2 + NEWS_PAD,
+    y: window.y + 2 + TITLE_H + NEWS_PAD,
+    w: NEWS_W - 4 - NEWS_PAD * 2,
+    h: window.h - 4 - TITLE_H - NEWS_PAD * 2,
+  };
+  const { lines, height: contentHeight } = newsLines(body);
+  const maxScroll = Math.max(0, contentHeight - body.h);
+  const clamped = Math.max(0, Math.min(scroll, maxScroll));
+  const overflow = maxScroll > 0;
+  const scrollbar: Rect = { x: body.x + body.w - NEWS_SCROLL_W, y: body.y, w: NEWS_SCROLL_W, h: body.h };
+  const thumbH = overflow ? Math.max(10, Math.round(body.h * (body.h / contentHeight))) : body.h;
+  const thumbY = overflow && maxScroll > 0 ? Math.round((body.h - thumbH) * (clamped / maxScroll)) : 0;
+  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + thumbY, w: scrollbar.w, h: thumbH };
+  return { window, titleBar, body, scroll: clamped, maxScroll, contentHeight, overflow, scrollbar, thumb, lines };
+}
+
+/** Whether a point is over the News panel, for the wheel handler (the panel never takes focus). */
+export function menuNewsAt(l: Layout, px: number, py: number): boolean {
+  const news = computeMenuNews(l, 0);
+  return news.window !== null && pointInRect(news.window, px, py);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -342,6 +461,10 @@ export class MenuScreenView {
   private readonly creepSprites: Sprite[] = [];
   private readonly pointerSprite: Sprite;
   private readonly marqueeMask = new Graphics();
+  private readonly newsTitleText: Text;
+  private readonly newsTextLayer = new Container();
+  private readonly newsMask = new Graphics();
+  private readonly newsTexts: Text[] = [];
   /** Cached route polyline and creep parameters, so a frame allocates nothing. */
   private cachedRouteKey = '';
   private routePts: { x: number; y: number }[] = [];
@@ -391,6 +514,12 @@ export class MenuScreenView {
     this.pointerSprite.anchor.set(0.5, 0.5);
     this.pointerSprite.visible = false;
     this.root.addChild(this.pointerSprite);
+
+    this.newsTitleText = makeText('', PAL.text, true);
+    this.newsTitleText.anchor.set(0, 0.5);
+    this.root.addChild(this.newsTitleText);
+    this.root.addChild(this.newsTextLayer);
+    this.newsTextLayer.mask = this.newsMask;
   }
 
   private creepSpriteAt(index: number): Sprite {
@@ -444,6 +573,8 @@ export class MenuScreenView {
     version: string;
     /** Overrides the time-derived marquee scroll (used to freeze it at the `lean` quality level). */
     marqueeOffset?: number;
+    /** The News panel's scroll offset in px, owned by `main.ts` and never persisted. */
+    newsScroll?: number;
   }): void {
     const g = this.g;
     g.clear();
@@ -631,6 +762,56 @@ export class MenuScreenView {
     this.statusTexts[1].position.set(panels[1].x + 4, panels[1].y + Math.floor(panels[1].h / 2));
     this.statusTexts[2].text = best;
     this.statusTexts[2].position.set(panels[2].x + 4, panels[2].y + Math.floor(panels[2].h / 2));
+
+    this.drawNews(g, l, state.newsScroll ?? 0);
+  }
+
+  private newsTextAt(index: number): Text {
+    let t = this.newsTexts[index];
+    if (!t) {
+      t = makeText('', PAL.text, false, FONT_SIZE.small);
+      t.anchor.set(0, 0);
+      this.newsTexts.push(t);
+      this.newsTextLayer.addChild(t);
+    }
+    return t;
+  }
+
+  private drawNews(g: Graphics, l: Layout, scroll: number): void {
+    const news = computeMenuNews(l, scroll);
+    const title = this.newsTitleText;
+    if (news.window === null) {
+      title.text = '';
+      for (const t of this.newsTexts) t.text = '';
+      this.newsMask.clear();
+      return;
+    }
+
+    SKIN.frame(g, news.window, true);
+    SKIN.caption(g, news.titleBar, t('shell.news.title'), true);
+    title.text = t('shell.news.title');
+    applySkinCaptionStyle(title);
+    title.position.set(news.titleBar.x + 6, news.titleBar.y + Math.floor(news.titleBar.h / 2));
+
+    this.newsMask.clear();
+    this.newsMask.rect(news.body.x, news.body.y, news.body.w, news.body.h).fill(0xffffff);
+
+    for (let i = 0; i < news.lines.length; i++) {
+      const line = news.lines[i];
+      const text = this.newsTextAt(i);
+      text.text = line.text;
+      text.style.fill = line.bold ? SKIN.textColor('accent') : PAL.text;
+      text.style.fontWeight = line.bold ? 'bold' : 'normal';
+      text.position.set(line.x, line.y - news.scroll);
+    }
+    for (let i = news.lines.length; i < this.newsTexts.length; i++) {
+      this.newsTexts[i].text = '';
+    }
+
+    if (news.overflow) {
+      g.rect(news.scrollbar.x, news.scrollbar.y, news.scrollbar.w, news.scrollbar.h).fill(PAL.slight);
+      g.rect(news.thumb.x, news.thumb.y, news.thumb.w, news.thumb.h).fill(PAL.shadow);
+    }
   }
 }
 

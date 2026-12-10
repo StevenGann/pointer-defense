@@ -130,7 +130,8 @@ import { loadProfile, saveProfile, defaultProfile, prefersReducedMotion, addSeen
 import { appendRun, appendDailyRun, buildRunRecord, runTotals, bestByMap } from '../src/core/runs.ts';
 import { buildRecordsRows, totalsLine, bestByMapLine, computeRecordsLayout, recordsHitAt, formatRecordDate, outcomeLabel } from '../src/view/records.ts';
 import { captureRun, restoreRun, loadRunSave, saveRun, clearRunSave, hasRunSave, RUN_SAVE_KEY } from '../src/core/runsave.ts';
-import { computeMenuScreen, menuButtonAt, computeMenuWindow, computeMenuAnim, marqueeMaskRect } from '../src/view/menuScreen.ts';
+import { computeMenuScreen, menuButtonAt, computeMenuWindow, computeMenuAnim, marqueeMaskRect, computeMenuNews, menuNewsAt } from '../src/view/menuScreen.ts';
+import { NEWS_ENTRIES } from '../src/content/news.ts';
 import { computeMapGrid, clampMapScroll, scrollForFocus, mapCardAt, moveMapFocus, mapGalleryKey, mapFocusForId, mapLevelAt, mapGridMetrics, MAP_CARD_W, MAP_CARD_H, MAP_CARD_GAP, MAP_GRID_COLS, MAP_NAME_SIZE, MAP_HISTORY_SIZE } from '../src/view/mapSelect.ts';
 import { thumbnailTexture, thumbCacheSize, thumbBase } from '../src/view/mapsScreen.ts';
 import { levelThumbnail } from '../src/core/thumb.ts';
@@ -12529,6 +12530,58 @@ function dailyState(date) {
     if (p < 0.1 - 1e-9 || p > 0.18 + 1e-9) inBand = false;
   }
   check(inBand, 'the route pulse stays within 0.10..0.18');
+}
+
+// --- News panel (docs/NEWS-PANEL.md §5) --------------------------------------------------------
+{
+  // 1. The menu window and every button rect are byte-identical to the pre-change values on a fixed
+  //    Layout, so the panel added nothing to the existing menu geometry.
+  const layout = computeLayout(1280, 800);
+  const win = computeMenuWindow(layout);
+  const menu = computeMenuScreen(layout, 'Wave 34 — The Corridor');
+  check(
+    win.window.x === 478 && win.window.y === 171 && win.window.w === 324 && win.window.h === 478,
+    'news: the menu window is unchanged on a fixed Layout',
+  );
+  check(
+    menu.buttons.map((b) => `${b.id}:${b.rect.x},${b.rect.y},${b.rect.w},${b.rect.h}`).join('|') ===
+      'continue:520,288,240,44|play:520,344,240,44|daily:520,400,240,44|editor:520,456,240,44|records:520,512,240,44|load:520,568,240,44',
+    'news: every menu button rect is unchanged on a fixed Layout',
+  );
+
+  // 2. The News rect sits entirely inside the client, is 16 px left of the menu window, and shares
+  //    its y and h.
+  const news = computeMenuNews(layout, 0);
+  check(news.window !== null, 'news: the News panel exists on a wide Layout');
+  if (news.window) {
+    const inside =
+      news.window.x >= layout.client.x &&
+      news.window.x + news.window.w <= layout.client.x + layout.client.w &&
+      news.window.y >= layout.client.y &&
+      news.window.y + news.window.h <= layout.client.y + layout.client.h;
+    check(inside, 'news: the News rect sits entirely inside the client area');
+    check(news.window.x + news.window.w === win.window.x - 16, 'news: the News rect is 16 px left of the menu window');
+    check(news.window.y === win.window.y && news.window.h === win.window.h, 'news: the News rect shares the menu window y and h');
+  }
+
+  // 3. On a client too narrow for the 16 px gutter the panel is null and hit-tests false.
+  const narrow = { client: { x: 0, y: 0, w: 500, h: 600 } };
+  check(computeMenuNews(narrow, 0).window === null, 'news: too narrow a client draws no panel');
+  check(!menuNewsAt(narrow, 100, 100), 'news: menuNewsAt is false when the panel is absent');
+
+  // 4. Scroll clamping: 0 at the top, contentHeight - bodyHeight at the bottom, never negative.
+  const top = computeMenuNews(layout, 0);
+  check(top.scroll === 0, 'news: scroll offset is 0 at the top');
+  const neg = computeMenuNews(layout, -1000);
+  check(neg.scroll === 0, 'news: scroll offset never goes negative');
+  const bottom = computeMenuNews(layout, 1e9);
+  check(bottom.maxScroll === Math.max(0, bottom.contentHeight - bottom.body.h), 'news: max scroll is contentHeight - bodyHeight');
+  check(bottom.scroll === bottom.maxScroll, 'news: scroll offset clamps to the bottom');
+  check(bottom.scroll >= 0, 'news: scroll offset is never negative at the bottom');
+
+  // 5. The generated content module is non-empty and every date is YYYY-MM-DD.
+  check(NEWS_ENTRIES.length > 0, 'news: NEWS_ENTRIES is non-empty');
+  check(NEWS_ENTRIES.every((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.date)), 'news: every entry date is YYYY-MM-DD');
 }
 
 // --- Visual pass 3: Global Upgrades tabs, rows, clipping and scrollbar ------------------------

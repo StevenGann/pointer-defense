@@ -106,7 +106,7 @@ import {
   saveLibraryMap,
   type EditorMapEntry,
 } from './core/editorstore.ts';
-import { LoadDialogView, menuButtonAt, MenuScreenView, loadDialogButtonAt, computeLoadDialog, menuWindowCloseAt, menuWindowHelpAt, type MenuButtonId } from './view/menuScreen.ts';
+import { LoadDialogView, menuButtonAt, MenuScreenView, loadDialogButtonAt, computeLoadDialog, menuWindowCloseAt, menuWindowHelpAt, computeMenuNews, menuNewsAt, NEWS_LINE_H, type MenuButtonId } from './view/menuScreen.ts';
 import { contextHelpHitAt, contextHelpPage, nextHelpMode } from './view/contexthelp.ts';
 import { HELP_PAGES, pageUnlocked, pageById, type HelpPage } from './content/help.ts';
 import { EditorView, editorExitAt, editorPaletteAt, editorToggleNudgeAt, editorToolbarAt, type EditorAction, type ToggleNudge } from './view/editor.ts';
@@ -390,6 +390,8 @@ let editorLib: EditorMapEntry[] = loadLibrary();
 let loadText = '';
 let loadStatus = '';
 let loadOpen = profile.lastChoice === 'load';
+/** The News panel's scroll offset (docs/NEWS-PANEL.md): view state only, never persisted. */
+let menuNewsScroll = 0;
 
 // --- View/OS achievement state (group D: recorded via notifyAchievement) ----------------------
 // Cumulative time a tooltip has been visible this run (shadow-hover).
@@ -2125,6 +2127,13 @@ app.canvas.addEventListener('wheel', (e) => {
       return;
     }
   }
+  // The News panel scrolls three lines per notch while the pointer is over it (docs/NEWS-PANEL.md).
+  if (screen === 'menu' && menuNewsAt(layout, x, y)) {
+    e.preventDefault();
+    const news = computeMenuNews(layout, menuNewsScroll);
+    menuNewsScroll = Math.max(0, Math.min(news.maxScroll, menuNewsScroll + Math.sign(e.deltaY) * NEWS_LINE_H * 3));
+    return;
+  }
   if (!achievementSession.open) return;
   const { al } = achievementHit(x, y);
   if (!pointInRect(al.window, x, y)) return;
@@ -2570,6 +2579,7 @@ app.ticker.add((ticker) => {
       achievements: profile.achievements.length,
       version: 'v' + pkg.version,
       marqueeOffset: quality === 'lean' ? 0 : undefined,
+      newsScroll: menuNewsScroll,
     });
     dialogView.draw(dialog, layout, mouse.hover.x, mouse.hover.y);
     if (loadOpen) {

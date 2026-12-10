@@ -808,6 +808,7 @@ export const he: Catalogue = {
   'shell.menu.shortcut.editor': 'E',
   'shell.menu.shortcut.records': 'R',
   'shell.menu.shortcut.load': 'L',
+  'shell.news.title': 'חדשות',
   'shell.load.title': 'טען קוד',
   'shell.load.ok': 'אישור',
   'shell.load.cancel': 'בטל',

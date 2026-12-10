@@ -23,6 +23,7 @@ export const shell = {
   'shell.menu.shortcut.editor': 'E',
   'shell.menu.shortcut.records': 'R',
   'shell.menu.shortcut.load': 'L',
+  'shell.news.title': 'News',
 
   // Map-selection gallery (docs/MAP-SELECT.md).
   'shell.maps.title': 'Select a map',

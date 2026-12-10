@@ -826,6 +826,7 @@ export const es: Catalogue = {
   'shell.menu.shortcut.editor': 'E',
   'shell.menu.shortcut.records': 'R',
   'shell.menu.shortcut.load': 'L',
+  'shell.news.title': 'Noticias',
 
   'shell.load.title': 'Cargar código',
   'shell.load.ok': 'Aceptar',

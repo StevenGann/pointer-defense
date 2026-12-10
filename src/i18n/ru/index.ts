@@ -575,6 +575,7 @@ export const ru = {
   'shell.menu.shortcut.editor': 'E',
   'shell.menu.shortcut.records': 'R',
   'shell.menu.shortcut.load': 'L',
+  'shell.news.title': 'Новости',
 
   'shell.load.title': 'Загрузить код',
   'shell.load.ok': 'ОК',

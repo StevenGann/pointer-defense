@@ -770,6 +770,7 @@ export const fr: Catalogue = {
   'shell.menu.shortcut.editor': 'E',
   'shell.menu.shortcut.records': 'R',
   'shell.menu.shortcut.load': 'L',
+  'shell.news.title': 'Actualités',
   'shell.load.title': 'Charger un code',
   'shell.load.ok': 'OK',
   'shell.load.cancel': 'Annuler',
