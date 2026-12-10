@@ -8605,6 +8605,54 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
 }
 
 {
+  // 44g. A live mine owns its tile: nothing can be built there until it detonates.
+  const s = allUnlocked();
+  s.economy.salvage = 1e9;
+  placeTower(s, 'cannon', 5, 5);
+  const tower = towerAt(s, 5, 5);
+  upgradeTower(s, 5, 5);
+  chooseBranch(s, 5, 5, 'B');
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  // Find a tile that is buildable right now, so the only thing that can refuse it is the mine.
+  let spot;
+  for (let c = 1; c < 12 && spot === undefined; c++) {
+    for (let r = 1; r < 12; r++) {
+      if (canPlace(s, 'gun', c, r)) {
+        spot = { c, r };
+        break;
+      }
+    }
+  }
+  check(spot !== undefined, 'found a buildable tile to mine');
+  check(canPlace(s, 'gun', spot.c, spot.r), 'the tile is buildable before the mine is laid');
+  const now = s.clock;
+  s.mines.push({ id: 903, towerId: tower.id, x: spot.c + 0.5, y: spot.r + 0.5, placedTick: now, armedAtTick: now, expiresTick: now + MINE_EXPIRE_TICKS });
+  check(!canPlace(s, 'gun', spot.c, spot.r), 'a live mine blocks building on its tile');
+  // Detonate it and the tile frees up again.
+  const boss = stationary(1, 'grunt-boss', 1, spot.c + 0.5, spot.r + 0.5);
+  s.enemies.push(boss);
+  tick(s);
+  check(s.mines.length === 0, 'the mine detonates under the boss');
+  check(canPlace(s, 'gun', spot.c, spot.r), 'the tile is buildable again once the mine is gone');
+}
+
+{
+  // 44h. Aim error: every non-homing weapon drifts, and the Marksman alone is exactly accurate.
+  const s = allUnlocked();
+  s.economy.salvage = 1e9;
+  placeTower(s, 'gun', 5, 5);
+  const plain = effectiveStats(towerAt(s, 5, 5));
+  check(plain.spread > 0, `a plain Gun has aim error (${plain.spread} rad)`);
+  upgradeTower(s, 5, 5);
+  chooseBranch(s, 5, 5, 'A');
+  const marksman = effectiveStats(towerAt(s, 5, 5));
+  check(marksman.spread === 0, 'the Marksman is exactly accurate');
+  placeTower(s, 'laser', 7, 7);
+  check(effectiveStats(towerAt(s, 7, 7)).spread === 0, 'a laser beam does not drift');
+}
+
+{
   // 44f. The seventh mine evicts the oldest: never more than six live per tower.
   const s = allUnlocked();
   s.economy.salvage = 100000;
