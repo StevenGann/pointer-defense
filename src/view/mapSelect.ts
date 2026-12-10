@@ -1,6 +1,7 @@
 import { paintedChrome, FONT_SIZE, LIST_SCROLL_W, scrollArrowLen, type Rect } from './chrome.ts';
 import { isRtl } from './direction.ts';
-import { LEVELS, type Level } from '../core/levels.ts';
+import type { Level } from '../core/levels.ts';
+import { ROSTER, rosterIndexForId, rosterLevelAt } from '../core/roster.ts';
 
 /**
  * The map-selection gallery's pure model (docs/MAP-SELECT.md): the card grid, hit-testing, focus
@@ -204,41 +205,44 @@ export function moveMapFocus(focus: number, dir: MapFocusDir, count: number): nu
 
 /** The level a focused card starts: the exact `level` argument `startRun` receives. */
 export function mapLevelAt(index: number): Level {
-  return LEVELS[index];
+  return rosterLevelAt(index);
 }
 
-/** The focus index for a remembered map id, clamped to the shipped set (0 when absent or stale). */
+/**
+ * The focus index for a remembered map id, clamped to the campaign set (0 when absent or when the id
+ * is not one of the eight campaign maps — the nine non-core maps are not selectable in the campaign).
+ */
 export function mapFocusForId(id: string | null): number {
   if (id === null) return 0;
-  const i = LEVELS.findIndex((l) => l.id === id);
+  const i = rosterIndexForId(id);
   return i < 0 ? 0 : i;
 }
 
 export type MapGalleryAction = 'start' | 'back' | null;
 
 /** One gallery keypress: the new focus plus the action the wiring must perform. */
-export function mapGalleryKey(focus: number, key: string, pageRows = 2): { focus: number; action: MapGalleryAction } {
+export function mapGalleryKey(focus: number, key: string, pageRows = 2, count = ROSTER.length): { focus: number; action: MapGalleryAction } {
   switch (key) {
     case 'enter':
       return { focus, action: 'start' };
     case 'escape':
       return { focus, action: 'back' };
     case 'arrowleft':
-      return { focus: moveMapFocus(focus, 'left', LEVELS.length), action: null };
+      return { focus: moveMapFocus(focus, 'left', count), action: null };
     case 'arrowright':
-      return { focus: moveMapFocus(focus, 'right', LEVELS.length), action: null };
+      return { focus: moveMapFocus(focus, 'right', count), action: null };
     case 'arrowup':
-      return { focus: moveMapFocus(focus, 'up', LEVELS.length), action: null };
+      return { focus: moveMapFocus(focus, 'up', count), action: null };
     case 'arrowdown':
-      return { focus: moveMapFocus(focus, 'down', LEVELS.length), action: null };
+      return { focus: moveMapFocus(focus, 'down', count), action: null };
     case 'pageup':
       return { focus: Math.max(0, focus - pageRows * MAP_GRID_COLS), action: null };
     case 'pagedown':
-      return { focus: Math.min(LEVELS.length - 1, focus + pageRows * MAP_GRID_COLS), action: null };
+      return { focus: Math.min(count - 1, focus + pageRows * MAP_GRID_COLS), action: null };
     case 'home':
       return { focus: 0, action: null };
     case 'end':
-      return { focus: LEVELS.length - 1, action: null };
+      return { focus: count - 1, action: null };
     default:
       return { focus, action: null };
   }

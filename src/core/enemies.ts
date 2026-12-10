@@ -257,7 +257,7 @@ export interface Enemy {
   heading: number;
   /** Tower id this enemy is currently chewing through (a wall for a Breacher, any tower for a Ram). */
   attackTowerId: number | null;
-  /** Ram only: the non-wall tower it has committed to wreck (marked on the board until it lands). */
+  /** Ram only: the tower it has committed to wreck (marked on the board until it lands). */
   wreckTargetId: number | null;
   /** Breacher/Ram only: ticks until the mounted turret may fire again (0 = ready). */
   turretCooldown: number;

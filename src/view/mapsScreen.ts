@@ -4,7 +4,8 @@ import { t } from '../i18n/index.ts';
 import { levelName } from '../i18n/names.ts';
 import { isRtl, textX } from './direction.ts';
 import { COLS, ROWS } from '../core/grid.ts';
-import { LEVELS, type Level } from '../core/levels.ts';
+import type { Level } from '../core/levels.ts';
+import { ROSTER, rosterGateAt, rosterLevelAt } from '../core/roster.ts';
 import { levelThumbnail, type ThumbCell } from '../core/thumb.ts';
 import {
   mapGridMetrics,
@@ -142,8 +143,8 @@ export class MapsScreenView {
   private readonly statusName: Text;
   private readonly statusCount: Text;
   /** Pre-allocated card positions, written each frame so a draw never allocates an array. */
-  private readonly cardXs: number[] = new Array<number>(LEVELS.length);
-  private readonly cardYs: number[] = new Array<number>(LEVELS.length);
+  private readonly cardXs: number[] = new Array<number>(ROSTER.length);
+  private readonly cardYs: number[] = new Array<number>(ROSTER.length);
   private maskKey = '';
 
   constructor() {
@@ -159,7 +160,7 @@ export class MapsScreenView {
     this.root.addChild(this.statusCount);
 
     this.cardsLayer.addChild(this.cardGfx);
-    for (let i = 0; i < LEVELS.length; i++) {
+    for (let i = 0; i < ROSTER.length; i++) {
       const spr = new Sprite();
       this.thumbSprites.push(spr);
       this.cardsLayer.addChild(spr);
@@ -176,7 +177,7 @@ export class MapsScreenView {
     this.root.addChild(this.listGfx, this.cardsLayer, this.scrollGfx);
   }
 
-  draw(l: Layout, focus: number, hover: number | null, best: ReadonlyMap<string, number>, scroll: number): void {
+  draw(l: Layout, focus: number, hover: number | null, best: ReadonlyMap<string, number>, scroll: number, unlocked: number): void {
     const g = this.cardGfx;
     g.clear();
     this.scrollGfx.clear();
@@ -191,7 +192,7 @@ export class MapsScreenView {
     this.titleText.style.fill = paintedChrome() ? SKIN.textColor('body') : PAL.accent;
     this.titleText.position.set(l.client.x + Math.floor(l.client.w / 2), l.client.y + titleDy);
 
-    const m = mapGridMetrics(l.client, LEVELS.length, scroll);
+    const m = mapGridMetrics(l.client, ROSTER.length, scroll);
 
     // Luna paints its own list: a single 1px #7F9DB9 field on white, below the static heading, with
     // no per-card panel behind the items (docs/THEMES-3.md). The bevel styles keep the board well.
@@ -204,7 +205,7 @@ export class MapsScreenView {
       this.mask.rect(m.view.x, m.view.y, m.view.w, m.view.h).fill(0xffffff);
     }
 
-    for (let i = 0; i < LEVELS.length; i++) {
+    for (let i = 0; i < ROSTER.length; i++) {
       const col = i % MAP_GRID_COLS;
       const row = Math.floor(i / MAP_GRID_COLS);
       const visualCol = isRtl() ? MAP_GRID_COLS - 1 - col : col;
@@ -212,13 +213,14 @@ export class MapsScreenView {
       this.cardYs[i] = m.oy + row * m.rowStep;
     }
 
-    for (let i = 0; i < LEVELS.length; i++) {
-      const level = LEVELS[i];
+    for (let i = 0; i < ROSTER.length; i++) {
+      const level = rosterLevelAt(i);
+      const locked = i >= unlocked;
       const x = this.cardXs[i];
       const y = this.cardYs[i];
       const rect: Rect = { x, y, w: MAP_CARD_W, h: MAP_CARD_H };
-      const hovered = hover === i;
-      const selected = i === focus;
+      const hovered = hover === i && !locked;
+      const selected = i === focus && !locked;
       const lunaSelected = paintedChrome() && selected;
 
       if (!paintedChrome()) {
@@ -241,14 +243,23 @@ export class MapsScreenView {
       spr.width = THUMB_W;
       spr.height = THUMB_H;
       spr.position.set(rect.x + Math.floor((rect.w - THUMB_W) / 2), rect.y + CARD_PAD);
+      // A locked map stays visible but muted: its thumbnail is dimmed, so a selectable map reads clearly.
+      spr.tint = locked ? PAL.shadow : 0xffffff;
+      spr.alpha = locked ? 0.55 : 1;
 
       this.nameTexts[i].text = levelName(level.id);
-      this.nameTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.text;
+      this.nameTexts[i].style.fill = lunaSelected ? 0xffffff : locked ? PAL.shadow : PAL.text;
       this.nameTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + LABEL_NAME_DY);
 
-      const wave = best.get(level.id);
-      this.historyTexts[i].text = wave === undefined ? t('shell.maps.best.none') : t('shell.maps.best', { n: wave });
-      this.historyTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.shadow;
+      // A locked card says what unlocks it; an unlocked card shows its history (docs/PROGRESSION.md).
+      if (locked) {
+        this.historyTexts[i].text = t('shell.maps.unlock', { wave: rosterGateAt(i) });
+        this.historyTexts[i].style.fill = PAL.shadow;
+      } else {
+        const wave = best.get(level.id);
+        this.historyTexts[i].text = wave === undefined ? t('shell.maps.best.none') : t('shell.maps.best', { n: wave });
+        this.historyTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.shadow;
+      }
       this.historyTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + LABEL_HISTORY_DY);
     }
 
@@ -263,11 +274,11 @@ export class MapsScreenView {
     // Windows 95 stays pixel-identical.
     if (paintedChrome()) {
       const sp = l.statusPanes;
-      this.statusName.text = levelName(LEVELS[focus].id);
+      this.statusName.text = levelName(rosterLevelAt(focus).id);
       const np = textX(sp.left, 'start', 4);
       this.statusName.anchor.x = np.anchor;
       this.statusName.position.set(np.x, sp.left.y + Math.floor(sp.left.h / 2));
-      this.statusCount.text = t('shell.maps.count', { n: LEVELS.length });
+      this.statusCount.text = t('shell.maps.count', { n: ROSTER.length });
       const cp = textX(sp.middle, 'start', 4);
       this.statusCount.anchor.x = cp.anchor;
       this.statusCount.position.set(cp.x, sp.middle.y + Math.floor(sp.middle.h / 2));

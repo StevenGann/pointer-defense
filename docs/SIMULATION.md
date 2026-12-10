@@ -205,3 +205,27 @@ sweep today and a fitness term later.
 No rendering, no audio, no UI timing. No attempt to model human reaction time beyond the existing
 `--accuracy` and `--cps` knobs. No machine learning agent: the policies are hand-written on purpose,
 because a policy that learns the game would optimise the numbers rather than describe the player.
+
+## Measured baseline, 2026-12-08
+
+The builder policy after the income-conversion pass (spends what it earns, upgrades past tier 5,
+repairs between waves, calls waves early). All 17 authored maps, seed 1, two workers.
+
+| | Value |
+|---|---|
+| mean wave reached | **62.2** |
+| median | 75 |
+| runs reaching the wave-100 cap | 8 of 17 |
+| runs reaching wave 50 or beyond | 11 of 17 |
+| salvage spent / earned | 96.7% |
+| mean repair spend | 10,940 |
+| mean early calls | 9.3 |
+| campaign eight only | mean 90.6, six clear to 100 |
+
+The six maps that still end early — fork 22, moat 8, comb 23, ziggurat 10, gauntlet 10, quarry 10 —
+all fall back to the `open-field` wall plan, which does not fit their geometry. That is a policy gap,
+not a game difficulty finding.
+
+The earlier baseline of ~18 waves was the same policy leaving 77% of its income unspent; it measured
+the model, not the game. Any balance conclusion drawn from a policy that banks three quarters of its
+salvage should be re-run before it is believed.

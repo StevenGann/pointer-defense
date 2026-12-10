@@ -16,7 +16,7 @@ import {
   MINE_BLAST_RADIUS,
   MINE_DAMAGE,
   MINE_EXPIRE_TICKS,
-  MINE_LIVE_CAP,
+  mineLiveCap,
   repairCost,
   repairDurationTicks,
   repairHealRate,
@@ -311,7 +311,7 @@ export function towerTooltipLines(
     const lines = [
       name,
       t('tooltip.minesLays'),
-      t('tooltip.minesStats', { damage: MINE_DAMAGE, radius: MINE_BLAST_RADIUS.toFixed(1), max: MINE_LIVE_CAP, seconds: secs }),
+      t('tooltip.minesStats', { damage: MINE_DAMAGE, radius: MINE_BLAST_RADIUS.toFixed(1), max: mineLiveCap(tower.tier), seconds: secs }),
       t('tooltip.sell', { amount: formatNumber(sellValue(tower)) }),
     ];
     lines.push(...synergyTooltipLines(synergyRows));
@@ -323,7 +323,10 @@ export function towerTooltipLines(
   const damage = st.damage * tower.auraDamage;
   const range = st.range + tower.auraRange;
   const firing = st.fireInterval > 0;
-  const rate = firing ? TICK_HZ / st.fireInterval : 0;
+  // A charged beam's true cadence includes the charge: quoting interval-only would overstate its
+  // rate by a third.
+  const cycle = st.fireInterval + st.chargeTicks;
+  const rate = firing ? TICK_HZ / cycle : 0;
   const dps = firing ? damage * rate : 0;
   const lines = [
     name,
@@ -559,7 +562,7 @@ export function branchTooltipLines(tower: Tower, branch: Branch, salvage: number
     const secs = (MINE_EXPIRE_TICKS / TICK_HZ).toFixed(0);
     return [[
       { text: t('tooltip.branchMinesLays', { name }) },
-      { text: t('tooltip.minesStats', { damage: MINE_DAMAGE, radius: MINE_BLAST_RADIUS.toFixed(1), max: MINE_LIVE_CAP, seconds: secs }) },
+      { text: t('tooltip.minesStats', { damage: MINE_DAMAGE, radius: MINE_BLAST_RADIUS.toFixed(1), max: mineLiveCap(tower.tier), seconds: secs }) },
       { text: t('tooltip.cost', { cost: formatNumber(cost) }) },
     ]];
   }

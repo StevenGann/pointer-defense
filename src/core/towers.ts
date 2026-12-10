@@ -203,7 +203,7 @@ export const TOWER_STATS: Readonly<Record<TowerKind, TowerStats>> = {
   },
   laser: {
     name: 'Laser',
-    blurb: 'Pierces a straight line',
+    blurb: 'A charged beam that cuts through everything in a line',
     cost: 70,
     range: 3.4,
     damage: 11,
@@ -213,7 +213,7 @@ export const TOWER_STATS: Readonly<Record<TowerKind, TowerStats>> = {
     ignoresArmour: false,
     slowFactor: 1,
     slowTicks: 0,
-    pierce: 8,
+    pierce: 0, // the beam is a line: it is not capped by a pierce count (see beamMode)
     auraDamage: 0,
     auraRange: 0,
     targetLock: 'first',
@@ -274,7 +274,7 @@ export const TOWER_STATS: Readonly<Record<TowerKind, TowerStats>> = {
   wall: {
     name: 'Wall',
     blurb: 'Blocks the route, has hit points',
-    cost: 8,
+    cost: 2,
     range: 0,
     damage: 0,
     fireInterval: 0,
@@ -390,7 +390,23 @@ export const MINE_TRIGGER_RADIUS = 0.35;
 /** Detonation splash radius in tiles. */
 export const MINE_BLAST_RADIUS = 0.9;
 /** Damage a detonation deals to every ground enemy in the blast. */
-export const MINE_DAMAGE = 18;
+export const MINE_DAMAGE = 60;
+/** Chance a normal enemy sets off a mine it steps on. A boss always does. */
+export const MINE_TRIGGER_CHANCE = 0.6;
+/** Extra mines a Minesweeper keeps live per tier above 3. */
+export const MINE_CAP_PER_TIER = 2;
+/** Extra tiles of mine-drop range per tier above 3. */
+export const MINE_RANGE_PER_TIER = 0.75;
+
+/** The most mines one Minesweeper keeps live: a minefield grows with the tower. */
+export function mineLiveCap(tier: number): number {
+  return MINE_LIVE_CAP + Math.max(0, tier - 3) * MINE_CAP_PER_TIER;
+}
+
+/** How far (tiles) a Minesweeper reaches to place a mine. */
+export function minePlaceRange(tier: number): number {
+  return MINE_PLACE_RANGE + Math.max(0, tier - 3) * MINE_RANGE_PER_TIER;
+}
 
 /** True when a Cannon's branch B has turned it into a Minesweeper (it never fires). */
 export function isMinesweeper(tower: Tower): boolean {
@@ -465,10 +481,12 @@ export function towerMaxHp(kind: TowerKind, tier: Tier, branch: Branch | null): 
 
 /**
  * A repair tower's heal rate (HP/s) and radius (tiles) at each tier. It is a three-tier tower that
- * stops at tier 3, so tiers 4 and 5 mirror tier 3 rather than being reachable.
+ * stops at tier 3, so tiers 4 and 5 mirror tier 3 rather than being reachable. Each tier buys both a
+ * heal step and a radius step: tier 2 used to cost 140 for half a tile of radius and no healing at
+ * all (docs/TOWER-REVIEW.md #3).
  */
-const REPAIR_HEAL_BY_TIER: Readonly<Record<number, number>> = { 1: 2, 2: 2, 3: 3, 4: 3, 5: 3 };
-const REPAIR_RADIUS_BY_TIER: Readonly<Record<number, number>> = { 1: 4.5, 2: 5.0, 3: 5.0, 4: 5.0, 5: 5.0 };
+const REPAIR_HEAL_BY_TIER: Readonly<Record<number, number>> = { 1: 2, 2: 3, 3: 4, 4: 4, 5: 4 };
+const REPAIR_RADIUS_BY_TIER: Readonly<Record<number, number>> = { 1: 4.5, 2: 5.0, 3: 5.5, 4: 5.5, 5: 5.5 };
 
 /** The repair tower's live heal rate in HP per second. */
 export function repairHealRate(t: Tower): number {
@@ -635,6 +653,8 @@ export interface Tower {
   angle: number;
   /** Ticks until the tower may fire again. */
   cooldown: number;
+  /** Beam weapons only: ticks of aim held on the current target before the shot releases. */
+  charge: number;
   /** Minesweeper only: ticks until the next mine drops (0 = due). */
   mineCooldown: number;
   /** AA only: missile salvos fired so far, folded into the launch-direction seed. */
@@ -700,6 +720,7 @@ export function createTower(id: number, kind: TowerKind, col: number, row: numbe
     auraRange: 0,
     angle: 0,
     cooldown: 0,
+    charge: 0,
     mineCooldown: 0,
     salvoCount: 0,
     kills: 0,
@@ -832,12 +853,24 @@ export function recomputeAuras(towers: Tower[], clock: number): void {
  */
 interface BranchEffect {
   readonly damageMul?: number;
+  /** A damage multiplier applied at full strength at every tier, unlike `damageMul` (depth-scaled). */
+  readonly alwaysDamageMul?: number;
   readonly rangeMul?: number;
   readonly intervalMul?: number;
   readonly splashAdd?: number;
   readonly damageAdd?: number;
   readonly flyerDamageMul?: number;
   readonly shieldedDamageMul?: number;
+  /** Flat armour reduction on every hit the tower lands. */
+  readonly armourPierce?: number;
+  /** True when the branch's hits ignore armour and plating outright. */
+  readonly ignoresArmour?: boolean;
+  /** Overrides the kind's beam mode (e.g. Prism turns the laser's line into a fan). */
+  readonly beamMode?: BeamMode;
+  /** Angle between neighbouring fan lines, in radians. */
+  readonly beamSpread?: number;
+  /** Sets the tower's aim error, overriding the kind's (0 = perfectly accurate). */
+  readonly spread?: number;
   readonly slowFactor?: number;
   readonly slowTicks?: number;
   readonly pierce?: number;
@@ -856,12 +889,42 @@ interface BranchEffect {
 const MARKSMAN_RANGE_MUL = 1.6;
 /** The rate the Marksman pays for that reach — deliberately the same number as MARKSMAN_RANGE_MUL. */
 const MARKSMAN_INTERVAL_MUL = MARKSMAN_RANGE_MUL;
+/** Aura growth per tier: +3 percentage points on top of the base aura, applied from tier 2. */
+const AURA_PER_TIER = 0.03;
+/** Damage growth per tier for every tower except those listed below. */
+const DAMAGE_LADDER_DEFAULT = 1.09;
+/**
+ * Per-tier damage growth, overridden per kind. The Cannon climbs at 1.12: it was the worst value in
+ * the game by a wide margin (18.4 DPS for 34,674 salvage at tier 20, 0.5 per 1,000) and splash is
+ * paid for twice — once in cost, once in rate — so its ladder has to be steeper to keep up
+ * (docs/TOWER-REVIEW.md: Cannon).
+ */
+const DAMAGE_LADDER_BY_KIND: Readonly<Partial<Record<TowerKind, number>>> = { cannon: 1.12 };
+
+/** How a beam weapon delivers its hit. `none` = ordinary projectile/hitscan at one target. */
+export type BeamMode = 'none' | 'line' | 'fan';
+/** Ticks a laser must hold its aim on a target before the beam fires (0.4 s). */
+export const LASER_CHARGE_TICKS = secondsToTicks(0.4);
+/** Angle between neighbouring lines of the Prism fan, in radians (~10°). */
+export const PRISM_SPREAD = (10 * Math.PI) / 180;
+/** The beam mode each kind fires by default; a branch can override it. */
+const BEAM_MODE_BY_KIND: Readonly<Partial<Record<TowerKind, BeamMode>>> = { laser: 'line' };
+/** Charge-up (ticks) each kind needs before firing; a branch can override it. */
+const CHARGE_TICKS_BY_KIND: Readonly<Partial<Record<TowerKind, number>>> = { laser: LASER_CHARGE_TICKS };
+/**
+ * Aim error in radians. A shot is a physical thing: only a tower built for precision (the Marksman)
+ * and the beam weapons put it exactly where it was pointed.
+ */
+const SPREAD_BY_KIND: Readonly<Partial<Record<TowerKind, number>>> = { gun: 0.06, cannon: 0.05, aa: 0.035 };
 
 const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch, BranchEffect>>>>> = {
   gun: {
     // Marksman buys reach with rate: the interval multiplier mirrors the range multiplier
-    // one for one, so a tower that covers 60% more ground takes 60% longer between shots.
-    A: { rangeMul: MARKSMAN_RANGE_MUL, damageMul: 1.8, intervalMul: MARKSMAN_INTERVAL_MUL },
+    // one for one, so a tower that covers 60% more ground takes 60% longer between shots. Its
+    // heavy, aimed shot also ignores armour — without that it lost to the Repeater on damage at
+    // every tier, including against armoured enemies, and only "won" on reach
+    // (docs/TOWER-REVIEW.md: Marksman). Now it is the long-range answer to armour.
+    A: { rangeMul: MARKSMAN_RANGE_MUL, damageMul: 1.8, intervalMul: MARKSMAN_INTERVAL_MUL, ignoresArmour: true, spread: 0 },
     B: { intervalMul: 0.5, damageAdd: -1 },
   },
   cannon: {
@@ -873,23 +936,34 @@ const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch,
   },
   taser: {
     A: { chainCount: 3, chainDamage: 0.6 },
-    B: { shieldedDamageMul: 2.5 },
+    // Shielded rounds: ×2.5 (to ×7 at depth) against shielded enemies, and +25% against everything
+    // else so the branch is never a dead pick on a wave with no shielded units in it.
+    B: { shieldedDamageMul: 2.5, alwaysDamageMul: 1.25 },
   },
   frost: {
-    A: { slowFactor: 0.4, slowTicks: secondsToTicks(2.5) },
+    // Deep Freeze buys a stronger hold, not a weaker one. The base pulse slows to 30% speed for
+    // 3.0 s; the branch takes it to 20% for 4.0 s. It previously read 0.4 / 2.5 s, which was
+    // *weaker and shorter* than taking no branch at all (docs/TOWER-REVIEW.md #1).
+    A: { slowFactor: 0.2, slowTicks: secondsToTicks(4.0) },
     // Shard: the pulse deals its damage to every enemy in radius, replacing the old single-target
     // hit plus splash. `slowFactor` stays 1 so the pulse reads it as the damage branch (docs/FROST-PULSE.md).
     B: { slowFactor: 1, damageMul: 4 },
   },
   laser: {
-    A: { pierce: 8, damageMul: 1.5 },
-    B: { beams: 3, beamDamage: 0.6 },
+    // Focus: the same charged line, at half again the damage. It stays a single line — its identity
+    // is depth, cutting a whole lane, not breadth.
+    A: { damageMul: 1.5 },
+    // Prism: the beam refracts into a fan of three lines at arrayed angles, each dealing a third of
+    // the damage. Each line still cuts through everything it crosses, so the fan trades depth for
+    // breadth — the answer to enemies spread across an arc rather than queued in a lane.
+    B: { beamMode: 'fan', beams: 3, beamDamage: 1 / 3, beamSpread: PRISM_SPREAD, armourPierce: 4 },
   },
   aa: {
     // Flak: a shell that bursts on the target's predicted position, splash 1.2 tiles, full damage to
-    // flyers and half to ground. Damage 2.6 (tier-2 3.25) + 0.75 = 4.0 per shell; interval 0.55 s
-    // rises to 0.9 s (18/11). The burst and the shell are driven by state.ts, not effectiveStats.
-    A: { damageAdd: 0.75, intervalMul: 0.9 / 0.55, splashAdd: 1.2 },
+    // flyers and half to ground. Damage 2.6 (tier-2 3.25) + 0.75 = 4.0 per shell. The burst and the
+    // shell are driven by state.ts, not effectiveStats. The interval penalty is 1.2, not the old
+    // 1.64: the branch should trade rate for area, not lose raw damage as well.
+    A: { damageAdd: 0.75, intervalMul: 1.2, splashAdd: 1.6 },
     // Missile: four homing missiles per salvo, each worth a quarter of a hit. The salvo's own
     // behaviour (launch, homing, retarget) lives in state.ts; the stats are unchanged.
     B: {},
@@ -945,6 +1019,16 @@ export interface EffectiveStats {
   readonly shieldedDamageMult: number;
   readonly chainCount: number;
   readonly chainDamage: number;
+  /** Flat reduction taken off an enemy's armour on each hit (0 = none). */
+  readonly armourPierce: number;
+  /** How the tower's beam is delivered: a straight line, a fan of lines, or none. */
+  readonly beamMode: BeamMode;
+  /** Angle between neighbouring fan lines, in radians (0 for a single line). */
+  readonly beamSpread: number;
+  /** Ticks the tower must hold its aim before it fires (0 = fires immediately). */
+  readonly chargeTicks: number;
+  /** Aim error in radians: a shot is thrown off by up to this much either way (0 = exact). */
+  readonly spread: number;
   readonly auraDamage: number;
   readonly auraRange: number;
   readonly auraPointerDamage: number;
@@ -973,6 +1057,12 @@ export function effectiveStats(tower: Tower): EffectiveStats {
   let shieldedDamageMult = 1;
   let chainCount = 0;
   let chainDamage = 0;
+  let ignoresArmour = base.ignoresArmour;
+  let armourPierce = 0;
+  let spread = SPREAD_BY_KIND[tower.kind] ?? 0;
+  let beamMode: BeamMode = BEAM_MODE_BY_KIND[tower.kind] ?? 'none';
+  let beamSpread = 0;
+  let chargeTicks = CHARGE_TICKS_BY_KIND[tower.kind] ?? 0;
   let auraDamage = base.auraDamage;
   let auraRange = base.auraRange;
   let auraPointerDamage = 0;
@@ -983,19 +1073,28 @@ export function effectiveStats(tower: Tower): EffectiveStats {
     range *= 1.02;
   }
 
-  // The damage ladder: ×1.09 per tier. A branchless tower follows the pure ladder from tier 3, so its
-  // tier-20 damage is 1.25 × 1.09^18 of base. A branched tower keeps branch depth for tiers 3-5 (the
-  // early ladder does not move) and joins the ladder at tier 6, earning its further power there.
+  // The damage ladder: ×1.09 per tier (the Cannon climbs at 1.12). A branchless tower follows the
+  // pure ladder from tier 3, so its tier-20 damage is 1.25 × ladder^18 of base. A branched tower
+  // keeps branch depth for tiers 3-5 (the early ladder does not move) and joins the ladder at tier 6,
+  // earning its further power there.
+  const ladder = DAMAGE_LADDER_BY_KIND[tower.kind] ?? DAMAGE_LADDER_DEFAULT;
   if (tower.branch === null) {
-    if (tower.tier >= 3) damage *= Math.pow(1.09, tower.tier - 2);
+    if (tower.tier >= 3) damage *= Math.pow(ladder, tower.tier - 2);
   } else if (tower.tier >= 6) {
-    damage *= Math.pow(1.09, tower.tier - 5);
+    damage *= Math.pow(ladder, tower.tier - 5);
   }
 
   // The range ladder: +1% per tier, capped at +10%, applied from tier 6 so tiers 1-5 keep today's
   // range (the tier-2 +2% and the branch's own range multiplier).
   if (tower.tier >= 6) {
     range *= 1 + Math.min(0.1, 0.01 * (tower.tier - 5));
+  }
+
+  // The aura ladder: a beacon's aura grows +3 percentage points per tier, so a tier-20 beacon
+  // projects +117% rather than the flat +60% it used to. Without it the whole ladder bought
+  // 0.43 tiles of radius for 34,674 salvage (docs/TOWER-REVIEW.md #2).
+  if (base.auraDamage > 0 && tower.tier > 1) {
+    auraDamage += AURA_PER_TIER * (tower.tier - 1);
   }
 
   if (tower.branch !== null && tower.tier >= 3) {
@@ -1007,7 +1106,13 @@ export function effectiveStats(tower: Tower): EffectiveStats {
     const e = BRANCH_EFFECTS[tower.kind][tower.branch];
     if (e !== undefined) {
       if (e.damageMul !== undefined) damage *= scaledMultiplier(e.damageMul, strength);
+      if (e.alwaysDamageMul !== undefined) damage *= e.alwaysDamageMul;
       if (e.rangeMul !== undefined) range *= scaledMultiplier(e.rangeMul, strength);
+      if (e.armourPierce !== undefined) armourPierce = e.armourPierce;
+      if (e.ignoresArmour === true) ignoresArmour = true;
+      if (e.beamMode !== undefined) beamMode = e.beamMode;
+      if (e.beamSpread !== undefined) beamSpread = e.beamSpread;
+      if (e.spread !== undefined) spread = e.spread;
       if (e.intervalMul !== undefined) {
         // A multiplier below 1 shrinks the interval and must decay geometrically — `intervalMul ^
         // (tier - 2)` is the "fires twice as fast" ladder a branch advertises. The linear rule would
@@ -1056,7 +1161,7 @@ export function effectiveStats(tower: Tower): EffectiveStats {
     fireInterval,
     turnRate: base.turnRate,
     splash,
-    ignoresArmour: base.ignoresArmour,
+    ignoresArmour,
     slowFactor,
     slowTicks,
     pierce,
@@ -1067,6 +1172,11 @@ export function effectiveStats(tower: Tower): EffectiveStats {
     shieldedDamageMult,
     chainCount,
     chainDamage,
+    armourPierce,
+    beamMode,
+    beamSpread,
+    chargeTicks,
+    spread,
     auraDamage,
     auraRange,
     auraPointerDamage,

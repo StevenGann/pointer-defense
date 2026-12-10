@@ -11,11 +11,14 @@
  */
 
 import {
+  anyTowerRepairing,
+  chooseBranch,
   createRunState,
   placeTower,
   pointerDown,
   pointerUp,
   sellTower,
+  startRepair,
   startWave,
   tick,
   upgradePointer,
@@ -50,6 +53,8 @@ export interface RunRecord {
   wallClockMs: number;
   wrecks: number;
   surges: { wave: number; theme: string; body: number; tail: number }[];
+  /** Count of towers of each kind still standing when the run ended. */
+  towerMix: Record<string, number>;
 }
 
 export interface RunTask {
@@ -75,6 +80,12 @@ function applyBuildAction(s: RunState, action: BuildAction): void {
       break;
     case 'upgrade':
       upgradeTower(s, action.col, action.row);
+      break;
+    case 'branch':
+      chooseBranch(s, action.col, action.row, action.branch);
+      break;
+    case 'repair':
+      startRepair(s, action.col, action.row);
       break;
     case 'sell':
       sellTower(s, action.col, action.row);
@@ -168,6 +179,9 @@ export function runOne(task: RunTask): RunRecord {
   for (let wave = 1; ; wave++) {
     policy.beginBuild(ctx);
     runBuildPhase(s, policy, ctx, params);
+    // Let any repairs the policy started finish before the wave begins, so the repaired towers are
+    // back on the field and the route is re-sealed (mirrors Auto's "waiting for repairs").
+    for (let guard = 0; guard < TICK_HZ * 30 && anyTowerRepairing(s); guard++) tick(s);
     peakBoardValue = Math.max(peakBoardValue, boardValue(s));
 
     integrityAtWave.push(s.integrity);
@@ -198,6 +212,9 @@ export function runOne(task: RunTask): RunRecord {
   const waveReached = s.wave;
   const totalKills = s.economy.kills.tower + s.economy.kills.pointer;
 
+  const towerMix: Record<string, number> = {};
+  for (const t of s.towers) towerMix[t.kind] = (towerMix[t.kind] ?? 0) + 1;
+
   return {
     map: task.mapId,
     policy: policy.id,
@@ -218,5 +235,6 @@ export function runOne(task: RunTask): RunRecord {
     wallClockMs,
     wrecks: s.wrecks,
     surges,
+    towerMix,
   };
 }

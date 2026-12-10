@@ -16,7 +16,7 @@ import {
   MINE_INTERVAL_TICKS,
   MINE_ARM_TICKS,
   MINE_EXPIRE_TICKS,
-  MINE_LIVE_CAP,
+  mineLiveCap,
   MINE_DAMAGE,
   MINE_BLAST_RADIUS,
   MAX_TIER,
@@ -543,7 +543,7 @@ function branchEffectParams(kind: TowerKind, branch: Branch): Record<string, str
     return {
       interval: fmt2(MINE_INTERVAL_TICKS / TICK_HZ),
       arm: fmt2(MINE_ARM_TICKS / TICK_HZ),
-      cap: MINE_LIVE_CAP,
+      cap: mineLiveCap(5),
       damage: MINE_DAMAGE,
       blast: fmt2(MINE_BLAST_RADIUS),
       expire: fmt2(MINE_EXPIRE_TICKS / TICK_HZ),

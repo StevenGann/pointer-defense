@@ -1,11 +1,13 @@
-import { LEVELS, type Level } from './levels.ts';
+import type { Level } from './levels.ts';
 import { surgeSeedFor } from './surges.ts';
+import { highestUnlockedLevel } from './roster.ts';
+import type { Profile } from './save.ts';
 
 /**
  * The daily challenge (docs/DAILY.md): one seeded run per local day, the same for everyone on that
- * date. The date string is hashed to a stable 32-bit seed; the map is `LEVELS[hash(date) %
- * LEVELS.length]` and the seed becomes the run's `rng`, so two players on the same date face the same
- * board and the same crit rolls.
+ * date. The date string is hashed to a stable 32-bit seed; the map is the player's highest unlocked
+ * roster map (docs/PROGRESSION.md) and the seed becomes the run's `rng`, so two players on the same
+ * date face the same board and the same crit rolls.
  */
 
 /** A daily is thirty waves, not a hundred. */
@@ -28,9 +30,9 @@ export function dailyDate(date: Date = new Date()): string {
   return `${date.getFullYear()}-${m}-${day}`;
 }
 
-/** The seeded map for a date: LEVELS[hash(date) % LEVELS.length]. */
-export function dailyLevel(date: string): Level {
-  return LEVELS[hashDaily(date) % LEVELS.length];
+/** The daily's map: the highest unlocked roster map (docs/PROGRESSION.md). */
+export function dailyLevel(profile: Profile): Level {
+  return highestUnlockedLevel(profile.runs);
 }
 
 /** The run seed for a date: hash(date). */
@@ -50,8 +52,8 @@ export interface DailyPlan {
 }
 
 /** The full plan for a date, in one call. */
-export function dailyFor(date: string): DailyPlan {
-  return { date, seed: dailySeed(date), level: dailyLevel(date) };
+export function dailyFor(date: string, profile: Profile): DailyPlan {
+  return { date, seed: dailySeed(date), level: dailyLevel(profile) };
 }
 
 /** The Daily button's label: `Daily — <date>`, or `Daily done — wave <n>` once today is played. */

@@ -111,8 +111,9 @@ import {
   MINE_DAMAGE,
   MINE_EXPIRE_TICKS,
   MINE_INTERVAL_TICKS,
-  MINE_LIVE_CAP,
-  MINE_PLACE_RANGE,
+  MINE_TRIGGER_CHANCE,
+  mineLiveCap,
+  minePlaceRange,
   MINE_TRIGGER_RADIUS,
   recomputeAuras,
   refreshTowerHp,
@@ -371,6 +372,8 @@ export interface Mine {
   readonly placedTick: number;
   readonly armedAtTick: number;
   readonly expiresTick: number;
+  /** Enemies that stepped on this mine and walked away from a failed roll; each rolls once per visit. */
+  failedIds: number[];
 }
 
 /** A Shatter's pending second burst, resolved in tick order (docs/SYNERGIES-BATCH-2.md §3). */
@@ -967,6 +970,8 @@ export function canPlace(s: RunState, kind: TowerKind, col: number, row: number)
   if (toggleAtTile(s, col, row)) return false; // toggles are permanent map elements
   if (noBuildActive(s)) return false;
   if (towerAt(s, col, row)) return false;
+  // A live mine owns its tile until it goes off: that is the price of a minefield.
+  if (s.mines.some((m) => Math.floor(m.x) === col && Math.floor(m.y) === row)) return false;
   if (!canAfford(s.economy, towerCost(s, kind))) return false;
   return !wouldSeal(s, row * s.grid.cols + col);
 }
@@ -2484,10 +2489,11 @@ function chewTower(s: RunState, e: Enemy, tower: Tower): void {
 }
 
 /**
- * The non-wall tower a Ram will wreck if it keeps walking, or undefined. It looks `RAM_WRECK_TELEGRAPH_TILES`
+ * The tower a Ram will wreck if it keeps walking, or undefined. It looks `RAM_WRECK_TELEGRAPH_TILES`
  * steps ahead along the Ram's own field (`ramField`), so a commit happens a beat before the Ram lands
- * and gives the player time to sell the marked tower. A wall (or an open gate) in the way is the Ram's
- * next stop, not a wreck, so it returns undefined; an offline or repairing tower is walked over.
+ * and gives the player time to sell the marked tower. A wall is a valid wreck target now (docs
+ * THEMED-WAVES.md); an open gate is still the Ram's next stop rather than a wreck, and an offline or
+ * repairing tower is walked over.
  */
 function ramWreckTarget(s: RunState, e: Enemy): Tower | undefined {
   let col = e.col;
@@ -2497,7 +2503,7 @@ function ramWreckTarget(s: RunState, e: Enemy): Tower | undefined {
     const next = stepToward(s.ramField, col, row, lastDir);
     if (!next) break;
     const tower = towerAt(s, next.col, next.row);
-    if (tower && isChewable(s, e, tower)) return isWall(tower) ? undefined : tower;
+    if (tower && isChewable(s, e, tower)) return tower;
     lastDir = next.col !== col ? (next.col > col ? 2 : 1) : (next.row < row ? 0 : 3);
     col = next.col;
     row = next.row;
@@ -2516,9 +2522,10 @@ function wreckBudgetUsed(s: RunState): number {
 
 /**
  * Advance a Ram's wreck commitment. While it walks (not already chewing) it looks ahead; when a
- * non-wall tower is within telegraph range and the wave's two-wreck budget is open (and the wave is
- * past `RAM_WRECK_MIN_WAVE`), it commits — which marks the tower on the board. A lost target (sold,
- * wrecked by another Ram, or driven offline) releases the commitment without consuming the budget.
+ * tower (wall included) is within telegraph range and the wave's two-wreck budget is open (and the
+ * wave is past `RAM_WRECK_MIN_WAVE`), it commits — which marks the tower on the board. A lost target
+ * (sold, wrecked by another Ram, or driven offline) releases the commitment without consuming the
+ * budget.
  */
 function updateRamCommit(s: RunState, e: Enemy): void {
   const target = ramWreckTarget(s, e);
@@ -2533,9 +2540,10 @@ function updateRamCommit(s: RunState, e: Enemy): void {
 }
 
 /**
- * Wreck a non-wall tower the Ram has landed on: it leaves the board, returns no salvage, and cannot
- * be repaired. Every board structure that referenced the tower is dropped in the same tick, exactly
- * like a destroyed wall, so a wrecked tower is gone from ownership, targeting and the flow field.
+ * Wreck a tower the Ram has landed on (wall included): it leaves the board, returns no salvage, and
+ * cannot be repaired. Every board structure that referenced the tower is dropped in the same tick,
+ * exactly like a destroyed wall, so a wrecked tower is gone from ownership, targeting and the flow
+ * field.
  */
 function wreckTower(s: RunState, e: Enemy, tower: Tower): void {
   e.wreckTargetId = null;
@@ -2774,9 +2782,9 @@ function moveEnemies(s: RunState): void {
         if (e.kind === 'breacher' || e.kind === 'breacher-boss') {
           const tower = towerAt(s, next.col, next.row);
           if (isChewable(s, e, tower)) {
-            // A Ram wrecks the non-wall tower it committed to, rather than chewing it offline; a
-            // refused wreck (early waves or a spent budget) falls through to the ordinary chew.
-            if (e.kind === 'breacher-boss' && !isWall(tower) && e.wreckTargetId === tower.id) {
+            // A Ram wrecks the tower it committed to, rather than chewing it offline; a refused wreck
+            // (early waves or a spent budget) falls through to the ordinary chew.
+            if (e.kind === 'breacher-boss' && e.wreckTargetId === tower.id) {
               wreckTower(s, e, tower);
             } else {
               e.attackTowerId = tower.id;
@@ -3229,7 +3237,7 @@ function applySlow(s: RunState, e: Enemy, factor: number, ticks: number): void {
 
 /** Deal one tower hit. Returns whether the enemy died, so a shot can tally its own kill count. */
 function hitEnemy(s: RunState, t: Tower, st: EffectiveStats, e: Enemy, dmg: number): boolean {
-  damageEnemy(s, e, perEnemyDamage(st, e, dmg, t.kind), 'tower', st.ignoresArmour, t);
+  damageEnemy(s, e, perEnemyDamage(st, e, dmg, t.kind), 'tower', st.ignoresArmour, t, false, false, false, st.armourPierce);
   if (st.slowFactor < 1 && st.slowTicks > 0 && !e.dead) applySlow(s, e, st.slowFactor, st.slowTicks);
   // Chill (docs/SYNERGIES-BATCH-2.md §1): an AA beside a Frost slows every flyer it hits. The slow
   // is fixed (0.6 for 60 ticks), applied through the existing `applySlow` so two Frosts never stack.
@@ -3310,6 +3318,75 @@ function fireChain(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, dmg
     prev = next;
   }
   if (t.kind === 'taser' && kills > s.maxChainKills) s.maxChainKills = kills;
+}
+
+/** Half-width (tiles) of a beam line: enemies whose centre lies this close take the hit. */
+const BEAM_HALF_WIDTH = 0.35;
+/** A single shot's hit width: enemies whose centre lies this close to the ray are hit. */
+const SHOT_HALF_WIDTH = 0.3;
+
+/**
+ * One inaccurate shot. It travels along `angle` and hits the first enemy close to that line; if the
+ * aim error threw it wide, it hits nobody and the round is wasted. This is what makes a plain Gun
+ * feel like a gun and a Marksman feel like a rifle.
+ */
+function fireShot(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, angle: number, range: number, dmg: number): boolean {
+  const ox = t.col + 0.5;
+  const oy = t.row + 0.5;
+  const ex = ox + Math.sin(angle) * range;
+  const ey = oy - Math.cos(angle) * range;
+  // The tracer follows the shot, not the aim: a shot that goes wide must look wide.
+  const shotEvent = s.events[s.events.length - 1];
+  if (shotEvent !== undefined && shotEvent.type === 'shot') {
+    shotEvent.x = ex;
+    shotEvent.y = ey;
+  }
+  // The shot was aimed at this enemy: if the error kept it on the line, it is hit, whatever else is
+  // in the way. Targeting priority must not be thrown away by a small aim error.
+  if (!target.dead && distanceToSegment(target.x, target.y, ox, oy, ex, ey) <= SHOT_HALF_WIDTH) {
+    hitEnemy(s, t, st, target, dmg);
+    return true;
+  }
+  let best: Enemy | undefined;
+  let bestD = Infinity;
+  for (const e of s.enemies) {
+    if (!towerCanHurt(s, e)) continue;
+    if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
+    if (distanceToSegment(e.x, e.y, ox, oy, ex, ey) > SHOT_HALF_WIDTH) continue;
+    const d2 = (e.x - ox) ** 2 + (e.y - oy) ** 2;
+    if (d2 < bestD) {
+      bestD = d2;
+      best = e;
+    }
+  }
+  if (best === undefined) return false;
+  hitEnemy(s, t, st, best, dmg);
+  return true;
+}
+
+/**
+ * A beam line. Every enemy within `BEAM_HALF_WIDTH` of the segment from the tower, through its aim,
+ * out to the tower's full range takes the hit — the beam does not stop at the first enemy, and it
+ * is not capped by a pierce count. That is what makes a Laser a lane weapon rather than a slow Gun.
+ * Returns the number of kills it landed (the view records the best beam).
+ */
+function fireLine(s: RunState, t: Tower, st: EffectiveStats, angle: number, dmg: number): number {
+  const ox = t.col + 0.5;
+  const oy = t.row + 0.5;
+  const ex = ox + Math.sin(angle) * st.range;
+  const ey = oy - Math.cos(angle) * st.range;
+  const hits: Enemy[] = [];
+  for (const e of s.enemies) {
+    if (!towerCanHurt(s, e)) continue;
+    if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
+    if (distanceToSegment(e.x, e.y, ox, oy, ex, ey) > BEAM_HALF_WIDTH) continue;
+    hits.push(e);
+  }
+  hits.sort((a, b) => dist2(a, ox, oy) - dist2(b, ox, oy));
+  let kills = 0;
+  for (const h of hits) if (hitEnemy(s, t, st, h, dmg)) kills++;
+  if (t.kind === 'laser' && kills > s.maxBeamKills) s.maxBeamKills = kills;
+  return kills;
 }
 
 function fireBeam(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, dmg: number): void {
@@ -3717,10 +3794,12 @@ function fireTowers(s: RunState): void {
     }
 
     // Pick the target(s) exactly as before, so targeting priorities are unchanged by traverse.
+    // A Prism fan aims at one target and spreads from there; only a multi-barrel tower that fires
+    // at several targets at once uses `acquireTargets`.
     const targets =
       overrideTarget !== undefined
         ? [overrideTarget]
-        : st.beams > 1
+        : st.beams > 1 && st.beamMode !== 'fan'
           ? acquireTargets(s, t, st, range, st.beams)
           : ((): Enemy[] => {
               // Interlock: a Taser borrows its adjacent Laser's target when it has one (§2).
@@ -3739,10 +3818,42 @@ function fireTowers(s: RunState): void {
       continue;
     }
 
-    if (targets.length === 0) continue;
+    if (targets.length === 0) {
+      t.charge = 0; // losing the target drops the charge
+      continue;
+    }
 
     // Line the barrel up first; if it still has to turn, hold fire until a later tick.
     if (!aimToward(t, bearingTo(t, targets[0]), st.turnRate)) continue;
+
+    // A beam weapon charges: it must hold its aim on the target for `chargeTicks` before the shot
+    // releases. The charge is part of the cycle, so the cadence is interval + charge.
+    if (st.chargeTicks > 0) {
+      t.charge = (t.charge ?? 0) + 1;
+      if (t.charge < st.chargeTicks) continue;
+    }
+    t.charge = 0;
+
+    // Prism: a fan of lines at arrayed angles, each dealing its share of the damage.
+    if (st.beamMode === 'fan') {
+      t.cooldown = towerIntervalTicks(s, st.fireInterval) - 1;
+      const ox = t.col + 0.5;
+      const oy = t.row + 0.5;
+      const base = bearingTo(t, targets[0]);
+      const n = Math.max(1, st.beams);
+      for (let i = 0; i < n; i++) {
+        const a = base + (i - (n - 1) / 2) * st.beamSpread;
+        s.events.push({
+          type: 'shot',
+          towerId: t.id,
+          x: ox + Math.sin(a) * st.range,
+          y: oy - Math.cos(a) * st.range,
+          splash: 0,
+        });
+        fireLine(s, t, st, a, dmg * st.beamDamage);
+      }
+      continue;
+    }
 
     if (st.beams > 1) {
       t.cooldown = towerIntervalTicks(s, st.fireInterval) - 1;
@@ -3773,12 +3884,31 @@ function fireTowers(s: RunState): void {
       continue;
     }
 
+    if (st.beamMode === 'line') {
+      const a = bearingTo(t, target);
+      s.events.push({
+        type: 'shot',
+        towerId: t.id,
+        x: t.col + 0.5 + Math.sin(a) * st.range,
+        y: t.row + 0.5 - Math.cos(a) * st.range,
+        splash: 0,
+      });
+      fireLine(s, t, st, a, dmg);
+      continue;
+    }
+
     s.events.push({ type: 'shot', towerId: t.id, x: target.x, y: target.y, splash: st.splash });
 
     if (st.pierce > 1) fireBeam(s, t, st, target, dmg);
     else if (st.chainCount > 0) fireChain(s, t, st, target, dmg);
     else if (st.splash > 0) fireSplash(s, t, st, target, dmg);
-    else hitEnemy(s, t, st, target, dmg);
+    else if (st.spread > 0) {
+      // The shot is thrown off by up to `spread` radians either way; it may miss entirely, or catch
+      // whatever happened to be on the line.
+      const roll = rngNext(s.rng);
+      s.rng = roll.next;
+      fireShot(s, t, st, target, bearingTo(t, target) + (roll.value * 2 - 1) * st.spread, range, dmg);
+    } else hitEnemy(s, t, st, target, dmg);
   }
 
   // Synchronized Fire (docs/SYNERGIES.md §4.2): each cluster is handled in one lead-order pass, so
@@ -3951,7 +4081,8 @@ function nearestPathTile(s: RunState, tower: Tower): Tile | null {
   const path = currentPath(s);
   const tx = tower.col + 0.5;
   const ty = tower.row + 0.5;
-  const range2 = MINE_PLACE_RANGE * MINE_PLACE_RANGE;
+  const placeRange = minePlaceRange(tower.tier);
+  const range2 = placeRange * placeRange;
   let best: Tile | null = null;
   let bestD2 = Infinity;
   for (const tile of path) {
@@ -3977,7 +4108,7 @@ function layMine(s: RunState, tower: Tower): void {
   const tile = nearestPathTile(s, tower);
   if (tile === null) return;
   const owned = s.mines.filter((m) => m.towerId === tower.id);
-  if (owned.length >= MINE_LIVE_CAP) {
+  if (owned.length >= mineLiveCap(tower.tier)) {
     let oldest = owned[0];
     for (const m of owned) if (m.placedTick < oldest.placedTick) oldest = m;
     s.mines = s.mines.filter((m) => m.id !== oldest.id);
@@ -3991,6 +4122,7 @@ function layMine(s: RunState, tower: Tower): void {
     placedTick: now,
     armedAtTick: now + MINE_ARM_TICKS,
     expiresTick: now + MINE_EXPIRE_TICKS,
+    failedIds: [],
   });
 }
 
@@ -4001,6 +4133,8 @@ function detonateMines(s: RunState): void {
   const trigger2 = MINE_TRIGGER_RADIUS * MINE_TRIGGER_RADIUS;
   const blast2 = MINE_BLAST_RADIUS * MINE_BLAST_RADIUS;
   for (const m of s.mines) {
+    // A mine built by an older save (or a test fixture) may predate the roll bookkeeping.
+    if (m.failedIds === undefined) m.failedIds = [];
     if (s.clock < m.armedAtTick) {
       remaining.push(m);
       continue;
@@ -4008,10 +4142,26 @@ function detonateMines(s: RunState): void {
     let triggered = false;
     for (const e of s.enemies) {
       if (e.dead || isFlyerKind(e.kind) || isPopupEnemy(e)) continue;
-      if ((e.x - m.x) ** 2 + (e.y - m.y) ** 2 <= trigger2) {
+      if ((e.x - m.x) ** 2 + (e.y - m.y) ** 2 > trigger2) {
+        // Walking out of the trigger clears a failed roll, so the next visit rolls again.
+        const seen = m.failedIds.indexOf(e.id);
+        if (seen >= 0) m.failedIds.splice(seen, 1);
+        continue;
+      }
+      // A boss always sets the mine off. Anything else rolls once per visit: a minefield is a
+      // probability, not a guarantee, which is what makes laying many of them worthwhile.
+      if (isBossKind(e.kind)) {
         triggered = true;
         break;
       }
+      if (m.failedIds.includes(e.id)) continue;
+      const roll = rngNext(s.rng);
+      s.rng = roll.next;
+      if (roll.value < MINE_TRIGGER_CHANCE) {
+        triggered = true;
+        break;
+      }
+      m.failedIds.push(e.id);
     }
     if (!triggered) {
       remaining.push(m);
@@ -4050,6 +4200,23 @@ function tickMines(s: RunState): void {
 // ---------------------------------------------------------------------------------------------
 // AA projectiles
 
+/**
+ * Rotate an aim point around the tower by up to `spread` radians, using the run's seeded RNG. A
+ * projectile is aimed where the enemy will be, but it is still fired by a machine that is not
+ * perfectly still.
+ */
+function jitterAim(s: RunState, ox: number, oy: number, px: number, py: number, spread: number): { x: number; y: number } {
+  if (spread <= 0) return { x: px, y: py };
+  const roll = rngNext(s.rng);
+  s.rng = roll.next;
+  const a = (roll.value * 2 - 1) * spread;
+  const dx = px - ox;
+  const dy = py - oy;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  return { x: ox + dx * c - dy * sn, y: oy + dx * sn + dy * c };
+}
+
 /** An enemy's instantaneous velocity in tiles per second, from its heading and nominal speed. */
 function enemyVelocity(e: Enemy): { vx: number; vy: number } {
   const speed = speedPerTick(e.kind) * TICK_HZ;
@@ -4064,8 +4231,9 @@ function fireFlakShell(s: RunState, t: Tower, st: EffectiveStats, target: Enemy,
   const flightTicks = Math.max(1, Math.ceil(dist / (SHELL_SPEED / TICK_HZ)));
   const flightSec = flightTicks / TICK_HZ;
   const vel = enemyVelocity(target);
-  const px = target.x + vel.vx * flightSec;
-  const py = target.y + vel.vy * flightSec;
+  const aim = jitterAim(s, ox, oy, target.x + vel.vx * flightSec, target.y + vel.vy * flightSec, st.spread);
+  const px = aim.x;
+  const py = aim.y;
   s.projectiles.push({
     id: s.nextId++,
     kind: 'shell',
@@ -4077,6 +4245,8 @@ function fireFlakShell(s: RunState, t: Tower, st: EffectiveStats, target: Enemy,
     towerId: t.id,
     damage: dmg,
     lifetime: flightTicks,
+    totalLifetime: flightTicks,
+    arc: false, // a flak shell flies flat; only the mortar lobs
   });
   s.events.push({ type: 'shot', towerId: t.id, x: target.x, y: target.y, splash: st.splash });
 }
@@ -4089,8 +4259,9 @@ function fireCannonShell(s: RunState, t: Tower, st: EffectiveStats, target: Enem
   const flightTicks = Math.max(1, Math.ceil(dist / (CANNON_SHELL_SPEED / TICK_HZ)));
   const flightSec = flightTicks / TICK_HZ;
   const vel = enemyVelocity(target);
-  const px = target.x + vel.vx * flightSec;
-  const py = target.y + vel.vy * flightSec;
+  const aim = jitterAim(s, ox, oy, target.x + vel.vx * flightSec, target.y + vel.vy * flightSec, st.spread);
+  const px = aim.x;
+  const py = aim.y;
   s.projectiles.push({
     id: s.nextId++,
     kind: 'shell',
@@ -4102,6 +4273,10 @@ function fireCannonShell(s: RunState, t: Tower, st: EffectiveStats, target: Enem
     towerId: t.id,
     damage: dmg,
     lifetime: flightTicks,
+    totalLifetime: flightTicks,
+    // A mortar shell lobs: the view scales it up to the midpoint and back down. Cannon shells are
+    // slow on purpose — the arc has to be readable.
+    arc: true,
   });
   s.events.push({ type: 'shot', towerId: t.id, x: target.x, y: target.y, splash: st.splash });
 }
@@ -4128,6 +4303,8 @@ function fireMissileSalvo(s: RunState, t: Tower, st: EffectiveStats, target: Ene
       towerId: t.id,
       damage: perMissile,
       lifetime: MISSILE_LIFETIME_TICKS,
+      totalLifetime: MISSILE_LIFETIME_TICKS,
+      arc: false,
     });
   }
   s.events.push({ type: 'shot', towerId: t.id, x: target.x, y: target.y, splash: st.splash });
@@ -4194,8 +4371,9 @@ function burstShell(s: RunState, p: Projectile): void {
     const rr = r + radiusOf(e);
     const d2 = (e.x - cx) ** 2 + (e.y - cy) ** 2;
     if (d2 > rr * rr) continue;
-    if (baseEnemyKind(e.kind) === 'flyer') hitEnemy(s, tower, st, e, p.damage);
-    else hitEnemy(s, tower, st, e, p.damage * 0.5);
+    // A flak shell is an airburst: it damages every flyer in the burst and nothing on the ground.
+    if (baseEnemyKind(e.kind) !== 'flyer') continue;
+    hitEnemy(s, tower, st, e, p.damage);
     if (d2 < impactD2) {
       impactD2 = d2;
       impact = e;
@@ -4359,6 +4537,7 @@ function damageEnemy(
   weak = false,
   crit = false,
   marked = false,
+  armourPierce = 0,
 ): void {
   if (e.dead || amount <= 0) return;
   if (source === 'tower') e.towerDamaged = true;
@@ -4386,7 +4565,10 @@ function damageEnemy(
     // The floor exists so armour never makes a hit literally zero. It is `min(1, dmg)` rather than a flat
     // 1 so a hit that was already reduced below 1 - a non-AA tower chipping a flyer - stays reduced.
     if (!ignoresArmour) {
-      dmg = Math.max(Math.min(1, dmg), dmg - ENEMY_STATS[e.kind].armour - ENEMY_STATS[e.kind].plating);
+      // Armour pierce comes off the armour before the subtraction, never below zero. Plating is the
+      // Dreadnought's own and is not pierced.
+      const armour = Math.max(0, ENEMY_STATS[e.kind].armour - armourPierce);
+      dmg = Math.max(Math.min(1, dmg), dmg - armour - ENEMY_STATS[e.kind].plating);
     }
   }
   if (dmg <= 0) return;

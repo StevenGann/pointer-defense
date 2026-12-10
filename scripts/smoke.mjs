@@ -61,7 +61,7 @@ import { FLYER_OFF_KIND_DAMAGE,
   rebuildField,
   wreckMarkedTowerIds,
 } from '../src/core/state.ts';
-import { TOWER_STATS, TOWER_KINDS, TOWER_UNLOCK_WAVE, towerUnlockWave, isTowerUnlocked, effectiveStats, upgradeCost, createTower, sellValue, wallMaxHp, wallBlocksFlyers, isGateLocked, isToggleGate, isRepairing, isOffline, isEmpDisabled, isDown, hasBranches, recomputeAuras, repairCost, repairDurationTicks, TOGGLE_LOCK_TICKS, CURSOR_REPAIR_THRESHOLD, cursorRadius, cursorClickRate, cursorClickIntervalTicks, cursorClickDamageFactor, isFullyUpgraded, repairHealingCount, repairHealTargets, isMinesweeper, isMortar, MINE_INTERVAL_TICKS, MINE_ARM_TICKS, MINE_EXPIRE_TICKS, MINE_LIVE_CAP, MINE_DAMAGE, MINE_BLAST_RADIUS, CURSOR_CLICK_DAMAGE_FACTOR, repairHealRate, repairRadius, MAX_TIER, TIERS, kindMaxTier, COMBAT_KINDS, BRANCH_TIER } from '../src/core/towers.ts';
+import { TOWER_STATS, TOWER_KINDS, TOWER_UNLOCK_WAVE, towerUnlockWave, isTowerUnlocked, effectiveStats, upgradeCost, createTower, sellValue, wallMaxHp, wallBlocksFlyers, isGateLocked, isToggleGate, isRepairing, isOffline, isEmpDisabled, isDown, hasBranches, recomputeAuras, repairCost, repairDurationTicks, TOGGLE_LOCK_TICKS, CURSOR_REPAIR_THRESHOLD, cursorRadius, cursorClickRate, cursorClickIntervalTicks, cursorClickDamageFactor, isFullyUpgraded, repairHealingCount, repairHealTargets, isMinesweeper, isMortar, MINE_INTERVAL_TICKS, MINE_ARM_TICKS, MINE_EXPIRE_TICKS, MINE_LIVE_CAP, MINE_DAMAGE, MINE_BLAST_RADIUS, CURSOR_CLICK_DAMAGE_FACTOR, repairHealRate, repairRadius, MAX_TIER, TIERS, kindMaxTier, COMBAT_KINDS, BRANCH_TIER, LASER_CHARGE_TICKS } from '../src/core/towers.ts';
 import { killReward, waveClearBonus } from '../src/core/economy.ts';
 import { AA_HOLD_CAP, AA_HOLD_WINDOW, AA_MIN_CLUSTER, buildSynergyLayout, leads, spotterGrant, SPOTTER_CAP, SYNERGIES, SYNERGY_HALO_CELLS, SYNERGY_HALO_AA_CELLS, synergyHaloCells, CHILL_SLOW_FACTOR, CHILL_SLOW_TICKS, SHATTER_BURST_DELAY_TICKS, SHATTER_BURST_SPLASH, SHATTER_BURST_DAMAGE_MULT, BUTTRESS_GROUP_CAP, isBulwark } from '../src/core/synergy.ts';
 import { formatNumber } from '../src/core/format.ts';
@@ -70,6 +70,7 @@ import { TICK_HZ, TICK_MS, secondsToTicks } from '../src/core/time.ts';
 import { buildField, buildPlainField, buildRouteField, pathTiles, stepToward, towerPenalty, WALL_PENALTY, BASE_COST, PENALTY_CAP } from '../src/core/pathfield.ts';
 import { COLS, ROWS, tileAt } from '../src/core/grid.ts';
 import { LEVELS, DEFAULT_LEVEL, createGrid, levelById, levelRoutes, toggleIndex, toggleOpenAt, validateLevel, MAX_TOGGLES } from '../src/core/levels.ts';
+import { ROSTER, rosterLevelAt, rosterIndexForId, rosterGateAt, highestSurvivedWave, unlockedCount, isRosterUnlocked } from '../src/core/roster.ts';
 import { encodeLevel, decodeCode, encodeBytes, CODEC_PREFIX } from '../src/core/codec.ts';
 import {
   createEditor,
@@ -566,8 +567,9 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
     return createHash('sha1').update(buf.join(';')).digest('hex');
   };
   const fixtureHash = nonFlyerFixture();
-  check(fixtureHash === '380abc42d01f9ae7bba100e1f90b7b8ba741909e',
-    `flyer flight: a non-flyer fixture run is byte-identical to the pre-flight build (${fixtureHash.slice(0, 10)})`);
+  // Re-baselined 2026-12-09: aim spread consumes the run RNG on every shot, which moves the trace.
+  check(fixtureHash === '3a8845406827cb8c319b9e552a6a274c1417a40c',
+    `flyer flight: a non-flyer fixture run matches the current build (${fixtureHash.slice(0, 10)})`);
 
   // 6. The same seed reproduces identical flyer flight; a different seed flies differently.
   const trace = (seed) => {
@@ -703,7 +705,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
     h ^= table.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  check((h >>> 0).toString(16) === '51e8a9cb', `no-route levels unchanged (wave hash ${(h >>> 0).toString(16)})`);
+  check((h >>> 0).toString(16) === '3f1440c2', `no-route levels unchanged (wave hash ${(h >>> 0).toString(16)})`);
 }
 
 // --- 5h. Ground pathing tie-break (docs/PATHING-TIEBREAK.md §5) ---------------------------------
@@ -1181,25 +1183,56 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   s.economy.salvage = 10000;
   placeTower(s, 'laser', 5, 5);
   s.phase = 'wave';
-  // Enemies sit in a vertical line north of the laser, so its barrel (which starts facing north)
-  // is already lined up and the single tick is about piercing, not traversal.
+  // Enemies sit still in a vertical line north of the laser, so its barrel (which starts facing
+  // north) is already lined up and the test is about the line, not about traversal or drift.
   const spawn = (id, y, dist) => {
-    const e = createEnemy(id, 'grunt', 1, SPAWN, EXIT);
-    e.x = 5.5;
-    e.y = y;
-    e.prevX = 5.5;
-    e.prevY = y;
-    e.col = 5;
-    e.row = Math.floor(y);
+    const e = stationary(id, 'grunt', 1, 5.5, y);
     e.dist = dist;
-    e.targetCol = -1;
-    e.targetRow = -1;
     return e;
   };
   s.enemies.push(spawn(1, 4.5, 1), spawn(2, 3.5, 2), spawn(3, 2.5, 3));
-  tick(s);
+  // A laser charges: hold the line-up for the full charge window before the beam releases.
+  for (let i = 0; i < 40 && s.enemies.every((e) => e.hp === e.maxHp); i++) tick(s);
   const hurt = s.enemies.filter((e) => e.hp < e.maxHp).length;
   check(hurt >= 2, `laser damaged ${hurt} enemies in a line (expected >= 2)`);
+}
+
+// --- 9a. A laser charges before it fires, and Prism fans the beam ------------------------------
+{
+  const s = allUnlocked();
+  s.economy.salvage = 10000;
+  placeTower(s, 'laser', 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const e = stationary(1, 'grunt', 1, 5.5, 3.5);
+  e.hp = e.maxHp = 1e6;
+  s.enemies.push(e);
+  const before = s.tick;
+  for (let i = 0; i < 40 && e.hp === e.maxHp; i++) tick(s);
+  const waited = s.tick - before;
+  check(waited >= LASER_CHARGE_TICKS, `the laser held its charge ${waited} ticks before firing`);
+}
+{
+  const s = allUnlocked();
+  s.economy.salvage = 100000;
+  placeTower(s, 'laser', 5, 5);
+  upgradeTower(s, 5, 5);
+  chooseBranch(s, 5, 5, 'B'); // Prism
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  // Three enemies spread across an arc in front of the tower: a single line would catch one.
+  for (const [id, x] of [[1, 5.5], [2, 5.15], [3, 5.85]]) {
+    const e = stationary(id, 'grunt', 1, x, 3.2);
+    e.hp = e.maxHp = 1e6;
+    s.enemies.push(e);
+  }
+  for (let i = 0; i < 60 && s.enemies.every((e) => e.hp === e.maxHp); i++) tick(s);
+  const hurt = s.enemies.filter((e) => e.hp < e.maxHp).length;
+  check(hurt >= 2, `Prism fanned the beam across ${hurt} enemies`);
+  const prism = towerAt(s, 5, 5);
+  const st = effectiveStats(prism);
+  check(Math.abs(st.beamDamage - 1 / 3) < 1e-9 && st.beams === 3,
+    `Prism divides its damage across ${st.beams} lines (${st.beamDamage.toFixed(3)})`);
 }
 
 // --- 9b. Turret traverse: a traversing barrel waits to line up; instant towers do not ----------
@@ -1350,11 +1383,10 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   const st = effectiveStats(aa);
   check(st.splash > 0, 'the Flak branch adds splash');
   const flyerDmg = st.damage * st.flyerDamageMult;
-  const groundDmg = st.damage * 0.5;
   check(Math.abs(flyer.maxHp - flyer.hp - flyerDmg) < 1e-6,
     `Flak deals full damage to a flyer (${(flyer.maxHp - flyer.hp).toFixed(2)} vs ${flyerDmg.toFixed(2)})`);
-  check(Math.abs(near.maxHp - near.hp - groundDmg) < 1e-6,
-    `Flak deals half damage to a ground unit (${(near.maxHp - near.hp).toFixed(2)} vs ${groundDmg.toFixed(2)})`);
+  // An airburst is an anti-air weapon: it damages every flyer in the burst and nothing on the ground.
+  check(near.hp === near.maxHp, `Flak does not touch the ground (${(near.maxHp - near.hp).toFixed(2)})`);
   check(far.hp === far.maxHp, 'Flak splash does not reach beyond its radius');
 }
 {
@@ -1445,18 +1477,22 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   b.branch = 'A';
   b.tier = 3;
   const command = effectiveStats(b);
-  check(Math.abs(command.auraDamage - 0.9) < 1e-9, `Command is +90%, not +30% (${command.auraDamage})`);
+  check(Math.abs(command.auraDamage - 0.96) < 1e-9, `Command is +96% at tier 3 (${command.auraDamage})`);
   b.branch = 'B';
   const relay = effectiveStats(b);
-  check(Math.abs(relay.auraDamage - 0.6) < 1e-9 && Math.abs(relay.auraPointerDamage - 0.5) < 1e-9,
-    'Relay keeps the +60% aura and adds +50% pointer damage');
+  check(Math.abs(relay.auraDamage - 0.66) < 1e-9 && Math.abs(relay.auraPointerDamage - 0.5) < 1e-9,
+    'Relay keeps the +66% tier-3 aura and adds +50% pointer damage');
   const relayLines = towerTooltipLines(b, s.clock);
-  check(relayLines.some((l) => l.includes('+60% damage')), `the Relay tooltip states its aura (${relayLines.join(' | ')})`);
+  check(relayLines.some((l) => l.includes('+66% damage')), `the Relay tooltip states its aura (${relayLines.join(' | ')})`);
   check(relayLines.some((l) => l.includes('50% pointer damage') && l.includes('0.75')),
     `the Relay tooltip states the pointer bonus (${relayLines.join(' | ')})`);
   b.branch = 'A';
   const cmdLines = towerTooltipLines(b, s.clock);
-  check(cmdLines.some((l) => l.includes('+90% damage')), `the Command tooltip states +90% (${cmdLines.join(' | ')})`);
+  check(cmdLines.some((l) => l.includes('+96% damage')), `the Command tooltip states +96% (${cmdLines.join(' | ')})`);
+  // The aura ladder: +3 percentage points per tier, so a tier-20 beacon is +117% before its branch.
+  b.tier = 20;
+  const deep = effectiveStats(b);
+  check(Math.abs(deep.auraDamage - 1.47) < 1e-9, `a tier-20 Command is +147% (${deep.auraDamage})`);
   const palette = paletteTooltipLines('beacon');
   check(palette.some((l) => l.includes('+60% damage')), `the palette says what a Beacon does (${palette.join(' | ')})`);
   check(paletteTooltipLines('beacon').some((l) => l.includes('Cursors')), 'the palette warns that Cursors take nothing');
@@ -2554,7 +2590,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
 
 // --- 18. Walls and breachers ----------------------------------------------------------------
 
-// 18a. A wall costs 8 and blocks the route exactly as a gun on the same tile does.
+// 18a. A wall costs 2 and blocks the route exactly as a gun on the same tile does.
 {
   const base = createRunState(); // corridor
   const baseLen = currentPath(base).length;
@@ -2971,7 +3007,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
 
 // --- 18j. Repair: cost formula, duration, and the "not functional" rule ----------------------
 {
-  // A Bulwark wall costs 40 spent and holds 1080 HP; its repair cost is half that, pro rata.
+  // A Bulwark wall costs 34 spent and holds 1080 HP; its repair cost is half that, pro rata.
   const s = stateOnLevel('open-field');
   s.economy.salvage = 10000;
   placeTower(s, 'wall', 5, 6);
@@ -2980,7 +3016,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   const wall = towerAt(s, 5, 6);
   const spent = wall.spent;
   const max = wall.maxHp;
-  check(spent === 40, `a Bulwark wall costs 40 spent (${spent})`);
+  check(spent === 34, `a Bulwark wall costs 34 spent (${spent})`);
   check(max === 1080, `a Bulwark wall holds 1080 HP (${max})`);
 
   const costAt = (damage) => {
@@ -3686,7 +3722,7 @@ function chokeWalls(gaps) {
   back.dist = 5;
   back.hp = 500;
   s.enemies.push(front, back);
-  tick(s);
+  for (let i = 0; i < 40 && front.hp === front.maxHp; i++) tick(s);
   check(front.hp === front.maxHp - 11, `laser locked to 'first' hits the leading enemy (front hp ${front.hp})`);
   check(back.hp === 500, `the stronger, nearer enemy is untouched (back hp ${back.hp})`);
 }
@@ -6822,7 +6858,7 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
     e.shieldsRemaining = 0;
     e.maxShield = 0;
     s.enemies.push(e);
-    tick(s);
+    for (let i = 0; i < 40 && e.hp === e.maxHp; i++) tick(s);
     return e.maxHp - e.hp;
   };
   const gruntDrop = drop('grunt');
@@ -7993,7 +8029,7 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
     s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
     const e = stationary(1, kind, 30, 5.5, 4.5);
     s.enemies.push(e);
-    tick(s);
+    for (let i = 0; i < 40 && e.hp === e.maxHp; i++) tick(s);
     return e.maxHp - e.hp;
   };
   check(drop('flyer-boss') > 0, `AA damages a Carrier (${drop('flyer-boss')})`);
@@ -8032,7 +8068,7 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
     s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
     const e = stationary(1, kind, 36, 5.5, 4.5);
     s.enemies.push(e);
-    tick(s);
+    for (let i = 0; i < 40 && e.hp === e.maxHp; i++) tick(s);
     return e.maxHp - e.hp;
   };
   check(drop('armoured') === 3, `a laser deals 3 to an armoured (${drop('armoured')})`);
@@ -8509,7 +8545,8 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
   const placed = s.clock;
   s.mines.push({ id: 900, towerId: tower.id, x: 5.5, y: 6.5, placedTick: placed, armedAtTick: placed + MINE_ARM_TICKS, expiresTick: placed + MINE_EXPIRE_TICKS });
-  const grunt = stationary(1, 'grunt', 1, 5.5, 6.5);
+  // A boss always sets a mine off, so this checks the arming rule without depending on the roll.
+  const grunt = stationary(1, 'grunt-boss', 1, 5.5, 6.5);
   s.enemies.push(grunt);
 
   tick(s);
@@ -8537,14 +8574,14 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
   const now = s.clock;
   s.mines.push({ id: 901, towerId: tower.id, x: 5.5, y: 6.5, placedTick: now, armedAtTick: now, expiresTick: now + MINE_EXPIRE_TICKS });
-  const onMine = stationary(1, 'grunt', 1, 5.5, 6.5);
-  const near = stationary(2, 'grunt', 1, 5.9, 6.5);
+  const onMine = stationary(1, 'grunt-boss', 1, 5.5, 6.5);
+  const near = stationary(2, 'grunt-boss', 1, 5.9, 6.5);
   const far = stationary(3, 'grunt', 1, 7.5, 6.5);
   s.enemies.push(onMine, near, far);
   tick(s);
   check(s.mines.length === 0, 'an armed mine is removed once triggered');
   check(onMine.hp === onMine.maxHp - MINE_DAMAGE, `the triggering enemy takes ${MINE_DAMAGE}`);
-  check(near.hp === near.maxHp - MINE_DAMAGE, 'a ground enemy inside 0.9 tiles also takes 18');
+  check(near.hp === near.maxHp - MINE_DAMAGE, `a ground enemy inside the blast also takes ${MINE_DAMAGE}`);
   check(far.hp === far.maxHp, 'a ground enemy beyond 0.9 tiles is untouched');
 }
 
@@ -11351,7 +11388,7 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
   // 5. Cannon Mortar and AA Flak intervals are unchanged: the linear rule stays for multipliers >= 1.
   const linear = (mul, strength) => 1 + (mul - 1) * strength;
   const mortarMul = 1.33;
-  const flakMul = 0.9 / 0.55;
+  const flakMul = 1.2; // Flak trades rate for area; the old 0.9/0.55 lost raw damage too
   for (const tier of [3, 4, 5]) {
     const strength = 1 + 0.5 * (tier - 3);
     const mortar = createTower(1, 'cannon', 0, 0);
@@ -11414,9 +11451,9 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
     ['gun', 'A', 9.75, 66],
     ['gun', 'B', 1.75, 3.75],
     ['cannon', 'A', 12.5, 159.36],
-    ['taser', 'B', 1.25, 7],
+    ['taser', 'B', 1.5625, 7],
     ['laser', 'A', 27.5, 48],
-    ['aa', 'A', 4.75, 75],
+    ['aa', 'A', 4.75, 46.2],
   ];
   for (const [kind, branch, dmg, interval] of cases) {
     const st = atT5(kind, branch);
@@ -11567,8 +11604,8 @@ function richRun() {
   startWave(s);
   for (let i = 0; i < 120; i++) tick(s);
   s.modifiers = ['fog'];
-  s.mines.push({ id: s.nextId++, towerId: gun.id, x: 5.5, y: 6.5, placedTick: s.tick, armedAtTick: s.tick, expiresTick: s.tick + 600 });
-  s.projectiles.push({ id: s.nextId++, kind: 'shell', x: 6.5, y: 6.5, vx: 0, vy: 0, targetId: null, towerId: gun.id, damage: 10, lifetime: 30 });
+  s.mines.push({ id: s.nextId++, towerId: gun.id, x: 5.5, y: 6.5, placedTick: s.tick, armedAtTick: s.tick, expiresTick: s.tick + 600, failedIds: [] });
+  s.projectiles.push({ id: s.nextId++, kind: 'shell', x: 6.5, y: 6.5, vx: 0, vy: 0, targetId: null, towerId: gun.id, damage: 10, lifetime: 30, totalLifetime: 30, arc: false });
   spawnAd(s, 'defrag');
   s.clearedWaves = 2;
   s.waveSnapshots.set(2, { salvage: 200, salvageSpent: 50, integrity: 18, towersBuilt: 2, wallsBuilt: 1, towersSold: 0, upgradesBought: 1, branches: 0, bossesKilled: 0, towerCount: 2 });
@@ -12234,20 +12271,20 @@ function levelFixture(name) {
 
 /** A fresh daily run for a date, on the date's seeded map. */
 function dailyState(date) {
-  const { seed, level } = dailyFor(date);
+  const { seed, level } = dailyFor(date, defaultProfile());
   return createRunState(defaultProfile(), level, { waveLimit: DAILY_WAVES, daily: { date, seed }, seed });
 }
 
 // 1. The seed and map for a fixed date are stable and differ on the next date.
 {
-  const a = dailyFor('2026-11-20');
-  const b = dailyFor('2026-11-20');
-  const c = dailyFor('2026-11-21');
+  const profile = defaultProfile();
+  const a = dailyFor('2026-11-20', profile);
+  const b = dailyFor('2026-11-20', profile);
+  const c = dailyFor('2026-11-21', profile);
   check(a.seed === b.seed && a.level.id === b.level.id, 'daily: a fixed date maps to a stable seed and map');
   check(a.seed !== c.seed, 'daily: the next date maps to a different seed');
   check(dailySeed('2026-11-20') === hashDaily('2026-11-20'), 'daily: the seed is hash(date)');
-  check(dailyLevel('2026-11-20').id === LEVELS[hashDaily('2026-11-20') % LEVELS.length].id,
-    'daily: the map is LEVELS[hash(date) % LEVELS.length]');
+  check(dailyLevel(profile).id === 'turnstile', 'daily: a fresh profile runs on the first campaign map');
   check(LEVELS.some((l) => l.id === a.level.id), 'daily: the seeded map is an authored level');
 }
 
@@ -13889,7 +13926,7 @@ function dailyState(date) {
   tick(s); // both fire as one volley
   check(s.projectiles.filter((p) => p.kind === 'missile').length === 4, 'the Missile AA launched its salvo');
   check(s.projectiles.filter((p) => p.kind === 'shell').length === 1, 'the Flak launched its shell in the same volley');
-  check(missileTower.cooldown === 32 && flak.cooldown === 53, 'Missile and Flak both fired on one tick');
+  check(missileTower.cooldown === 32 && flak.cooldown === 39, 'Missile and Flak both fired on one tick');
   const towerDist = Math.hypot(far.x - (missileTower.col + 0.5), far.y - (missileTower.row + 0.5));
   check(towerDist > effectiveStats(missileTower).range, `the far flyer is beyond the AA's range (${towerDist.toFixed(1)})`);
   near.dead = true;
@@ -14192,13 +14229,14 @@ function dailyState(date) {
     flyer.hp = flyer.maxHp = 1e9;
     grunt.hp = grunt.maxHp = 1e9;
     s.enemies.push(flyer, grunt);
-    // Flak: the shell bursts near the flyer and its splash reaches the ground unit.
+    // Flak: the shell bursts near the flyer. It is an airburst, so the ground unit beside it is
+    // untouched even though it is inside the burst radius.
     upgradeTower(s, 5, 5);
     chooseBranch(s, 5, 5, 'A');
     aa.angle = 0;
     for (let i = 0; i < 90 && aa.damageDealt === 0; i++) tick(s);
-    check(aa.damageDealt > 0, 'the Flak shell splashes a ground unit');
-    check(grunt.hp < grunt.maxHp, 'the ground unit took the Flak splash');
+    check(aa.damageDealt > 0, 'the Flak shell bursts on the flyer');
+    check(grunt.hp === grunt.maxHp, 'the ground unit is untouched by the airburst');
     check(!(s.tick < grunt.slowUntilTick), 'ground damage never applies the chill slow');
   }
 }
@@ -14418,8 +14456,15 @@ function dailyState(date) {
     const flightSec = p.lifetime / TICK_HZ;
     const velX = ENEMY_STATS.grunt.speed * Math.cos(grunt.heading);
     const velY = ENEMY_STATS.grunt.speed * Math.sin(grunt.heading);
-    check(Math.abs((p.x + p.vx * flightSec) - (grunt.x + velX * flightSec)) < 1e-9, 'the shell leads the target by its velocity along x');
-    check(Math.abs((p.y + p.vy * flightSec) - (grunt.y + velY * flightSec)) < 1e-9, 'the shell leads the target by its velocity along y');
+    // The shell is aimed at the lead point, then thrown off by up to its aim error. Compare the
+    // angle, not the exact point.
+    const landX = p.x + p.vx * flightSec;
+    const landY = p.y + p.vy * flightSec;
+    const aimX = grunt.x + velX * flightSec;
+    const aimY = grunt.y + velY * flightSec;
+    const aimDist = Math.hypot(aimX - p.x, aimY - p.y);
+    const err = Math.hypot(landX - aimX, landY - aimY) / Math.max(1e-9, aimDist);
+    check(err <= 0.05 + 1e-9, `the shell leads the target within its aim error (${(err * 180 / Math.PI).toFixed(2)} deg)`);
   }
 
   // The lead is right: a target running at a known speed ends up at the landing point.
@@ -14451,8 +14496,9 @@ function dailyState(date) {
     const predictedY = p.y + p.vy * flightSec;
     for (let i = 0; i < lifetime; i++) tick(s);
     check(runner.hp < runner.maxHp, 'the running target takes the hit');
-    check(Math.abs(runner.x - predictedX) < 0.02 && Math.abs(runner.y - predictedY) < 0.02,
-      'the shell lands where the runner ends up (the lead is right)');
+    // Within the aim error: the lead is right, the shell is just not fired perfectly straight.
+    const miss = Math.hypot(runner.x - predictedX, runner.y - predictedY);
+    check(miss < 0.25, `the shell lands where the runner ends up, within its aim error (${miss.toFixed(3)} tiles)`);
   }
 
   // A Cannon sold mid-flight fizzles its shell with no damage.
@@ -14501,7 +14547,8 @@ function dailyState(date) {
       'the restored run lands its shell too');
   }
 
-  // The Flak branch is byte-identical to the pre-change build.
+  // The Flak branch is locked to its current output. Recomputed 2026-12-09 when Flak's interval
+  // multiplier moved from 0.9/0.55 to 1.2 (docs/TOWER-REVIEW.md: AA).
   {
     const flakHash = () => {
       const s = allUnlocked();
@@ -14530,7 +14577,7 @@ function dailyState(date) {
       return createHash('sha1').update(buf.join(';')).digest('hex');
     };
     const h = flakHash();
-    check(h === '03d4b93e8f59f0a5c278f7ab538adea19fee8a11', `the Flak branch is byte-identical to the pre-change build (${h.slice(0, 10)})`);
+    check(h === 'eb2d115477bf9e830fc05435e609070a641b0e71', `the Flak branch matches the current build (${h.slice(0, 10)})`);
   }
 }
 
@@ -15267,18 +15314,20 @@ function dailyState(date) {
 
 {
   // 3. Selecting a card starts that exact level (the argument `startRun` receives).
-  for (let i = 0; i < LEVELS.length; i++) {
-    check(mapLevelAt(i) === LEVELS[i], `selecting card ${i} starts ${LEVELS[i].id}`);
+  for (let i = 0; i < ROSTER.length; i++) {
+    check(mapLevelAt(i) === rosterLevelAt(i), `selecting card ${i} starts ${rosterLevelAt(i).id}`);
   }
   check(mapFocusForId(null) === 0, 'a missing remembered id focuses the first card');
-  check(mapFocusForId('fork') === LEVELS.findIndex((l) => l.id === 'fork'), 'a remembered id focuses its own card');
+  check(mapFocusForId('turnstile') === 0, 'a remembered id focuses its own card');
+  check(mapFocusForId('trident') === ROSTER.length - 1, 'the last campaign map focuses its own card');
+  check(mapFocusForId('fork') === 0, 'a non-campaign map is not selectable (clamps to the first card)');
   check(mapFocusForId('bogus') === 0, 'a stale remembered id clamps to the first card');
 
   // 4. Enter starts the focused card, Esc returns to the menu.
   check(mapGalleryKey(2, 'enter').action === 'start' && mapGalleryKey(2, 'enter').focus === 2,
     'Enter starts the focused card');
   check(mapGalleryKey(2, 'escape').action === 'back', 'Esc returns to the menu');
-  check(mapGalleryKey(2, 'home').focus === 0 && mapGalleryKey(2, 'end').focus === LEVELS.length - 1,
+  check(mapGalleryKey(2, 'home').focus === 0 && mapGalleryKey(2, 'end').focus === ROSTER.length - 1,
     'Home/End jump to the first and last card');
 
   // 5. Arrow focus follows visual order in both directions.
@@ -15305,9 +15354,9 @@ function dailyState(date) {
     setLocale(mod[Object.keys(mod)[0]], code);
     clearTextWidthCache();
     setDirection(code === 'he' ? 'rtl' : 'ltr');
-    const cards = computeMapGrid(l.client, LEVELS.length, 0).cards;
-    const view = computeMapGrid(l.client, LEVELS.length, 0).view;
-    check(cards.length === LEVELS.length, `gallery fit: ${code} lays out every card`);
+    const cards = computeMapGrid(l.client, ROSTER.length, 0).cards;
+    const view = computeMapGrid(l.client, ROSTER.length, 0).view;
+    check(cards.length === ROSTER.length, `gallery fit: ${code} lays out every card`);
     for (const card of cards) {
       if (card.rect.x < view.x || card.rect.x + card.rect.w > view.x + view.w) {
         allFit = false;
@@ -15326,8 +15375,8 @@ function dailyState(date) {
       allFit = false;
       console.log(`  gallery fit miss: ${code} has ${overlaps} overlapping cards`);
     }
-    for (const level of LEVELS) {
-      const name = levelName(level.id);
+    for (const entry of ROSTER) {
+      const name = levelName(entry.id);
       if (textWidth(name, MAP_NAME_SIZE) > budget) {
         allFit = false;
         console.log(`  gallery fit miss: ${code} name "${name}" is ${textWidth(name, MAP_NAME_SIZE)} px`);
@@ -15355,8 +15404,8 @@ function dailyState(date) {
   check(readRememberedMap(store) === 'turnstile', 'pd.map.v1: the chosen id round-trips');
   rememberMap('fork', store);
   check(readRememberedMap(store) === 'fork', 'pd.map.v1: a new choice overwrites the old one');
-  check(mapFocusForId(readRememberedMap(store)) === LEVELS.findIndex((l) => l.id === 'fork'),
-    'pd.map.v1: the remembered id selects its card on reopen');
+  check(mapFocusForId(readRememberedMap(store)) === 0,
+    'pd.map.v1: a non-campaign id clamps to the first card on reopen');
 }
 
 {
@@ -15436,9 +15485,9 @@ function dailyState(date) {
   // 8f. moveMapFocus spans arbitrary rows, and pageup/pagedown move a page of rows.
   check(moveMapFocus(22, 'down', 26) === 25, 'scroll: down reaches the next row on a tall grid');
   check(moveMapFocus(23, 'down', 26) === 23, 'scroll: down clamps past the last card');
-  check(mapGalleryKey(0, 'pagedown', g26.rowsVisible).focus === Math.min(LEVELS.length - 1, g26.rowsVisible * MAP_GRID_COLS),
+  check(mapGalleryKey(0, 'pagedown', g26.rowsVisible, 26).focus === Math.min(26 - 1, g26.rowsVisible * MAP_GRID_COLS),
     'scroll: pagedown moves one page of rows');
-  check(mapGalleryKey(LEVELS.length - 1, 'pageup', g26.rowsVisible).focus === Math.max(0, LEVELS.length - 1 - g26.rowsVisible * MAP_GRID_COLS),
+  check(mapGalleryKey(26 - 1, 'pageup', g26.rowsVisible, 26).focus === Math.max(0, 26 - 1 - g26.rowsVisible * MAP_GRID_COLS),
     'scroll: pageup moves one page of rows back');
 }
 
@@ -16309,13 +16358,15 @@ const pageText = (id) => pageById(id).body.join('\n');
   }
 }
 
-// A wall is chewed through wallDps and is never wrecked or marked.
+// A wall is a valid wreck target now: the Ram marks and wrecks it on the two-per-wave budget, and a
+// wrecked wall returns no salvage and cannot be repaired (docs/THEMED-WAVES.md).
 {
   const s = stateOnLevel('open-field');
   s.wave = 20;
   s.economy.salvage = 1000000;
   placeTower(s, 'wall', 5, 5);
   const wall = towerAt(s, 5, 5);
+  const salvageBefore = s.economy.salvage;
   s.phase = 'wave';
   s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
   const ram = createEnemy(1, 'breacher-boss', 20, SPAWN, EXIT);
@@ -16326,9 +16377,34 @@ const pageText = (id) => pageById(id).body.join('\n');
     tick(s);
     if (wreckMarkedTowerIds(s).has(wall.id)) marked = true;
   }
-  check(!marked, 'a wall is never marked for wrecking');
-  check(s.wrecks === 0, 'a wall is never wrecked');
-  check(wall.hp === 0 && !towerAt(s, 5, 5), 'the Ram chews the wall to destruction');
+  check(marked, 'a wall is marked for wrecking');
+  check(s.wrecks === 1, 'a wall is wrecked');
+  check(s.wrecksThisWave === 1, 'a wrecked wall is charged to the two-per-wave budget');
+  check(!towerAt(s, 5, 5) && !s.towers.includes(wall), 'a wrecked wall is gone from the board');
+  check(s.economy.salvage === salvageBefore, 'a wrecked wall returns no salvage');
+  check(!startRepair(s, 5, 5), 'a wrecked wall cannot be repaired');
+}
+
+// On waves 1–9 a wall is still refused: the Ram chews it through wallDps, leaving no marker or wreck.
+{
+  const s = stateOnLevel('open-field');
+  s.wave = 5;
+  s.economy.salvage = 1000000;
+  placeTower(s, 'wall', 5, 5);
+  const wall = towerAt(s, 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const ram = createEnemy(1, 'breacher-boss', 5, SPAWN, EXIT);
+  ram.turretCooldown = Number.MAX_SAFE_INTEGER;
+  s.enemies.push(ram);
+  let marked = false;
+  for (let i = 0; i < 20000 && towerAt(s, 5, 5); i++) {
+    tick(s);
+    if (wreckMarkedTowerIds(s).has(wall.id)) marked = true;
+  }
+  check(!marked, 'a wall is not marked for wrecking on waves 1–9');
+  check(s.wrecks === 0, 'a wall is not wrecked on waves 1–9');
+  check(wall.hp === 0 && !towerAt(s, 5, 5), 'the Ram chews the wall to destruction on waves 1–9');
 }
 
 // The telegraph: the marker exists before the wreck lands, and the wreck lands when the Ram arrives.
@@ -16592,6 +16668,120 @@ const pageText = (id) => pageById(id).body.join('\n');
   const l95 = computeLayout(1100, 700);
   check(l95.menu.y === l95.title.y + TITLE_H && l95.client.y === l95.menu.y + l95.menu.h && l95.window.y === THEMES.win95.metrics.windowMargin, 'themes 6: Windows 95 keeps its menu band inside the window');
   check(SKIN.id === 'win95' && WINDOW_INSET === 2 && CHROME === 'bevel' && TITLE_H === 22 && CONTROL_BOX_W === 16, 'themes 6: setTheme("win95") restores the 95 skin, inset and metrics');
+}
+
+// --- Progression roster (docs/PROGRESSION.md) ------------------------------------------------
+/** A finished run record on a map that survived `clearedWaves` waves, for the unlock derivation. */
+function rosterRun(mapId, clearedWaves, wave = clearedWaves) {
+  return {
+    id: `r-${mapId}-${clearedWaves}-${wave}`,
+    at: '2026-01-01T00:00:00Z',
+    mapId,
+    mapName: mapId,
+    wave,
+    clearedWaves,
+    integrity: 1,
+    pointerStage: 1,
+    salvage: 1,
+    durationTicks: 1,
+    outcome: 'defeat',
+    victory: false,
+    wrecks: 0,
+  };
+}
+
+{
+  // 1. The campaign is the eight core maps in curriculum order, each with the gate that opens it.
+  check(ROSTER.length === 8, 'roster: the campaign holds the eight core maps');
+  check(
+    ROSTER.map((e) => e.id).join(',') === 'turnstile,open-field,shelves,switchyard,corridor,dumbbell,ladder,trident',
+    'roster: the core maps run in curriculum order',
+  );
+  check(
+    ROSTER.map((e) => e.gate).join(',') === '0,12,15,18,21,24,27,30',
+    'roster: the gates are 12/15/18/21/24/27/30 above the gateless first map',
+  );
+  check(rosterGateAt(0) === 0 && rosterGateAt(1) === 12 && rosterGateAt(7) === 30,
+    'roster: rosterGateAt reads the gate per index');
+  check(rosterIndexForId('turnstile') === 0 && rosterIndexForId('trident') === 7,
+    'roster: rosterIndexForId resolves campaign ids');
+}
+
+{
+  // 2. A fresh profile offers exactly one map.
+  const p = defaultProfile();
+  check(unlockedCount(p.runs) === 1, 'roster: a fresh profile unlocks exactly one map');
+  check(highestSurvivedWave(p.runs) === 0, 'roster: a fresh profile has survived no waves');
+  check(isRosterUnlocked(0, p.runs) && !isRosterUnlocked(1, p.runs),
+    'roster: only the first map is unlocked');
+}
+
+{
+  // 3. Reaching wave 12 on map 1 unlocks map 2; reaching 11 does not.
+  check(unlockedCount([rosterRun('turnstile', 11)]) === 1, 'roster: surviving wave 11 does not unlock map 2');
+  check(unlockedCount([rosterRun('turnstile', 12)]) === 2, 'roster: surviving wave 12 unlocks map 2');
+}
+
+{
+  // 4. Losing on the gate wave does not unlock; surviving it does. A defeat on wave 12 records
+  //    clearedWaves 11 (wave 12 started but not survived); surviving it records clearedWaves 12.
+  check(unlockedCount([rosterRun('turnstile', 11, 12)]) === 1, 'roster: a defeat on wave 12 does not unlock');
+  check(unlockedCount([rosterRun('turnstile', 12, 13)]) === 2, 'roster: surviving wave 12 unlocks');
+}
+
+{
+  // 5. A gate reached on any owned map unlocks the next one, not only the previous map.
+  check(unlockedCount([rosterRun('turnstile', 15)]) === 3,
+    'roster: surviving wave 15 on map 1 unlocks maps 2 and 3');
+  check(unlockedCount([rosterRun('turnstile', 24)]) === 6,
+    'roster: surviving wave 24 on map 1 unlocks through map 6');
+}
+
+{
+  // 6. Unlocks are monotonic and survive a save/load round trip. They are derived from the records
+  //    and never stored, so there is no lock state to re-lock.
+  const p = defaultProfile();
+  check(!('unlockedMaps' in p) && !('roster' in p) && !('mapsUnlocked' in p),
+    'roster: the profile stores no unlock state');
+  const store = { value: null, getItem() { return this.value; }, setItem(_k, v) { this.value = v; } };
+  p.runs.push(rosterRun('turnstile', 18));
+  saveProfile(p, store);
+  const loaded = loadProfile(store);
+  check(unlockedCount(loaded.runs) === 4, 'roster: the unlock survives a save/load round trip');
+  let prev = 0;
+  let monotone = true;
+  for (const w of [0, 11, 12, 15, 18, 21, 24, 27, 30, 30, 30]) {
+    const n = unlockedCount([rosterRun('turnstile', w)]);
+    if (n < prev) monotone = false;
+    prev = n;
+  }
+  check(monotone, 'roster: unlocks are monotonic in the highest survived wave');
+}
+
+{
+  // 7. The campaign offers exactly eight maps; the nine non-core maps stay in the level list for the
+  //    editor and the simulator but are not selectable in the campaign.
+  check(ROSTER.length === 8, 'roster: the campaign offers exactly eight maps');
+  check(LEVELS.length === 17, 'roster: all seventeen maps stay in the level list');
+  const rosterIds = new Set(ROSTER.map((e) => e.id));
+  const nonCore = LEVELS.filter((l) => !rosterIds.has(l.id));
+  check(nonCore.length === 9, 'roster: nine maps sit outside the campaign set');
+  check(nonCore.every((l) => rosterIndexForId(l.id) === -1),
+    'roster: the nine non-core maps are not in the campaign set');
+  check(nonCore.every((l) => mapFocusForId(l.id) === 0),
+    'roster: a non-core remembered id clamps to the first campaign card');
+}
+
+{
+  // 8. The daily runs on the highest unlocked map.
+  const fresh = defaultProfile();
+  check(dailyLevel(fresh).id === 'turnstile', 'roster: the daily runs on the first map for a fresh profile');
+  const mid = defaultProfile();
+  mid.runs.push(rosterRun('turnstile', 18));
+  check(dailyLevel(mid).id === 'switchyard', 'roster: the daily runs on the highest unlocked map');
+  const all = defaultProfile();
+  all.runs.push(rosterRun('turnstile', 30));
+  check(dailyLevel(all).id === 'trident', 'roster: surviving wave 30 unlocks every core map for the daily');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

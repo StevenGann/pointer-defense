@@ -184,7 +184,7 @@ export const help = {
   'help.tower-cannon.1': 'Cost {cost} · unlocks wave {unlock}.',
   'help.tower-cannon.2': 'Choose a branch at tier {branchTier}.',
   'help.tower-cannon.3': '- **{name}** — {cost}: a bigger splash.',
-  'help.tower-cannon.4': '- **{name}** — {cost}: lays a mine every {interval} s, arms in {arm} s, {cap} live cap, {damage} damage in a {blast} blast, expires in {expire} s.',
+  'help.tower-cannon.4': '- **{name}** — {cost}: lays a mine every {interval} s, arms in {arm} s, {cap} live cap, {damage} damage in a {blast} blast, expires in {expire} s. A mine goes off 60% of the time a normal enemy steps on it and always for a boss. A live mine blocks building on its tile.',
   'help.tower-cannon.5': 'A slow, heavy hitter with splash. Best where the maze doubles back, so the splash catches a cluster.',
 
   'help.tower-taser.1': 'Cost {cost} · unlocks wave {unlock}.',
@@ -201,9 +201,9 @@ export const help = {
 
   'help.tower-laser.1': 'Cost {cost} · unlocks wave {unlock}.',
   'help.tower-laser.2': 'Choose a branch at tier {branchTier}.',
-  'help.tower-laser.3': '- **{name}** — {cost}: pierces deeper, more damage.',
-  'help.tower-laser.4': '- **{name}** — {cost}: splits into three beams.',
-  'help.tower-laser.5': 'Pierces a straight line of enemies. Aim it down a corridor you deliberately left open.',
+  'help.tower-laser.3': '- **{name}** — {cost}: one heavier beam, half again the damage.',
+  'help.tower-laser.4': '- **{name}** — {cost}: a fan of three beams, each a third of the damage.',
+  'help.tower-laser.5': 'Charges up, then fires a beam that cuts through every enemy in a line out to its range. Aim it down a corridor you deliberately left open.',
 
   'help.tower-aa.1': 'Cost {cost} · unlocks wave {unlock}.',
   'help.tower-aa.2': 'Choose a branch at tier {branchTier}.',
