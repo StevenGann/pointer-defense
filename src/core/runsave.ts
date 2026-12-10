@@ -550,11 +550,13 @@ function parseTower(v: unknown): Tower | null {
   // never charged starts at 0.
   const charge = int(v.charge) ?? 0;
   const salvoCount = int(v.salvoCount);
+  // `shotCount` arrived with aim spread: older saves start at zero.
+  const shotCount = int(v.shotCount) ?? 0;
   const kills = int(v.kills);
   const earned = num(v.earned);
   const damageDealt = num(v.damageDealt);
   const targetMode = str(v.targetMode);
-  if (spent === null || auraDamage === null || auraRange === null || angle === null || cooldown === null || mineCooldown === null || salvoCount === null || kills === null || earned === null || damageDealt === null || targetMode === null) return null;
+  if (spent === null || auraDamage === null || auraRange === null || angle === null || cooldown === null || mineCooldown === null || salvoCount === null || shotCount === null || kills === null || earned === null || damageDealt === null || targetMode === null) return null;
   if (!TARGET_MODES.includes(targetMode as TargetMode)) return null;
   const hp = num(v.hp);
   const maxHp = num(v.maxHp);
@@ -580,7 +582,7 @@ function parseTower(v: unknown): Tower | null {
   if (hp === null || maxHp === null || empUntilTick === null || open === null || toggleReadyAt === null || repairReadyAt === null || repairStartHp === null || repairMissing === null || repairDurationTicks === null || cursorX === null || cursorY === null || cursorCooldown === null || cursorWanderSeed === null || cursorWanderAngle === null || cursorClickFx === null || cursorClickX === null || cursorClickY === null) return null;
   return {
     id, kind: kindRaw as TowerKind, col, row, placedTick, builtWave,
-    tier: tier as Tier, branch, spent, auraDamage, auraRange, angle, cooldown, charge, mineCooldown, salvoCount,
+    tier: tier as Tier, branch, spent, auraDamage, auraRange, angle, cooldown, charge, mineCooldown, salvoCount, shotCount,
     kills, earned, damageDealt, targetMode: targetMode as TargetMode,
     hp, maxHp, empUntilTick, open, toggleReadyAt, repairReadyAt, repairStartHp, repairMissing, repairDurationTicks,
     cursorX, cursorY, cursorTargetId, cursorRepairTowerId, cursorCooldown, cursorWanderSeed, cursorWanderAngle, cursorClickFx, cursorClickX, cursorClickY,

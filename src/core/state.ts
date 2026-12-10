@@ -3905,8 +3905,9 @@ function fireTowers(s: RunState): void {
     else if (st.spread > 0) {
       // The shot is thrown off by up to `spread` radians either way; it may miss entirely, or catch
       // whatever happened to be on the line.
-      const roll = rngNext(s.rng);
-      s.rng = roll.next;
+      // Derived from the tower and tick, never drawn from the run RNG: a shot must not shift the
+      // spawn lanes or the next wave's rolls.
+      const roll = rngNext(missileSeed(s.tick, t.id, t.shotCount++));
       fireShot(s, t, st, target, bearingTo(t, target) + (roll.value * 2 - 1) * st.spread, range, dmg);
     } else hitEnemy(s, t, st, target, dmg);
   }
@@ -4205,10 +4206,9 @@ function tickMines(s: RunState): void {
  * projectile is aimed where the enemy will be, but it is still fired by a machine that is not
  * perfectly still.
  */
-function jitterAim(s: RunState, ox: number, oy: number, px: number, py: number, spread: number): { x: number; y: number } {
+function jitterAim(s: RunState, t: Tower, ox: number, oy: number, px: number, py: number, spread: number): { x: number; y: number } {
   if (spread <= 0) return { x: px, y: py };
-  const roll = rngNext(s.rng);
-  s.rng = roll.next;
+  const roll = rngNext(missileSeed(s.tick, t.id, t.shotCount++));
   const a = (roll.value * 2 - 1) * spread;
   const dx = px - ox;
   const dy = py - oy;
@@ -4231,7 +4231,7 @@ function fireFlakShell(s: RunState, t: Tower, st: EffectiveStats, target: Enemy,
   const flightTicks = Math.max(1, Math.ceil(dist / (SHELL_SPEED / TICK_HZ)));
   const flightSec = flightTicks / TICK_HZ;
   const vel = enemyVelocity(target);
-  const aim = jitterAim(s, ox, oy, target.x + vel.vx * flightSec, target.y + vel.vy * flightSec, st.spread);
+  const aim = jitterAim(s, t, ox, oy, target.x + vel.vx * flightSec, target.y + vel.vy * flightSec, st.spread);
   const px = aim.x;
   const py = aim.y;
   s.projectiles.push({
@@ -4259,7 +4259,7 @@ function fireCannonShell(s: RunState, t: Tower, st: EffectiveStats, target: Enem
   const flightTicks = Math.max(1, Math.ceil(dist / (CANNON_SHELL_SPEED / TICK_HZ)));
   const flightSec = flightTicks / TICK_HZ;
   const vel = enemyVelocity(target);
-  const aim = jitterAim(s, ox, oy, target.x + vel.vx * flightSec, target.y + vel.vy * flightSec, st.spread);
+  const aim = jitterAim(s, t, ox, oy, target.x + vel.vx * flightSec, target.y + vel.vy * flightSec, st.spread);
   const px = aim.x;
   const py = aim.y;
   s.projectiles.push({

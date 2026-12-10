@@ -659,6 +659,8 @@ export interface Tower {
   mineCooldown: number;
   /** AA only: missile salvos fired so far, folded into the launch-direction seed. */
   salvoCount: number;
+  /** Shots fired, used to derive a per-shot aim roll without touching the run RNG. */
+  shotCount: number;
   /** Enemies this tower landed the killing blow on. */
   kills: number;
   /** Salvage this tower earned from those kills. */
@@ -723,6 +725,7 @@ export function createTower(id: number, kind: TowerKind, col: number, row: numbe
     charge: 0,
     mineCooldown: 0,
     salvoCount: 0,
+    shotCount: 0,
     kills: 0,
     earned: 0,
     damageDealt: 0,

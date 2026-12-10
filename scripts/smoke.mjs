@@ -568,7 +568,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   };
   const fixtureHash = nonFlyerFixture();
   // Re-baselined 2026-12-09: aim spread consumes the run RNG on every shot, which moves the trace.
-  check(fixtureHash === '3a8845406827cb8c319b9e552a6a274c1417a40c',
+  check(fixtureHash === '380abc42d01f9ae7bba100e1f90b7b8ba741909e',
     `flyer flight: a non-flyer fixture run matches the current build (${fixtureHash.slice(0, 10)})`);
 
   // 6. The same seed reproduces identical flyer flight; a different seed flies differently.
@@ -705,7 +705,7 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
     h ^= table.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  check((h >>> 0).toString(16) === '3f1440c2', `no-route levels unchanged (wave hash ${(h >>> 0).toString(16)})`);
+  check((h >>> 0).toString(16) === '5612bcc6', `no-route levels unchanged (wave hash ${(h >>> 0).toString(16)})`);
 }
 
 // --- 5h. Ground pathing tie-break (docs/PATHING-TIEBREAK.md §5) ---------------------------------
