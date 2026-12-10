@@ -31,9 +31,11 @@ seed 1, 2026-12-08. Same builder, same rules, so the differences are the terrain
 | ziggurat | 9 | |
 | moat | 8 | hardest |
 
-This is the first time the roster has had a measured order. The shipped order — corridor, dumbbell,
-open-field, turnstile, fork, ladder, moat … — has no relationship to it: turnstile is the easiest map
-in the game and ships fourth, moat is the hardest and ships seventh.
+This is the first time the roster has had a measured order. The campaign order now follows the
+curriculum in §The eight-map core rather than this table: the ladder measures how long a scripted
+builder survives the terrain, and the core is ordered by what each board teaches. The two agree at
+the ends (turnstile and open-field are the most forgiving boards; ladder is a late exam) and diverge
+in the middle, where the difference between wave 23 and wave 24 says nothing a player can feel.
 
 **Caveat:** the ladder is measured against a policy that dies around wave 18. The eight maps below
 wave 16 are separated by only a few waves each, and the ranking above the middle could move once the
@@ -43,15 +45,16 @@ simulated builder learns to reach wave 50. Re-measure before locking the gates.
 
 Easiest first, each with a job:
 
-1. **turnstile** — two routes, one board. Teaches that shape matters.
-2. **open-field** — open ground. Teaches free-form mazing with nothing to hide behind.
-3. **shelves** — long ground route, short air route. Teaches that flyers ignore the maze, and that
+1. **corridor** — chokes and parallel lanes. First board: one route that bends, so placement matters
+   before anything else does.
+2. **shelves** — long ground route, short air route. Teaches that flyers ignore the maze, and that
    anti-air belongs where the paths converge.
+3. **dumbbell** — two chambers joined; teaches splitting fire.
 4. **switchyard** — shutters and state. Teaches that a solved map can change again.
-5. **corridor** — chokes and parallel lanes.
-6. **dumbbell** — two chambers joined; teaches splitting fire.
-7. **ladder** — switchbacks; teaches upgrade timing over placement.
-8. **trident** — three approaches. The exam: everything at once.
+5. **turnstile** — two routes, one board. Teaches that shape is a lever you can pull mid-run.
+6. **open-field** — open ground. Teaches free-form mazing with nothing to hide behind.
+7. **trident** — three approaches. Splitting fire across three lanes while the maze is still yours.
+8. **ladder** — switchbacks; teaches upgrade timing over placement. The exam: everything at once.
 
 ## Gates
 

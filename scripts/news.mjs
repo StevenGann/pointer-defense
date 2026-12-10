@@ -57,6 +57,14 @@ function parseNews(text) {
       continue;
     }
 
+    // A continuation line (two or more leading spaces) wraps the bullet above it, so the source can
+    // stay readable at 100 columns without the panel showing a hard break.
+    if (/^ {2,}\S/.test(raw)) {
+      if (current === null || current.items.length === 0) fail(`continuation before any bullet at line ${lineNo}`);
+      current.items[current.items.length - 1] += ' ' + raw.trim();
+      continue;
+    }
+
     fail(`unsupported line at line ${lineNo}: "${raw.trim()}"`);
   }
   if (current !== null && current.items.length === 0) {

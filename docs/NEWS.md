@@ -1,5 +1,13 @@
 # News
 
+## 2026-12-10 — The campaign has a new order
+
+- The eight-map core now opens: The Corridor, The Shelves, Dumbbell, The Switchyard, Turnstile,
+  Open Field, The Trident, The Ladder.
+- Gates are unchanged — the next map still opens at waves 12, 15, 18, 21, 24, 27 and 30 — so the
+  pacing is the same; only which board meets you at each step has moved.
+- Corridor is the first board now, and Ladder is the last.
+
 ## 2026-12-10 — Minefields, lobbed shells, and imperfect aim
 
 - The Minesweeper is a minefield now. Mines hit for 60 instead of 18 and go off 60% of the time a normal enemy steps on one — always for a boss. The field grows with the tower: more mines, dropped further out.

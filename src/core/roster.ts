@@ -24,14 +24,14 @@ export interface RosterMap {
 
 /** The core campaign set, easiest first (docs/PROGRESSION.md §The eight-map core). */
 export const ROSTER: readonly RosterMap[] = [
-  { id: 'turnstile', gate: 0 },
-  { id: 'open-field', gate: 12 },
-  { id: 'shelves', gate: 15 },
+  { id: 'corridor', gate: 0 },
+  { id: 'shelves', gate: 12 },
+  { id: 'dumbbell', gate: 15 },
   { id: 'switchyard', gate: 18 },
-  { id: 'corridor', gate: 21 },
-  { id: 'dumbbell', gate: 24 },
-  { id: 'ladder', gate: 27 },
-  { id: 'trident', gate: 30 },
+  { id: 'turnstile', gate: 21 },
+  { id: 'open-field', gate: 24 },
+  { id: 'trident', gate: 27 },
+  { id: 'ladder', gate: 30 },
 ];
 
 /** The highest wave the player has survived on any map, from the run records alone. */

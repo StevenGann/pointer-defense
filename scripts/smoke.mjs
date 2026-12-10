@@ -12333,7 +12333,7 @@ function dailyState(date) {
   check(a.seed === b.seed && a.level.id === b.level.id, 'daily: a fixed date maps to a stable seed and map');
   check(a.seed !== c.seed, 'daily: the next date maps to a different seed');
   check(dailySeed('2026-11-20') === hashDaily('2026-11-20'), 'daily: the seed is hash(date)');
-  check(dailyLevel(profile).id === 'turnstile', 'daily: a fresh profile runs on the first campaign map');
+  check(dailyLevel(profile).id === 'corridor', 'daily: a fresh profile runs on the first campaign map');
   check(LEVELS.some((l) => l.id === a.level.id), 'daily: the seeded map is an authored level');
 }
 
@@ -15419,8 +15419,8 @@ function dailyState(date) {
     check(mapLevelAt(i) === rosterLevelAt(i), `selecting card ${i} starts ${rosterLevelAt(i).id}`);
   }
   check(mapFocusForId(null) === 0, 'a missing remembered id focuses the first card');
-  check(mapFocusForId('turnstile') === 0, 'a remembered id focuses its own card');
-  check(mapFocusForId('trident') === ROSTER.length - 1, 'the last campaign map focuses its own card');
+  check(mapFocusForId('corridor') === 0, 'a remembered id focuses its own card');
+  check(mapFocusForId('ladder') === ROSTER.length - 1, 'the last campaign map focuses its own card');
   check(mapFocusForId('fork') === 0, 'a non-campaign map is not selectable (clamps to the first card)');
   check(mapFocusForId('bogus') === 0, 'a stale remembered id clamps to the first card');
 
@@ -16795,7 +16795,7 @@ function rosterRun(mapId, clearedWaves, wave = clearedWaves) {
   // 1. The campaign is the eight core maps in curriculum order, each with the gate that opens it.
   check(ROSTER.length === 8, 'roster: the campaign holds the eight core maps');
   check(
-    ROSTER.map((e) => e.id).join(',') === 'turnstile,open-field,shelves,switchyard,corridor,dumbbell,ladder,trident',
+    ROSTER.map((e) => e.id).join(',') === 'corridor,shelves,dumbbell,switchyard,turnstile,open-field,trident,ladder',
     'roster: the core maps run in curriculum order',
   );
   check(
@@ -16804,7 +16804,7 @@ function rosterRun(mapId, clearedWaves, wave = clearedWaves) {
   );
   check(rosterGateAt(0) === 0 && rosterGateAt(1) === 12 && rosterGateAt(7) === 30,
     'roster: rosterGateAt reads the gate per index');
-  check(rosterIndexForId('turnstile') === 0 && rosterIndexForId('trident') === 7,
+  check(rosterIndexForId('corridor') === 0 && rosterIndexForId('ladder') === 7,
     'roster: rosterIndexForId resolves campaign ids');
 }
 
@@ -16876,13 +16876,13 @@ function rosterRun(mapId, clearedWaves, wave = clearedWaves) {
 {
   // 8. The daily runs on the highest unlocked map.
   const fresh = defaultProfile();
-  check(dailyLevel(fresh).id === 'turnstile', 'roster: the daily runs on the first map for a fresh profile');
+  check(dailyLevel(fresh).id === 'corridor', 'roster: the daily runs on the first map for a fresh profile');
   const mid = defaultProfile();
   mid.runs.push(rosterRun('turnstile', 18));
   check(dailyLevel(mid).id === 'switchyard', 'roster: the daily runs on the highest unlocked map');
   const all = defaultProfile();
   all.runs.push(rosterRun('turnstile', 30));
-  check(dailyLevel(all).id === 'trident', 'roster: surviving wave 30 unlocks every core map for the daily');
+  check(dailyLevel(all).id === 'ladder', 'roster: surviving wave 30 unlocks every core map for the daily');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

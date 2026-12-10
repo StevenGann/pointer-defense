@@ -25,7 +25,9 @@ Rules:
 - `# News` is the document title and is ignored by the parser.
 - Each `## <date> — <title>` starts an entry. The separator is ` — ` (space, em dash U+2014, space).
   `date` is `YYYY-MM-DD`; `title` is free text.
-- `- ` lines are the entry's bullets. Blank lines are ignored. Nothing else is supported.
+- `- ` lines are the entry's bullets. A line indented by two or more spaces continues the bullet
+  above it, so the source can wrap at a readable width. Blank lines are ignored. Nothing else is
+  supported.
 - **Newest entry first.** The panel shows them in file order.
 
 The file is English-only. It is a changelog, not UI copy, and it is not translated.
