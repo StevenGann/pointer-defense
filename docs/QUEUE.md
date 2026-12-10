@@ -58,6 +58,14 @@ merged branches deleted, leaving `main` plus one spare detached checkout.
 
 ## Shipped recently
 
+- **Tower identity pass** (`ed43df1`) — the minefield, the lobbed mortar, imperfect aim and the
+  airburst flak, all described in `docs/TOWER-REVIEW.md`: mines hit for 60 and detonate 60% of the
+  time (always on a boss) with a tier-scaled field that blocks building on its own tiles; Cannon
+  shells drop to 8 tiles/s and are drawn on a faked 2.5D arc; Gun/Cannon/AA carry an aim error that
+  can miss outright while the Marksman stays exact; Flak splashes 1.6 tiles against flyers only. The
+  aim roll is derived from `missileSeed(tick, tower, shotCount)` so combat no longer perturbs the
+  spawn RNG.
+
 - **Themes, phase 2a** (`6a6f4de`) — each theme now draws its own chrome: bevel for 95/XP/7, box
   drawing for DOS, one-pixel rules and a pinstriped title bar for System 7. Fonts and the nine chrome
   metrics are theme-mutable, one shared checkbox replaces three, and smoke fails on any module-level

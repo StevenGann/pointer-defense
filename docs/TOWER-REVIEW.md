@@ -328,7 +328,10 @@ is thrown off by up to that much either way; it can miss entirely. **The Marksma
 it is the one exactly-accurate tower, which is what "Marksman" should mean. Beams are unaffected:
 light does not drift.
 
-A missed hitscan shot still consumes the run RNG, so all recorded traces were re-baselined.
+A missed hitscan shot draws its roll from `missileSeed(tick, tower, shotCount)`, not from the run
+RNG: accuracy must not reshuffle spawn lanes or build order. The projectile paths use the same
+derivation. (The first cut drew from `s.rng` and did exactly that — the flyer fixture hash moved, and
+half the map deltas turned out to be reshuffled lanes rather than balance.)
 
 ### Flak — an airburst (2026-12-09)
 
