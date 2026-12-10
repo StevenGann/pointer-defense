@@ -162,7 +162,7 @@ export const help: Catalogue = {
   'help.tower-cannon.1': 'Coste {cost} · se desbloquea en la oleada {unlock}.',
   'help.tower-cannon.2': 'Elige una rama en el rango {branchTier}.',
   'help.tower-cannon.3': '- **{name}** — {cost}: un área más grande.',
-  'help.tower-cannon.4': '- **{name}** — {cost}: coloca una mina cada {interval} s, se arma en {arm} s, {cap} activas como máximo, {damage} de daño en una explosión de {blast}, caduca en {expire} s.',
+  'help.tower-cannon.4': '- **{name}** — {cost}: coloca una mina cada {interval} s, se arma en {arm} s, {cap} activas como máximo, {damage} de daño en una explosión de {blast}, caduca en {expire} s. Una mina estalla el 60% de las veces que un enemigo normal la pisa, y siempre con un jefe. Una mina activa impide construir en su casilla.',
   'help.tower-cannon.5': 'Un golpeador lento y pesado con área. Ideal donde el laberinto da la vuelta, para que el área alcance a un grupo.',
 
   'help.tower-taser.1': 'Coste {cost} · se desbloquea en la oleada {unlock}.',

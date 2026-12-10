@@ -163,7 +163,7 @@ export const help: Catalogue = {
   'help.tower-cannon.1': 'עלות {cost} · נפתח בגל {unlock}.',
   'help.tower-cannon.2': 'בחר ענף בדרגה {branchTier}.',
   'help.tower-cannon.3': '- **{name}** — {cost}: התזה גדולה יותר.',
-  'help.tower-cannon.4': '- **{name}** — {cost}: מניח מוקש כל {interval} שניות, מתחמש תוך {arm} שניות, תקרה של {cap} פעילים, {damage} נזק בפיצוץ של {blast} משבצות, פוקע תוך {expire} שניות.',
+  'help.tower-cannon.4': '- **{name}** — {cost}: מניח מוקש כל {interval} שניות, מתחמש תוך {arm} שניות, תקרה של {cap} פעילים, {damage} נזק בפיצוץ של {blast} משבצות, פוקע תוך {expire} שניות. מוקש מתפוצץ ב-60% מהמקרים כשרגלי רגיל דורך עליו, ותמיד על בוס. מוקש פעיל חוסם בנייה במשבצת שלו.',
   'help.tower-cannon.5': 'פוגע איטי וכבד עם התזה. הכי טוב במקום שבו המבוך חוזר על עקבותיו, כך שההתזה תופסת צבר.',
 
   'help.tower-taser.1': 'עלות {cost} · נפתח בגל {unlock}.',
