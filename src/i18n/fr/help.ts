@@ -164,7 +164,7 @@ export const help: Catalogue = {
   'help.tower-cannon.1': 'Coût {cost} · se débloque à la vague {unlock}.',
   'help.tower-cannon.2': 'Choisissez une branche au palier {branchTier}.',
   'help.tower-cannon.3': '- **{name}** — {cost}\u00A0: une zone plus grande.',
-  'help.tower-cannon.4': '- **{name}** — {cost}\u00A0: pose une mine toutes les {interval} s, armée en {arm} s, {cap} mines actives max, {damage} dégâts dans une explosion de {blast}, expire en {expire} s.',
+  'help.tower-cannon.4': '- **{name}** — {cost}\u00A0: pose une mine toutes les {interval} s, armée en {arm} s, {cap} mines actives max, {damage} dégâts dans une explosion de {blast}, expire en {expire} s. Une mine explose 60\u00A0% du temps quand un ennemi normal marche dessus, et toujours pour un boss. Une mine active bloque la construction sur sa case.',
   'help.tower-cannon.5': 'Un tireur lent et lourd avec une zone de dégâts. Idéal là où le labyrinthe fait demi-tour, pour que la zone attrape un groupe.',
 
   'help.tower-taser.1': 'Coût {cost} · se débloque à la vague {unlock}.',
