@@ -61,7 +61,7 @@ import { FLYER_OFF_KIND_DAMAGE,
   rebuildField,
   wreckMarkedTowerIds,
 } from '../src/core/state.ts';
-import { TOWER_STATS, TOWER_KINDS, TOWER_UNLOCK_WAVE, towerUnlockWave, isTowerUnlocked, effectiveStats, upgradeCost, createTower, sellValue, wallMaxHp, wallBlocksFlyers, isGateLocked, isToggleGate, isRepairing, isOffline, isEmpDisabled, isDown, hasBranches, recomputeAuras, repairCost, repairDurationTicks, TOGGLE_LOCK_TICKS, CURSOR_REPAIR_THRESHOLD, cursorRadius, cursorClickRate, cursorClickIntervalTicks, cursorClickDamageFactor, isFullyUpgraded, repairHealingCount, repairHealTargets, isMinesweeper, isMortar, MINE_INTERVAL_TICKS, MINE_ARM_TICKS, MINE_EXPIRE_TICKS, MINE_LIVE_CAP, MINE_DAMAGE, MINE_BLAST_RADIUS, CURSOR_CLICK_DAMAGE_FACTOR, repairHealRate, repairRadius, MAX_TIER, TIERS, kindMaxTier, COMBAT_KINDS, BRANCH_TIER } from '../src/core/towers.ts';
+import { TOWER_STATS, TOWER_KINDS, TOWER_UNLOCK_WAVE, towerUnlockWave, isTowerUnlocked, effectiveStats, upgradeCost, createTower, sellValue, wallMaxHp, wallBlocksFlyers, isGateLocked, isToggleGate, isRepairing, isOffline, isEmpDisabled, isDown, hasBranches, recomputeAuras, repairCost, repairDurationTicks, TOGGLE_LOCK_TICKS, CURSOR_REPAIR_THRESHOLD, cursorRadius, cursorClickRate, cursorClickIntervalTicks, cursorClickDamageFactor, isFullyUpgraded, repairHealingCount, repairHealTargets, isMinesweeper, isMortar, MINE_INTERVAL_TICKS, MINE_ARM_TICKS, MINE_EXPIRE_TICKS, MINE_LIVE_CAP, MINE_DAMAGE, MINE_BLAST_RADIUS, CURSOR_CLICK_DAMAGE_FACTOR, repairHealRate, repairRadius, MAX_TIER, TIERS, kindMaxTier, COMBAT_KINDS, BRANCH_TIER, LASER_CHARGE_TICKS } from '../src/core/towers.ts';
 import { killReward, waveClearBonus } from '../src/core/economy.ts';
 import { AA_HOLD_CAP, AA_HOLD_WINDOW, AA_MIN_CLUSTER, buildSynergyLayout, leads, spotterGrant, SPOTTER_CAP, SYNERGIES, SYNERGY_HALO_CELLS, SYNERGY_HALO_AA_CELLS, synergyHaloCells, CHILL_SLOW_FACTOR, CHILL_SLOW_TICKS, SHATTER_BURST_DELAY_TICKS, SHATTER_BURST_SPLASH, SHATTER_BURST_DAMAGE_MULT, BUTTRESS_GROUP_CAP, isBulwark } from '../src/core/synergy.ts';
 import { formatNumber } from '../src/core/format.ts';
@@ -1182,25 +1182,56 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   s.economy.salvage = 10000;
   placeTower(s, 'laser', 5, 5);
   s.phase = 'wave';
-  // Enemies sit in a vertical line north of the laser, so its barrel (which starts facing north)
-  // is already lined up and the single tick is about piercing, not traversal.
+  // Enemies sit still in a vertical line north of the laser, so its barrel (which starts facing
+  // north) is already lined up and the test is about the line, not about traversal or drift.
   const spawn = (id, y, dist) => {
-    const e = createEnemy(id, 'grunt', 1, SPAWN, EXIT);
-    e.x = 5.5;
-    e.y = y;
-    e.prevX = 5.5;
-    e.prevY = y;
-    e.col = 5;
-    e.row = Math.floor(y);
+    const e = stationary(id, 'grunt', 1, 5.5, y);
     e.dist = dist;
-    e.targetCol = -1;
-    e.targetRow = -1;
     return e;
   };
   s.enemies.push(spawn(1, 4.5, 1), spawn(2, 3.5, 2), spawn(3, 2.5, 3));
-  tick(s);
+  // A laser charges: hold the line-up for the full charge window before the beam releases.
+  for (let i = 0; i < 40 && s.enemies.every((e) => e.hp === e.maxHp); i++) tick(s);
   const hurt = s.enemies.filter((e) => e.hp < e.maxHp).length;
   check(hurt >= 2, `laser damaged ${hurt} enemies in a line (expected >= 2)`);
+}
+
+// --- 9a. A laser charges before it fires, and Prism fans the beam ------------------------------
+{
+  const s = allUnlocked();
+  s.economy.salvage = 10000;
+  placeTower(s, 'laser', 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const e = stationary(1, 'grunt', 1, 5.5, 3.5);
+  e.hp = e.maxHp = 1e6;
+  s.enemies.push(e);
+  const before = s.tick;
+  for (let i = 0; i < 40 && e.hp === e.maxHp; i++) tick(s);
+  const waited = s.tick - before;
+  check(waited >= LASER_CHARGE_TICKS, `the laser held its charge ${waited} ticks before firing`);
+}
+{
+  const s = allUnlocked();
+  s.economy.salvage = 100000;
+  placeTower(s, 'laser', 5, 5);
+  upgradeTower(s, 5, 5);
+  chooseBranch(s, 5, 5, 'B'); // Prism
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  // Three enemies spread across an arc in front of the tower: a single line would catch one.
+  for (const [id, x] of [[1, 5.5], [2, 5.15], [3, 5.85]]) {
+    const e = stationary(id, 'grunt', 1, x, 3.2);
+    e.hp = e.maxHp = 1e6;
+    s.enemies.push(e);
+  }
+  for (let i = 0; i < 60 && s.enemies.every((e) => e.hp === e.maxHp); i++) tick(s);
+  const hurt = s.enemies.filter((e) => e.hp < e.maxHp).length;
+  check(hurt >= 2, `Prism fanned the beam across ${hurt} enemies`);
+  const prism = towerAt(s, 5, 5);
+  const st = effectiveStats(prism);
+  check(Math.abs(st.beamDamage - 1 / 3) < 1e-9 && st.beams === 3,
+    `Prism divides its damage across ${st.beams} lines (${st.beamDamage.toFixed(3)})`);
 }
 
 // --- 9b. Turret traverse: a traversing barrel waits to line up; instant towers do not ----------
@@ -3691,7 +3722,7 @@ function chokeWalls(gaps) {
   back.dist = 5;
   back.hp = 500;
   s.enemies.push(front, back);
-  tick(s);
+  for (let i = 0; i < 40 && front.hp === front.maxHp; i++) tick(s);
   check(front.hp === front.maxHp - 11, `laser locked to 'first' hits the leading enemy (front hp ${front.hp})`);
   check(back.hp === 500, `the stronger, nearer enemy is untouched (back hp ${back.hp})`);
 }
@@ -6827,7 +6858,7 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
     e.shieldsRemaining = 0;
     e.maxShield = 0;
     s.enemies.push(e);
-    tick(s);
+    for (let i = 0; i < 40 && e.hp === e.maxHp; i++) tick(s);
     return e.maxHp - e.hp;
   };
   const gruntDrop = drop('grunt');
@@ -7998,7 +8029,7 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
     s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
     const e = stationary(1, kind, 30, 5.5, 4.5);
     s.enemies.push(e);
-    tick(s);
+    for (let i = 0; i < 40 && e.hp === e.maxHp; i++) tick(s);
     return e.maxHp - e.hp;
   };
   check(drop('flyer-boss') > 0, `AA damages a Carrier (${drop('flyer-boss')})`);
@@ -8037,7 +8068,7 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
     s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
     const e = stationary(1, kind, 36, 5.5, 4.5);
     s.enemies.push(e);
-    tick(s);
+    for (let i = 0; i < 40 && e.hp === e.maxHp; i++) tick(s);
     return e.maxHp - e.hp;
   };
   check(drop('armoured') === 3, `a laser deals 3 to an armoured (${drop('armoured')})`);
@@ -11356,7 +11387,7 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
   // 5. Cannon Mortar and AA Flak intervals are unchanged: the linear rule stays for multipliers >= 1.
   const linear = (mul, strength) => 1 + (mul - 1) * strength;
   const mortarMul = 1.33;
-  const flakMul = 0.9 / 0.55;
+  const flakMul = 1.2; // Flak trades rate for area; the old 0.9/0.55 lost raw damage too
   for (const tier of [3, 4, 5]) {
     const strength = 1 + 0.5 * (tier - 3);
     const mortar = createTower(1, 'cannon', 0, 0);
@@ -11419,9 +11450,9 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
     ['gun', 'A', 9.75, 66],
     ['gun', 'B', 1.75, 3.75],
     ['cannon', 'A', 12.5, 159.36],
-    ['taser', 'B', 1.25, 7],
+    ['taser', 'B', 1.5625, 7],
     ['laser', 'A', 27.5, 48],
-    ['aa', 'A', 4.75, 75],
+    ['aa', 'A', 4.75, 46.2],
   ];
   for (const [kind, branch, dmg, interval] of cases) {
     const st = atT5(kind, branch);
@@ -13894,7 +13925,7 @@ function dailyState(date) {
   tick(s); // both fire as one volley
   check(s.projectiles.filter((p) => p.kind === 'missile').length === 4, 'the Missile AA launched its salvo');
   check(s.projectiles.filter((p) => p.kind === 'shell').length === 1, 'the Flak launched its shell in the same volley');
-  check(missileTower.cooldown === 32 && flak.cooldown === 53, 'Missile and Flak both fired on one tick');
+  check(missileTower.cooldown === 32 && flak.cooldown === 39, 'Missile and Flak both fired on one tick');
   const towerDist = Math.hypot(far.x - (missileTower.col + 0.5), far.y - (missileTower.row + 0.5));
   check(towerDist > effectiveStats(missileTower).range, `the far flyer is beyond the AA's range (${towerDist.toFixed(1)})`);
   near.dead = true;
@@ -14506,7 +14537,8 @@ function dailyState(date) {
       'the restored run lands its shell too');
   }
 
-  // The Flak branch is byte-identical to the pre-change build.
+  // The Flak branch is locked to its current output. Recomputed 2026-12-09 when Flak's interval
+  // multiplier moved from 0.9/0.55 to 1.2 (docs/TOWER-REVIEW.md: AA).
   {
     const flakHash = () => {
       const s = allUnlocked();
@@ -14535,7 +14567,7 @@ function dailyState(date) {
       return createHash('sha1').update(buf.join(';')).digest('hex');
     };
     const h = flakHash();
-    check(h === '03d4b93e8f59f0a5c278f7ab538adea19fee8a11', `the Flak branch is byte-identical to the pre-change build (${h.slice(0, 10)})`);
+    check(h === 'ad6dec792460ed39ed8e7f66ab63246be3c95c32', `the Flak branch matches the current build (${h.slice(0, 10)})`);
   }
 }
 

@@ -3232,7 +3232,7 @@ function applySlow(s: RunState, e: Enemy, factor: number, ticks: number): void {
 
 /** Deal one tower hit. Returns whether the enemy died, so a shot can tally its own kill count. */
 function hitEnemy(s: RunState, t: Tower, st: EffectiveStats, e: Enemy, dmg: number): boolean {
-  damageEnemy(s, e, perEnemyDamage(st, e, dmg, t.kind), 'tower', st.ignoresArmour, t);
+  damageEnemy(s, e, perEnemyDamage(st, e, dmg, t.kind), 'tower', st.ignoresArmour, t, false, false, false, st.armourPierce);
   if (st.slowFactor < 1 && st.slowTicks > 0 && !e.dead) applySlow(s, e, st.slowFactor, st.slowTicks);
   // Chill (docs/SYNERGIES-BATCH-2.md §1): an AA beside a Frost slows every flyer it hits. The slow
   // is fixed (0.6 for 60 ticks), applied through the existing `applySlow` so two Frosts never stack.
@@ -3313,6 +3313,34 @@ function fireChain(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, dmg
     prev = next;
   }
   if (t.kind === 'taser' && kills > s.maxChainKills) s.maxChainKills = kills;
+}
+
+/** Half-width (tiles) of a beam line: enemies whose centre lies this close take the hit. */
+const BEAM_HALF_WIDTH = 0.35;
+
+/**
+ * A beam line. Every enemy within `BEAM_HALF_WIDTH` of the segment from the tower, through its aim,
+ * out to the tower's full range takes the hit — the beam does not stop at the first enemy, and it
+ * is not capped by a pierce count. That is what makes a Laser a lane weapon rather than a slow Gun.
+ * Returns the number of kills it landed (the view records the best beam).
+ */
+function fireLine(s: RunState, t: Tower, st: EffectiveStats, angle: number, dmg: number): number {
+  const ox = t.col + 0.5;
+  const oy = t.row + 0.5;
+  const ex = ox + Math.sin(angle) * st.range;
+  const ey = oy - Math.cos(angle) * st.range;
+  const hits: Enemy[] = [];
+  for (const e of s.enemies) {
+    if (!towerCanHurt(s, e)) continue;
+    if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
+    if (distanceToSegment(e.x, e.y, ox, oy, ex, ey) > BEAM_HALF_WIDTH) continue;
+    hits.push(e);
+  }
+  hits.sort((a, b) => dist2(a, ox, oy) - dist2(b, ox, oy));
+  let kills = 0;
+  for (const h of hits) if (hitEnemy(s, t, st, h, dmg)) kills++;
+  if (t.kind === 'laser' && kills > s.maxBeamKills) s.maxBeamKills = kills;
+  return kills;
 }
 
 function fireBeam(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, dmg: number): void {
@@ -3720,10 +3748,12 @@ function fireTowers(s: RunState): void {
     }
 
     // Pick the target(s) exactly as before, so targeting priorities are unchanged by traverse.
+    // A Prism fan aims at one target and spreads from there; only a multi-barrel tower that fires
+    // at several targets at once uses `acquireTargets`.
     const targets =
       overrideTarget !== undefined
         ? [overrideTarget]
-        : st.beams > 1
+        : st.beams > 1 && st.beamMode !== 'fan'
           ? acquireTargets(s, t, st, range, st.beams)
           : ((): Enemy[] => {
               // Interlock: a Taser borrows its adjacent Laser's target when it has one (§2).
@@ -3742,10 +3772,42 @@ function fireTowers(s: RunState): void {
       continue;
     }
 
-    if (targets.length === 0) continue;
+    if (targets.length === 0) {
+      t.charge = 0; // losing the target drops the charge
+      continue;
+    }
 
     // Line the barrel up first; if it still has to turn, hold fire until a later tick.
     if (!aimToward(t, bearingTo(t, targets[0]), st.turnRate)) continue;
+
+    // A beam weapon charges: it must hold its aim on the target for `chargeTicks` before the shot
+    // releases. The charge is part of the cycle, so the cadence is interval + charge.
+    if (st.chargeTicks > 0) {
+      t.charge = (t.charge ?? 0) + 1;
+      if (t.charge < st.chargeTicks) continue;
+    }
+    t.charge = 0;
+
+    // Prism: a fan of lines at arrayed angles, each dealing its share of the damage.
+    if (st.beamMode === 'fan') {
+      t.cooldown = towerIntervalTicks(s, st.fireInterval) - 1;
+      const ox = t.col + 0.5;
+      const oy = t.row + 0.5;
+      const base = bearingTo(t, targets[0]);
+      const n = Math.max(1, st.beams);
+      for (let i = 0; i < n; i++) {
+        const a = base + (i - (n - 1) / 2) * st.beamSpread;
+        s.events.push({
+          type: 'shot',
+          towerId: t.id,
+          x: ox + Math.sin(a) * st.range,
+          y: oy - Math.cos(a) * st.range,
+          splash: 0,
+        });
+        fireLine(s, t, st, a, dmg * st.beamDamage);
+      }
+      continue;
+    }
 
     if (st.beams > 1) {
       t.cooldown = towerIntervalTicks(s, st.fireInterval) - 1;
@@ -3773,6 +3835,19 @@ function fireTowers(s: RunState): void {
     // The Cannon fires a real shell now: damage lands when the shell lands, not at fire time.
     if (t.kind === 'cannon') {
       fireCannonShell(s, t, st, target, dmg);
+      continue;
+    }
+
+    if (st.beamMode === 'line') {
+      const a = bearingTo(t, target);
+      s.events.push({
+        type: 'shot',
+        towerId: t.id,
+        x: t.col + 0.5 + Math.sin(a) * st.range,
+        y: t.row + 0.5 - Math.cos(a) * st.range,
+        splash: 0,
+      });
+      fireLine(s, t, st, a, dmg);
       continue;
     }
 
@@ -4362,6 +4437,7 @@ function damageEnemy(
   weak = false,
   crit = false,
   marked = false,
+  armourPierce = 0,
 ): void {
   if (e.dead || amount <= 0) return;
   if (source === 'tower') e.towerDamaged = true;
@@ -4389,7 +4465,10 @@ function damageEnemy(
     // The floor exists so armour never makes a hit literally zero. It is `min(1, dmg)` rather than a flat
     // 1 so a hit that was already reduced below 1 - a non-AA tower chipping a flyer - stays reduced.
     if (!ignoresArmour) {
-      dmg = Math.max(Math.min(1, dmg), dmg - ENEMY_STATS[e.kind].armour - ENEMY_STATS[e.kind].plating);
+      // Armour pierce comes off the armour before the subtraction, never below zero. Plating is the
+      // Dreadnought's own and is not pierced.
+      const armour = Math.max(0, ENEMY_STATS[e.kind].armour - armourPierce);
+      dmg = Math.max(Math.min(1, dmg), dmg - armour - ENEMY_STATS[e.kind].plating);
     }
   }
   if (dmg <= 0) return;

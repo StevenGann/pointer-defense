@@ -530,7 +530,13 @@ function combatValue(kind: TowerKind, tier: number, branch: Branch | null): numb
   if (st.pierce > 0) targets = Math.max(targets, 1 + st.pierce * 0.5);
   if (st.beams > 1) targets = Math.max(targets, st.beams * st.beamDamage);
   if (st.chainCount > 0) targets = Math.max(targets, 1 + st.chainCount * st.chainDamage);
-  return ((st.damage * targets) / st.fireInterval) * (1 + st.range / 8);
+  // A beam line is worth roughly two and a half enemies (a lane is rarely a single file), and a fan
+  // spreads that across its angles. The cycle includes the charge, or a charged weapon would look
+  // faster than it fires.
+  if (st.beamMode === 'line') targets = Math.max(targets, 2.5);
+  if (st.beamMode === 'fan') targets = Math.max(targets, st.beams * st.beamDamage * 3);
+  const cycle = st.fireInterval + st.chargeTicks;
+  return ((st.damage * targets) / cycle) * (1 + st.range / 8);
 }
 
 /** The branch choices worth considering for a kind; C exists only for walls/cursors (never here). */

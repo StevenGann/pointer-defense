@@ -278,6 +278,32 @@ taxes the player who does. The game does not get easier, which is the right outc
 `supportTier` is set. Any future balance work on Frost, Beacon or Repair must set it or the result
 will be a false negative.
 
+## Weapon mechanics, not weapon stats
+
+The review above fixed numbers. It did not fix a sameness: the Laser, the Cannon and the Flak were
+all "a Gun with a modifier". These entries rebuild the mechanics themselves.
+
+### Laser — line, charge, prism (2026-12-09)
+
+The Laser is now three things a Gun is not.
+
+- **It charges.** It must hold its aim on a target for 0.4 s before the beam releases. The cycle is
+  interval + charge (1.2 s at tier 1), so its single-target DPS is a third lower than a Gun's — the
+  charge is what buys the line.
+- **The beam is a line, not a shot.** It runs from the tower, through the aimed enemy, out to the
+  tower's full range, and every enemy within 0.35 tiles of that segment takes the damage. It does
+  not stop at the target and it is not capped by a pierce count. A Laser down a corridor is a
+  corridor-wide weapon.
+- **Prism fans it.** Branch B refracts the beam into three lines at ±10°, each dealing a third of
+  the damage. It trades depth for breadth: Focus cuts one lane harder, Prism covers an arc.
+- **Focus stays a line.** Branch A is +50% damage on the same charged line — the answer to a
+  single-file lane, not a second flavour of Gun.
+
+Implementation: `beamMode` (`'none' | 'line' | 'fan'`), `beamSpread` and `chargeTicks` on
+`EffectiveStats`; `fireLine` in `state.ts` replaces the segment-to-target beam; the Prism path
+pushes one shot event per line. The tower gains a `charge` field, restored with a default of 0 so
+older saves load.
+
 ## What this review does not cover
 
 - Whether the *enemy* side needs changes to make towers matter (armoured density, shielded cadence).

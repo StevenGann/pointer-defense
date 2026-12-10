@@ -201,9 +201,9 @@ export const help = {
 
   'help.tower-laser.1': 'Cost {cost} · unlocks wave {unlock}.',
   'help.tower-laser.2': 'Choose a branch at tier {branchTier}.',
-  'help.tower-laser.3': '- **{name}** — {cost}: pierces deeper, more damage.',
-  'help.tower-laser.4': '- **{name}** — {cost}: splits into three beams.',
-  'help.tower-laser.5': 'Pierces a straight line of enemies. Aim it down a corridor you deliberately left open.',
+  'help.tower-laser.3': '- **{name}** — {cost}: one heavier beam, half again the damage.',
+  'help.tower-laser.4': '- **{name}** — {cost}: a fan of three beams, each a third of the damage.',
+  'help.tower-laser.5': 'Charges up, then fires a beam that cuts through every enemy in a line out to its range. Aim it down a corridor you deliberately left open.',
 
   'help.tower-aa.1': 'Cost {cost} · unlocks wave {unlock}.',
   'help.tower-aa.2': 'Choose a branch at tier {branchTier}.',

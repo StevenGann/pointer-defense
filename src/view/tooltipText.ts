@@ -323,7 +323,10 @@ export function towerTooltipLines(
   const damage = st.damage * tower.auraDamage;
   const range = st.range + tower.auraRange;
   const firing = st.fireInterval > 0;
-  const rate = firing ? TICK_HZ / st.fireInterval : 0;
+  // A charged beam's true cadence includes the charge: quoting interval-only would overstate its
+  // rate by a third.
+  const cycle = st.fireInterval + st.chargeTicks;
+  const rate = firing ? TICK_HZ / cycle : 0;
   const dps = firing ? damage * rate : 0;
   const lines = [
     name,
