@@ -304,6 +304,38 @@ Implementation: `beamMode` (`'none' | 'line' | 'fan'`), `beamSpread` and `charge
 pushes one shot event per line. The tower gains a `charge` field, restored with a default of 0 so
 older saves load.
 
+### Minesweeper — a minefield, not a slow gun (2026-12-09)
+
+- **Mines hit for 60**, up from 18. A grunt has 20 HP; a mine is now a real event.
+- **They are unreliable.** A normal enemy that steps on a mine sets it off 60% of the time. It rolls
+  once per visit, and walking out of the trigger radius clears the roll so the next pass rolls
+  again. **A boss always sets it off.**
+- **The field grows with the tower.** Live cap is 6 + 2 per tier above 3; drop range is 3 + 0.75
+  tiles per tier above 3. A deep Minesweeper covers a lane, not a tile.
+- **A live mine owns its tile.** Nothing can be built on a mined square until it detonates: that is
+  the trade for covering ground with damage that costs 2 salvage a wall but denies placement.
+
+### Mortar — a lobbed shell (2026-12-09)
+
+Cannon shells fly at 8 tiles/s instead of 14, and the view draws them on a faked 2.5D arc: the
+sprite swells to its apex at the midpoint of the flight and settles back to its landing size. The
+shell is still aimed at the target's predicted position, and its splash lands on impact.
+
+### Aim is not perfect (2026-12-09)
+
+Every non-homing weapon now has an aim error, in radians: Gun 0.06, Cannon 0.05, AA 0.035. A shot
+is thrown off by up to that much either way; it can miss entirely. **The Marksman's spread is 0** —
+it is the one exactly-accurate tower, which is what "Marksman" should mean. Beams are unaffected:
+light does not drift.
+
+A missed hitscan shot still consumes the run RNG, so all recorded traces were re-baselined.
+
+### Flak — an airburst (2026-12-09)
+
+Flak splash is 1.6 tiles and damages **flyers only**. It is an anti-air burst: a ground unit
+standing inside the radius takes nothing. That is what makes it the flyer-swarm answer rather than a
+slow AA gun.
+
 ## What this review does not cover
 
 - Whether the *enemy* side needs changes to make towers matter (armoured density, shielded cadence).

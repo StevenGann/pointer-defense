@@ -658,7 +658,11 @@ function parseProjectile(v: unknown): Projectile | null {
   const lifetime = int(v.lifetime);
   if (id === null || kind === null || x === null || y === null || vx === null || vy === null || towerId === null || damage === null || lifetime === null) return null;
   if (!PROJECTILE_KINDS.includes(kind as Projectile['kind'])) return null;
-  return { id, kind: kind as Projectile['kind'], x, y, vx, vy, targetId, towerId, damage, lifetime };
+  // `totalLifetime` and `arc` are newer than the save format: a restored projectile falls back to
+  // its current lifetime and a straight path.
+  const totalLifetime = int(v.totalLifetime) ?? lifetime;
+  const arc = v.arc === true;
+  return { id, kind: kind as Projectile['kind'], x, y, vx, vy, targetId, towerId, damage, lifetime, totalLifetime, arc };
 }
 
 function parseMine(v: unknown): Mine | null {
@@ -671,7 +675,9 @@ function parseMine(v: unknown): Mine | null {
   const armedAtTick = int(v.armedAtTick);
   const expiresTick = int(v.expiresTick);
   if (id === null || towerId === null || x === null || y === null || placedTick === null || armedAtTick === null || expiresTick === null) return null;
-  return { id, towerId, x, y, placedTick, armedAtTick, expiresTick };
+  // `failedIds` is newer than the save format: an older mine simply has none.
+  const failedIds = Array.isArray(v.failedIds) ? v.failedIds.filter((n) => typeof n === 'number') as number[] : [];
+  return { id, towerId, x, y, placedTick, armedAtTick, expiresTick, failedIds };
 }
 
 function parseSpawns(v: unknown): WaveRun['spawns'] | null {

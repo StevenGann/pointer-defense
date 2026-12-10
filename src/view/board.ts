@@ -2013,6 +2013,13 @@ function drawProjectiles(
       const tower = state.towers.find((t) => t.id === p.towerId);
       size = Math.round(cell * (tower !== undefined && tower.kind === 'cannon' ? 0.22 : 0.16));
     }
+    // A mortar shell lobs: the sprite swells to its apex at the midpoint of the flight and settles
+    // back to its landing size on the target. There is no third dimension in the sim; this is the
+    // 2.5D read of a shell that is rising and falling.
+    if (p.arc && p.totalLifetime > 0) {
+      const progress = 1 - Math.max(0, Math.min(1, p.lifetime / p.totalLifetime));
+      size = Math.max(2, Math.round(size * (1 + 0.6 * Math.sin(Math.PI * progress))));
+    }
     // A projectile carries no spawn tick, so it animates on the run clock; its id spreads the phases.
     const tex = frameTexture(p.kind, size, state.clock, p.id);
     if (tex !== null) {

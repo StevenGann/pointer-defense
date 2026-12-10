@@ -390,7 +390,23 @@ export const MINE_TRIGGER_RADIUS = 0.35;
 /** Detonation splash radius in tiles. */
 export const MINE_BLAST_RADIUS = 0.9;
 /** Damage a detonation deals to every ground enemy in the blast. */
-export const MINE_DAMAGE = 18;
+export const MINE_DAMAGE = 60;
+/** Chance a normal enemy sets off a mine it steps on. A boss always does. */
+export const MINE_TRIGGER_CHANCE = 0.6;
+/** Extra mines a Minesweeper keeps live per tier above 3. */
+export const MINE_CAP_PER_TIER = 2;
+/** Extra tiles of mine-drop range per tier above 3. */
+export const MINE_RANGE_PER_TIER = 0.75;
+
+/** The most mines one Minesweeper keeps live: a minefield grows with the tower. */
+export function mineLiveCap(tier: number): number {
+  return MINE_LIVE_CAP + Math.max(0, tier - 3) * MINE_CAP_PER_TIER;
+}
+
+/** How far (tiles) a Minesweeper reaches to place a mine. */
+export function minePlaceRange(tier: number): number {
+  return MINE_PLACE_RANGE + Math.max(0, tier - 3) * MINE_RANGE_PER_TIER;
+}
 
 /** True when a Cannon's branch B has turned it into a Minesweeper (it never fires). */
 export function isMinesweeper(tower: Tower): boolean {
@@ -853,6 +869,8 @@ interface BranchEffect {
   readonly beamMode?: BeamMode;
   /** Angle between neighbouring fan lines, in radians. */
   readonly beamSpread?: number;
+  /** Sets the tower's aim error, overriding the kind's (0 = perfectly accurate). */
+  readonly spread?: number;
   readonly slowFactor?: number;
   readonly slowTicks?: number;
   readonly pierce?: number;
@@ -893,6 +911,11 @@ export const PRISM_SPREAD = (10 * Math.PI) / 180;
 const BEAM_MODE_BY_KIND: Readonly<Partial<Record<TowerKind, BeamMode>>> = { laser: 'line' };
 /** Charge-up (ticks) each kind needs before firing; a branch can override it. */
 const CHARGE_TICKS_BY_KIND: Readonly<Partial<Record<TowerKind, number>>> = { laser: LASER_CHARGE_TICKS };
+/**
+ * Aim error in radians. A shot is a physical thing: only a tower built for precision (the Marksman)
+ * and the beam weapons put it exactly where it was pointed.
+ */
+const SPREAD_BY_KIND: Readonly<Partial<Record<TowerKind, number>>> = { gun: 0.06, cannon: 0.05, aa: 0.035 };
 
 const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch, BranchEffect>>>>> = {
   gun: {
@@ -901,7 +924,7 @@ const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch,
     // heavy, aimed shot also ignores armour — without that it lost to the Repeater on damage at
     // every tier, including against armoured enemies, and only "won" on reach
     // (docs/TOWER-REVIEW.md: Marksman). Now it is the long-range answer to armour.
-    A: { rangeMul: MARKSMAN_RANGE_MUL, damageMul: 1.8, intervalMul: MARKSMAN_INTERVAL_MUL, ignoresArmour: true },
+    A: { rangeMul: MARKSMAN_RANGE_MUL, damageMul: 1.8, intervalMul: MARKSMAN_INTERVAL_MUL, ignoresArmour: true, spread: 0 },
     B: { intervalMul: 0.5, damageAdd: -1 },
   },
   cannon: {
@@ -940,7 +963,7 @@ const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch,
     // flyers and half to ground. Damage 2.6 (tier-2 3.25) + 0.75 = 4.0 per shell. The burst and the
     // shell are driven by state.ts, not effectiveStats. The interval penalty is 1.2, not the old
     // 1.64: the branch should trade rate for area, not lose raw damage as well.
-    A: { damageAdd: 0.75, intervalMul: 1.2, splashAdd: 1.2 },
+    A: { damageAdd: 0.75, intervalMul: 1.2, splashAdd: 1.6 },
     // Missile: four homing missiles per salvo, each worth a quarter of a hit. The salvo's own
     // behaviour (launch, homing, retarget) lives in state.ts; the stats are unchanged.
     B: {},
@@ -1004,6 +1027,8 @@ export interface EffectiveStats {
   readonly beamSpread: number;
   /** Ticks the tower must hold its aim before it fires (0 = fires immediately). */
   readonly chargeTicks: number;
+  /** Aim error in radians: a shot is thrown off by up to this much either way (0 = exact). */
+  readonly spread: number;
   readonly auraDamage: number;
   readonly auraRange: number;
   readonly auraPointerDamage: number;
@@ -1034,6 +1059,7 @@ export function effectiveStats(tower: Tower): EffectiveStats {
   let chainDamage = 0;
   let ignoresArmour = base.ignoresArmour;
   let armourPierce = 0;
+  let spread = SPREAD_BY_KIND[tower.kind] ?? 0;
   let beamMode: BeamMode = BEAM_MODE_BY_KIND[tower.kind] ?? 'none';
   let beamSpread = 0;
   let chargeTicks = CHARGE_TICKS_BY_KIND[tower.kind] ?? 0;
@@ -1086,6 +1112,7 @@ export function effectiveStats(tower: Tower): EffectiveStats {
       if (e.ignoresArmour === true) ignoresArmour = true;
       if (e.beamMode !== undefined) beamMode = e.beamMode;
       if (e.beamSpread !== undefined) beamSpread = e.beamSpread;
+      if (e.spread !== undefined) spread = e.spread;
       if (e.intervalMul !== undefined) {
         // A multiplier below 1 shrinks the interval and must decay geometrically — `intervalMul ^
         // (tier - 2)` is the "fires twice as fast" ladder a branch advertises. The linear rule would
@@ -1149,6 +1176,7 @@ export function effectiveStats(tower: Tower): EffectiveStats {
     beamMode,
     beamSpread,
     chargeTicks,
+    spread,
     auraDamage,
     auraRange,
     auraPointerDamage,

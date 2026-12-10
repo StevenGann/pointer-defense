@@ -25,13 +25,17 @@ export interface Projectile {
   damage: number;
   /** Ticks remaining; resolved (burst/expire) when it reaches 0. */
   lifetime: number;
+  /** Ticks the projectile started with: `lifetime / totalLifetime` is its flight progress. */
+  totalLifetime: number;
+  /** True for a Cannon shell, which the view draws on a faked 2.5D arc. */
+  arc: boolean;
 }
 
 /** A Flak shell's travel speed, tiles per second. */
 export const SHELL_SPEED = 20;
 
 /** A Cannon shell's travel speed, tiles per second. */
-export const CANNON_SHELL_SPEED = 14;
+export const CANNON_SHELL_SPEED = 8;
 
 /** Missile speed at launch, tiles per second. */
 export const MISSILE_INITIAL_SPEED = 6;

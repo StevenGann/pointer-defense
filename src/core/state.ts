@@ -111,8 +111,9 @@ import {
   MINE_DAMAGE,
   MINE_EXPIRE_TICKS,
   MINE_INTERVAL_TICKS,
-  MINE_LIVE_CAP,
-  MINE_PLACE_RANGE,
+  MINE_TRIGGER_CHANCE,
+  mineLiveCap,
+  minePlaceRange,
   MINE_TRIGGER_RADIUS,
   recomputeAuras,
   refreshTowerHp,
@@ -371,6 +372,8 @@ export interface Mine {
   readonly placedTick: number;
   readonly armedAtTick: number;
   readonly expiresTick: number;
+  /** Enemies that stepped on this mine and walked away from a failed roll; each rolls once per visit. */
+  failedIds: number[];
 }
 
 /** A Shatter's pending second burst, resolved in tick order (docs/SYNERGIES-BATCH-2.md §3). */
@@ -967,6 +970,8 @@ export function canPlace(s: RunState, kind: TowerKind, col: number, row: number)
   if (toggleAtTile(s, col, row)) return false; // toggles are permanent map elements
   if (noBuildActive(s)) return false;
   if (towerAt(s, col, row)) return false;
+  // A live mine owns its tile until it goes off: that is the price of a minefield.
+  if (s.mines.some((m) => Math.floor(m.x) === col && Math.floor(m.y) === row)) return false;
   if (!canAfford(s.economy, towerCost(s, kind))) return false;
   return !wouldSeal(s, row * s.grid.cols + col);
 }
@@ -3317,6 +3322,47 @@ function fireChain(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, dmg
 
 /** Half-width (tiles) of a beam line: enemies whose centre lies this close take the hit. */
 const BEAM_HALF_WIDTH = 0.35;
+/** A single shot's hit width: enemies whose centre lies this close to the ray are hit. */
+const SHOT_HALF_WIDTH = 0.3;
+
+/**
+ * One inaccurate shot. It travels along `angle` and hits the first enemy close to that line; if the
+ * aim error threw it wide, it hits nobody and the round is wasted. This is what makes a plain Gun
+ * feel like a gun and a Marksman feel like a rifle.
+ */
+function fireShot(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, angle: number, range: number, dmg: number): boolean {
+  const ox = t.col + 0.5;
+  const oy = t.row + 0.5;
+  const ex = ox + Math.sin(angle) * range;
+  const ey = oy - Math.cos(angle) * range;
+  // The tracer follows the shot, not the aim: a shot that goes wide must look wide.
+  const shotEvent = s.events[s.events.length - 1];
+  if (shotEvent !== undefined && shotEvent.type === 'shot') {
+    shotEvent.x = ex;
+    shotEvent.y = ey;
+  }
+  // The shot was aimed at this enemy: if the error kept it on the line, it is hit, whatever else is
+  // in the way. Targeting priority must not be thrown away by a small aim error.
+  if (!target.dead && distanceToSegment(target.x, target.y, ox, oy, ex, ey) <= SHOT_HALF_WIDTH) {
+    hitEnemy(s, t, st, target, dmg);
+    return true;
+  }
+  let best: Enemy | undefined;
+  let bestD = Infinity;
+  for (const e of s.enemies) {
+    if (!towerCanHurt(s, e)) continue;
+    if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
+    if (distanceToSegment(e.x, e.y, ox, oy, ex, ey) > SHOT_HALF_WIDTH) continue;
+    const d2 = (e.x - ox) ** 2 + (e.y - oy) ** 2;
+    if (d2 < bestD) {
+      bestD = d2;
+      best = e;
+    }
+  }
+  if (best === undefined) return false;
+  hitEnemy(s, t, st, best, dmg);
+  return true;
+}
 
 /**
  * A beam line. Every enemy within `BEAM_HALF_WIDTH` of the segment from the tower, through its aim,
@@ -3856,7 +3902,13 @@ function fireTowers(s: RunState): void {
     if (st.pierce > 1) fireBeam(s, t, st, target, dmg);
     else if (st.chainCount > 0) fireChain(s, t, st, target, dmg);
     else if (st.splash > 0) fireSplash(s, t, st, target, dmg);
-    else hitEnemy(s, t, st, target, dmg);
+    else if (st.spread > 0) {
+      // The shot is thrown off by up to `spread` radians either way; it may miss entirely, or catch
+      // whatever happened to be on the line.
+      const roll = rngNext(s.rng);
+      s.rng = roll.next;
+      fireShot(s, t, st, target, bearingTo(t, target) + (roll.value * 2 - 1) * st.spread, range, dmg);
+    } else hitEnemy(s, t, st, target, dmg);
   }
 
   // Synchronized Fire (docs/SYNERGIES.md §4.2): each cluster is handled in one lead-order pass, so
@@ -4029,7 +4081,8 @@ function nearestPathTile(s: RunState, tower: Tower): Tile | null {
   const path = currentPath(s);
   const tx = tower.col + 0.5;
   const ty = tower.row + 0.5;
-  const range2 = MINE_PLACE_RANGE * MINE_PLACE_RANGE;
+  const placeRange = minePlaceRange(tower.tier);
+  const range2 = placeRange * placeRange;
   let best: Tile | null = null;
   let bestD2 = Infinity;
   for (const tile of path) {
@@ -4055,7 +4108,7 @@ function layMine(s: RunState, tower: Tower): void {
   const tile = nearestPathTile(s, tower);
   if (tile === null) return;
   const owned = s.mines.filter((m) => m.towerId === tower.id);
-  if (owned.length >= MINE_LIVE_CAP) {
+  if (owned.length >= mineLiveCap(tower.tier)) {
     let oldest = owned[0];
     for (const m of owned) if (m.placedTick < oldest.placedTick) oldest = m;
     s.mines = s.mines.filter((m) => m.id !== oldest.id);
@@ -4069,6 +4122,7 @@ function layMine(s: RunState, tower: Tower): void {
     placedTick: now,
     armedAtTick: now + MINE_ARM_TICKS,
     expiresTick: now + MINE_EXPIRE_TICKS,
+    failedIds: [],
   });
 }
 
@@ -4079,6 +4133,8 @@ function detonateMines(s: RunState): void {
   const trigger2 = MINE_TRIGGER_RADIUS * MINE_TRIGGER_RADIUS;
   const blast2 = MINE_BLAST_RADIUS * MINE_BLAST_RADIUS;
   for (const m of s.mines) {
+    // A mine built by an older save (or a test fixture) may predate the roll bookkeeping.
+    if (m.failedIds === undefined) m.failedIds = [];
     if (s.clock < m.armedAtTick) {
       remaining.push(m);
       continue;
@@ -4086,10 +4142,26 @@ function detonateMines(s: RunState): void {
     let triggered = false;
     for (const e of s.enemies) {
       if (e.dead || isFlyerKind(e.kind) || isPopupEnemy(e)) continue;
-      if ((e.x - m.x) ** 2 + (e.y - m.y) ** 2 <= trigger2) {
+      if ((e.x - m.x) ** 2 + (e.y - m.y) ** 2 > trigger2) {
+        // Walking out of the trigger clears a failed roll, so the next visit rolls again.
+        const seen = m.failedIds.indexOf(e.id);
+        if (seen >= 0) m.failedIds.splice(seen, 1);
+        continue;
+      }
+      // A boss always sets the mine off. Anything else rolls once per visit: a minefield is a
+      // probability, not a guarantee, which is what makes laying many of them worthwhile.
+      if (isBossKind(e.kind)) {
         triggered = true;
         break;
       }
+      if (m.failedIds.includes(e.id)) continue;
+      const roll = rngNext(s.rng);
+      s.rng = roll.next;
+      if (roll.value < MINE_TRIGGER_CHANCE) {
+        triggered = true;
+        break;
+      }
+      m.failedIds.push(e.id);
     }
     if (!triggered) {
       remaining.push(m);
@@ -4128,6 +4200,23 @@ function tickMines(s: RunState): void {
 // ---------------------------------------------------------------------------------------------
 // AA projectiles
 
+/**
+ * Rotate an aim point around the tower by up to `spread` radians, using the run's seeded RNG. A
+ * projectile is aimed where the enemy will be, but it is still fired by a machine that is not
+ * perfectly still.
+ */
+function jitterAim(s: RunState, ox: number, oy: number, px: number, py: number, spread: number): { x: number; y: number } {
+  if (spread <= 0) return { x: px, y: py };
+  const roll = rngNext(s.rng);
+  s.rng = roll.next;
+  const a = (roll.value * 2 - 1) * spread;
+  const dx = px - ox;
+  const dy = py - oy;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  return { x: ox + dx * c - dy * sn, y: oy + dx * sn + dy * c };
+}
+
 /** An enemy's instantaneous velocity in tiles per second, from its heading and nominal speed. */
 function enemyVelocity(e: Enemy): { vx: number; vy: number } {
   const speed = speedPerTick(e.kind) * TICK_HZ;
@@ -4142,8 +4231,9 @@ function fireFlakShell(s: RunState, t: Tower, st: EffectiveStats, target: Enemy,
   const flightTicks = Math.max(1, Math.ceil(dist / (SHELL_SPEED / TICK_HZ)));
   const flightSec = flightTicks / TICK_HZ;
   const vel = enemyVelocity(target);
-  const px = target.x + vel.vx * flightSec;
-  const py = target.y + vel.vy * flightSec;
+  const aim = jitterAim(s, ox, oy, target.x + vel.vx * flightSec, target.y + vel.vy * flightSec, st.spread);
+  const px = aim.x;
+  const py = aim.y;
   s.projectiles.push({
     id: s.nextId++,
     kind: 'shell',
@@ -4155,6 +4245,8 @@ function fireFlakShell(s: RunState, t: Tower, st: EffectiveStats, target: Enemy,
     towerId: t.id,
     damage: dmg,
     lifetime: flightTicks,
+    totalLifetime: flightTicks,
+    arc: false, // a flak shell flies flat; only the mortar lobs
   });
   s.events.push({ type: 'shot', towerId: t.id, x: target.x, y: target.y, splash: st.splash });
 }
@@ -4167,8 +4259,9 @@ function fireCannonShell(s: RunState, t: Tower, st: EffectiveStats, target: Enem
   const flightTicks = Math.max(1, Math.ceil(dist / (CANNON_SHELL_SPEED / TICK_HZ)));
   const flightSec = flightTicks / TICK_HZ;
   const vel = enemyVelocity(target);
-  const px = target.x + vel.vx * flightSec;
-  const py = target.y + vel.vy * flightSec;
+  const aim = jitterAim(s, ox, oy, target.x + vel.vx * flightSec, target.y + vel.vy * flightSec, st.spread);
+  const px = aim.x;
+  const py = aim.y;
   s.projectiles.push({
     id: s.nextId++,
     kind: 'shell',
@@ -4180,6 +4273,10 @@ function fireCannonShell(s: RunState, t: Tower, st: EffectiveStats, target: Enem
     towerId: t.id,
     damage: dmg,
     lifetime: flightTicks,
+    totalLifetime: flightTicks,
+    // A mortar shell lobs: the view scales it up to the midpoint and back down. Cannon shells are
+    // slow on purpose — the arc has to be readable.
+    arc: true,
   });
   s.events.push({ type: 'shot', towerId: t.id, x: target.x, y: target.y, splash: st.splash });
 }
@@ -4206,6 +4303,8 @@ function fireMissileSalvo(s: RunState, t: Tower, st: EffectiveStats, target: Ene
       towerId: t.id,
       damage: perMissile,
       lifetime: MISSILE_LIFETIME_TICKS,
+      totalLifetime: MISSILE_LIFETIME_TICKS,
+      arc: false,
     });
   }
   s.events.push({ type: 'shot', towerId: t.id, x: target.x, y: target.y, splash: st.splash });
@@ -4272,8 +4371,9 @@ function burstShell(s: RunState, p: Projectile): void {
     const rr = r + radiusOf(e);
     const d2 = (e.x - cx) ** 2 + (e.y - cy) ** 2;
     if (d2 > rr * rr) continue;
-    if (baseEnemyKind(e.kind) === 'flyer') hitEnemy(s, tower, st, e, p.damage);
-    else hitEnemy(s, tower, st, e, p.damage * 0.5);
+    // A flak shell is an airburst: it damages every flyer in the burst and nothing on the ground.
+    if (baseEnemyKind(e.kind) !== 'flyer') continue;
+    hitEnemy(s, tower, st, e, p.damage);
     if (d2 < impactD2) {
       impactD2 = d2;
       impact = e;
