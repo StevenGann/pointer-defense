@@ -1,4 +1,4 @@
-name: Linux - build desktop AppImage and tar.gz
+name: Linux - build AppImage and tar.gz
 
 on:
   push:

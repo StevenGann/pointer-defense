@@ -2,7 +2,7 @@
 # ships its own Chromium, so there is nothing Deck-specific to compile yet. This workflow exists so
 # a tester can pick out the Deck artifact by name, and so Deck-specific packaging can land here later
 # without disturbing the Linux target. It is otherwise a copy of the Linux build.
-name: Steam Deck build
+name: Steam Deck - build
 
 on:
   push:
@@ -30,6 +30,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: pointer-defense-deck
-          path: release/*
+          path: |
+            release/pointer-defense-*.AppImage
+            release/pointer-defense-*.tar.gz
           if-no-files-found: error
           retention-days: 14

@@ -1,4 +1,4 @@
-name: Windows build installer and zip
+name: Windows - build installer and zip
 
 on:
   push:
@@ -29,7 +29,9 @@ jobs:
       - run: npm run pack:win
       - uses: actions/upload-artifact@v4
         with:
-          name: pointer-defense-win-${{ github.sha }}
-          path: release/pointer-defense-*-win-x64.{exe,zip}
+          name: pointer-defense-windows-${{ github.sha }}
+          path: |
+            release/pointer-defense-*.exe
+            release/pointer-defense-*.zip
           retention-days: 14
           if-no-files-found: error
