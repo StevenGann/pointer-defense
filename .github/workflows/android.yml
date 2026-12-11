@@ -35,17 +35,21 @@ jobs:
           java-version: 21
 
       # The ubuntu-latest image already carries the Android SDK and an up-to-date sdkmanager.
-      # android-actions/setup-android@v3 is deliberately not used: it tries to replace the
-      # preinstalled cmdline-tools with a pinned older build and fails on `sdkmanager --licenses`
-      # before the job starts (run 48867832281). Use the SDK that is already there.
+      # android-actions/setup-android@v3 is deliberately not used: it replaces the preinstalled
+      # cmdline-tools with a pinned older build and fails on `sdkmanager --licenses` before the
+      # job starts (run 48867832281).
       #
-      # compileSdk is pinned to 37 by Capacitor's variables.gradle, and its AGP defaults to
-      # build-tools 36.0.0. Install both rather than trusting the image to have them.
-      - name: Install Android SDK platform and build-tools
+      # Accept the licences here and let AGP provision the compileSdk platform itself, which it
+      # does by default once the licences are accepted. The listing below is diagnostic: it prints
+      # what the image can actually see, so a missing platform is a line in the log instead of a
+      # guess. `platforms;android-37` is what Capacitor 9's Gradle template asks for, and pinning
+      # that install explicitly failed with "Failed to find package" (run 48868272643).
+      - name: Accept Android SDK licences
         run: |
           SDKMANAGER="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          echo "platforms visible to this image:"
+          "$SDKMANAGER" --list 2>/dev/null | grep -oE 'platforms;android-[0-9A-Za-z.-]+' | sort -u | tail -6
 
       - run: npm ci
 
