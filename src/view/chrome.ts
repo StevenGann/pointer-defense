@@ -793,6 +793,8 @@ export class ChromeView {
   /** The Aero desktop, behind the window. Redrawn only when the viewport size changes. */
   private readonly backdrop = new Graphics();
   private backdropKey = '';
+  /** The last chrome cache key, so `draw` can skip the clear/redraw when nothing it reads changed. */
+  private chromeKey = '';
   private readonly frame = new Graphics();
   private readonly glyphs = new Container();
   readonly arrowIcon = new Sprite();
@@ -839,7 +841,53 @@ export class ChromeView {
     }
   }
 
+  /**
+   * A key over every input `draw` reads. When it matches the previous frame's key the whole clear +
+   * redraw is skipped: the window chrome, caption, menu bar and status band only change when one of
+   * these does. Stored on the view so a missed input means a stale frame, hence the exhaustive list.
+   */
+  private chromeCacheKey(l: Layout, hoverMenu: number, hoverTitle: 'help' | 'min' | 'max' | 'close' | null, gallery: boolean): string {
+    const r = (rect: Rect): string => `${rect.x},${rect.y},${rect.w},${rect.h}`;
+    const icon = (): string => {
+      if (paintedChrome()) {
+        const favicon = getFaviconTexture(16);
+        if (favicon !== null) return `f:${favicon.uid}`;
+      }
+      if (CHROME !== 'box' && CHROME !== 'rule') {
+        const arrow = getArtTexture('arrow-left', 16);
+        if (arrow !== null) return `a:${arrow.uid}`;
+      }
+      return 'none';
+    };
+    return [
+      CHROME,
+      SKIN.id,
+      isRtl() ? '1' : '0',
+      gallery ? '1' : '0',
+      hoverMenu,
+      hoverTitle ?? '',
+      this.titleText.text,
+      menuItems().map((m) => m.name).join(','),
+      icon(),
+      r(l.window),
+      r(l.title),
+      r(l.menu),
+      r(l.client),
+      r(l.leftPanel),
+      r(l.boardCol),
+      r(l.rightPanel),
+      r(l.status),
+      r(l.statusPanes.left),
+      r(l.statusPanes.middle),
+      r(l.statusPanes.speed),
+    ].join('|');
+  }
+
   draw(l: Layout, hoverMenu: number, hoverTitle: 'help' | 'min' | 'max' | 'close' | null = null, gallery = false): void {
+    const key = this.chromeCacheKey(l, hoverMenu, hoverTitle, gallery);
+    if (key === this.chromeKey) return;
+    this.chromeKey = key;
+
     const g = this.frame;
     g.clear();
 

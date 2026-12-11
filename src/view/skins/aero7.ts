@@ -117,12 +117,26 @@ function shape(g: Graphics, x: number, y: number, w: number, h: number, r: Radii
 function fillRows(g: Graphics, r: Rect, colorAt: (t: number) => number, rad: Radii = radii(0), alpha = 1): void {
   const h = Math.max(1, Math.round(r.h));
   const last = Math.max(1, h - 1);
-  for (let y = 0; y < h; y++) {
-    const l = Math.max(arcInset(rad.tl, y), arcInset(rad.bl, h - 1 - y));
-    const rr = Math.max(arcInset(rad.tr, y), arcInset(rad.br, h - 1 - y));
+  // The ramp is a smooth interpolation, so a few tall bands reproduce it without a 1 px rect per row.
+  const step = Math.max(1, Math.round(h / 8));
+
+  const paint = (y0: number, hh: number, t: number): void => {
+    const ym = y0 + (hh - 1) / 2;
+    const l = Math.max(arcInset(rad.tl, ym), arcInset(rad.bl, h - 1 - ym));
+    const rr = Math.max(arcInset(rad.tr, ym), arcInset(rad.br, h - 1 - ym));
     const w = r.w - l - rr;
-    if (w <= 0) continue;
-    g.rect(r.x + l, r.y + y, w, 1).fill({ color: colorAt(y / last), alpha });
+    if (w <= 0) return;
+    g.rect(r.x + l, r.y + y0, w, hh).fill({ color: colorAt(t), alpha });
+  };
+
+  // The first and last rows are drawn exactly so the top and bottom edges keep their colour.
+  paint(0, 1, 0);
+  if (h > 1) paint(h - 1, 1, 1);
+
+  // The middle rows are drawn in step-tall bands, each sampled at its midpoint.
+  for (let y = 1; y < h - 1; y += step) {
+    const y1 = Math.min(h - 1, y + step);
+    paint(y, y1 - y, (y + y1 - 1) / 2 / last);
   }
 }
 
@@ -155,7 +169,9 @@ function glassSheet(g: Graphics, r: Rect, rad: Radii): void {
   const bot = Math.max(rad.bl, rad.br);
   const edge = Math.max(top, bot);
   const inner = r.w - edge * 2;
-  const n = Math.max(2, Math.min(96, Math.ceil(inner / 14)));
+  // The three-stop ramp is smooth, so a fixed small band count reproduces it without up to 96
+  // full-height translucent rects. The two corner bands are kept by the edge handling below.
+  const n = 10;
   const edges: number[] = [0];
   if (edge > 0) edges.push(edge);
   for (let i = 1; i <= n; i++) edges.push(edge + Math.round((inner * i) / n));
