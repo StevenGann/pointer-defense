@@ -3222,7 +3222,7 @@ function perEnemyDamage(st: EffectiveStats, e: Enemy, dmg: number, towerKind: To
   let d = dmg;
   if (baseEnemyKind(e.kind) === 'flyer') {
     d *= st.flyerDamageMult;
-    if (towerKind !== 'aa') d *= FLYER_OFF_KIND_DAMAGE;
+    if (towerKind === 'gun') d *= FLYER_OFF_KIND_DAMAGE;
   }
   if (baseEnemyKind(e.kind) === 'shielded') d *= st.shieldedDamageMult;
   return d;
@@ -3277,6 +3277,8 @@ function fireSplashAt(s: RunState, t: Tower, st: EffectiveStats, cx: number, cy:
   let hitSlowed = false;
   for (const e of s.enemies) {
     if (!towerCanHurt(s, e)) continue;
+    // Air is the Gun's and the AA's job: a non-AA splash never touches a flyer it lands beside.
+    if (!AIR_TARGETABLE.has(t.kind) && baseEnemyKind(e.kind) === 'flyer') continue;
     if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
     const r = st.splash + radiusOf(e);
     if ((e.x - cx) ** 2 + (e.y - cy) ** 2 > r * r) continue;
@@ -3305,6 +3307,8 @@ function fireChain(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, dmg
     let best = Infinity;
     for (const e of s.enemies) {
       if (!towerCanHurt(s, e) || hitIds.has(e.id)) continue;
+      // Air is the Gun's and the AA's job: a non-AA chain never jumps to a flyer.
+      if (!AIR_TARGETABLE.has(t.kind) && baseEnemyKind(e.kind) === 'flyer') continue;
       if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
       const d2 = (e.x - prev.x) ** 2 + (e.y - prev.y) ** 2;
       if (d2 <= 1.5 * 1.5 && d2 < best) {
@@ -3378,6 +3382,8 @@ function fireLine(s: RunState, t: Tower, st: EffectiveStats, angle: number, dmg:
   const hits: Enemy[] = [];
   for (const e of s.enemies) {
     if (!towerCanHurt(s, e)) continue;
+    // Air is the Gun's and the AA's job: a non-AA beam line never cuts a flyer.
+    if (!AIR_TARGETABLE.has(t.kind) && baseEnemyKind(e.kind) === 'flyer') continue;
     if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
     if (distanceToSegment(e.x, e.y, ox, oy, ex, ey) > BEAM_HALF_WIDTH) continue;
     hits.push(e);
@@ -3395,6 +3401,8 @@ function fireBeam(s: RunState, t: Tower, st: EffectiveStats, target: Enemy, dmg:
   const hits: Enemy[] = [];
   for (const e of s.enemies) {
     if (!towerCanHurt(s, e)) continue;
+    // Air is the Gun's and the AA's job: a non-AA beam never cuts a flyer.
+    if (!AIR_TARGETABLE.has(t.kind) && baseEnemyKind(e.kind) === 'flyer') continue;
     if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
     if (distanceToSegment(e.x, e.y, ox, oy, target.x, target.y) > 0.35) continue;
     hits.push(e);
@@ -4421,6 +4429,8 @@ function resolveShatterBursts(s: RunState): void {
     const st = effectiveStats(tower);
     for (const e of s.enemies) {
       if (!towerCanHurt(s, e)) continue;
+      // Air is the Gun's and the AA's job: a Shatter burst is cannon splash, so it never touches a flyer.
+      if (!AIR_TARGETABLE.has(tower.kind) && baseEnemyKind(e.kind) === 'flyer') continue;
       const r = SHATTER_BURST_SPLASH + radiusOf(e);
       if ((e.x - b.x) ** 2 + (e.y - b.y) ** 2 <= r * r) hitEnemy(s, tower, st, e, b.damage);
     }

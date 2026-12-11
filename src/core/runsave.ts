@@ -27,14 +27,25 @@ import type { Ad, AdKind } from './ads.ts';
 import { WAVE_COUNT, type ModifierId } from './waves.ts';
 import { GLOBAL_UPGRADES, type BuffKind, type TrayPopup, type UpgradeId } from './upgrades.ts';
 import { defaultProfile, SPEC_CAPS, type Profile, type SpecLevels } from './save.ts';
-import { isTreeNodeId, type TreeEffects } from './tree.ts';
+import { isTreeNodeId, TREE_NODES, type TreeEffects } from './tree.ts';
 import { isAdTipId, type AdTipId } from '../content/adTips.ts';
 
 export const RUN_SAVE_KEY = 'pd.run.v1';
 export const RUN_SAVE_VERSION = 1;
 
-/** The widest integrity a legitimately-started run can hold (disk spec + the +5 Safe Mode node). */
-const MAX_INTEGRITY = STARTING_INTEGRITY + SPEC_CAPS.disk + 5;
+/**
+ * The widest integrity a legitimately-started run can hold. `createRunState` sets start integrity to
+ * `STARTING_INTEGRITY + specs.disk + treeEffects.integrity` (state.ts:714); the ceiling must be the
+ * largest value that expression can reach, or a legitimate save is rejected and deleted. Derived from
+ * the same three sources so a future tree node or spec cap cannot desynchronise it again:
+ *   - STARTING_INTEGRITY (20)
+ *   - SPEC_CAPS.disk (10)
+ *   - the Restore tree's integrity nodes — Spare Slot +2 and Safe Mode +5 (tree.ts)
+ * Blue Screen's −5 is ignored: it can only lower integrity, and it is mutually exclusive with Safe
+ * Mode, so summing the positive contributions yields the exact reachable maximum.
+ */
+const MAX_TREE_INTEGRITY = TREE_NODES.reduce((sum, node) => sum + Math.max(0, node.effect.integrity ?? 0), 0);
+const MAX_INTEGRITY = STARTING_INTEGRITY + SPEC_CAPS.disk + MAX_TREE_INTEGRITY;
 
 const PHASES: readonly Phase[] = ['build', 'wave', 'halted', 'victory'];
 const MODIFIER_IDS: readonly ModifierId[] = ['fog', 'no-build', 'fast', 'blackout', 'rush'];
