@@ -1,0 +1,33 @@
+name: Linux - build desktop AppImage and tar.gz
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run pack:linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pointer-defense-linux-${{ github.sha }}
+          path: |
+            release/pointer-defense-*.AppImage
+            release/pointer-defense-*.tar.gz
+          retention-days: 14
+          if-no-files-found: error
