@@ -96,7 +96,8 @@ One JSON object per run, written to `runs.jsonl`:
   "params": {...},
   "seed": 9173,
   "ended": "defeat" | "victory" | "wave-cap",
-  "waveReached": 63,
+  "waveReached": 63,                          // last wave started
+  "clearedWaves": 62,                         // waves survived (defeat during wave 63 clears 62)
   "integrityLeft": 0,
   "integrityAtWave": [20, 20, 19, ...],     // one per wave
   "leaksByWave": [0, 0, 1, ...],
@@ -111,10 +112,10 @@ One JSON object per run, written to `runs.jsonl`:
 }
 ```
 
-Aggregates are computed from the records, never stored alongside them: percentiles of
-`waveReached` per policy, the survival curve (`P(alive at wave w)`), the leak histogram by kind and
-wave band, and the click-share distribution. Anything plotted must be derivable from `runs.jsonl`
-alone.
+Aggregates are computed from the records, never stored alongside them: percentiles of `clearedWaves`
+per policy (a run defeated during wave N cleared N − 1, so `waveReached` is not a survival metric),
+the survival curve (`P(alive at wave w)`), the leak histogram by kind and wave band, and the
+click-share distribution. Anything plotted must be derivable from `runs.jsonl` alone.
 
 ## Running the batch
 
