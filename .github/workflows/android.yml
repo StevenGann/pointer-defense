@@ -63,6 +63,11 @@ jobs:
 
       - run: npx cap add android
 
+      # The generated manifest is portrait-capable by default. Pointer Defense is a wide board plus
+      # a side panel, so the app refuses portrait entirely; this patches the one activity attribute
+      # and fails the job if the activity it expects is not there.
+      - run: node scripts/android-orientation.mjs
+
       - run: npx cap sync android
 
       # --no-daemon: the runner is ephemeral and this is the only Gradle build, so a daemon

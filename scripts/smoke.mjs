@@ -9,6 +9,7 @@
 // Then the maze: sealed placements are rejected, walls force detours, the distance field reports
 // sealed boards, and flyers beat grunts across the board.
 
+import { applyOrientation } from './android-orientation.mjs';
 import { FLYER_OFF_KIND_DAMAGE,
   buildStats,
   createRunState,
@@ -16978,6 +16979,34 @@ function rosterRun(mapId, clearedWaves, wave = clearedWaves) {
   const all = defaultProfile();
   all.runs.push(rosterRun('turnstile', 30));
   check(dailyLevel(all).id === 'ladder', 'roster: surviving wave 30 unlocks every core map for the daily');
+}
+
+{
+  // 9. The Android manifest the CI generates must come out landscape-only. This is the one thing
+  // about the mobile build that is decided in the repo rather than in Gradle or the store listing.
+  const manifest = `<application>
+        <activity
+            android:configChanges="orientation|screenSize"
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter></intent-filter>
+        </activity>
+    </application>`;
+  const patched = applyOrientation(manifest);
+  check(patched.includes('android:screenOrientation="sensorLandscape"'),
+    'android: a generated manifest gains the landscape lock');
+  check(patched.indexOf('android:screenOrientation') > patched.indexOf('.MainActivity'),
+    'android: the lock lands inside the MainActivity tag, not on <application>');
+  check(applyOrientation(patched) === patched, 'android: the orientation patch is idempotent');
+  check(applyOrientation(manifest, 'landscape').includes('android:screenOrientation="landscape"'),
+    'android: the orientation is a parameter');
+  let threw = false;
+  try {
+    applyOrientation('<application><activity android:name=".Other"></activity></application>');
+  } catch {
+    threw = true;
+  }
+  check(threw, 'android: a manifest whose first activity is not .MainActivity is refused, not guessed');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);
