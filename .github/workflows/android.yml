@@ -1,0 +1,68 @@
+name: Android - build debug APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Capacitor 9's CLI hard-fails below Node 24: its bin/capacitor checks the
+      # engines.node range (">=24.0.0") and exits 1 otherwise. Keep this at 24, not 22
+      # like the web build.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Capacitor 9's Android template compiles against Java 21
+      # (sourceCompatibility/targetCompatibility JavaVersion.VERSION_21), so the JDK must
+      # be 21 or newer. Pin 21, the LTS the template targets.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      # compileSdk is pinned to 37 by Capacitor's variables.gradle, and AGP 9.4.1 defaults
+      # to build-tools 36.0.0. Neither is guaranteed preinstalled on the runner, so install
+      # both explicitly (accepting licences first) rather than trusting the base image.
+      - name: Install Android SDK platform and build-tools
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+
+      - run: npm ci
+
+      # Relative base (--base=./): the WebView loads the bundle from a https://localhost
+      # origin, so asset paths must be relative to resolve correctly.
+      - run: npm run build:steam
+
+      - run: npx cap add android
+
+      - run: npx cap sync android
+
+      # --no-daemon: the runner is ephemeral and this is the only Gradle build, so a daemon
+      # would only hold the workspace files open with nothing to reuse.
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pointer-defense-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
