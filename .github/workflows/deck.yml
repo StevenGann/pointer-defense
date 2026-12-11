@@ -1,0 +1,35 @@
+# The Steam Deck build is today the Linux x64 build: the Deck runs SteamOS and the Electron app
+# ships its own Chromium, so there is nothing Deck-specific to compile yet. This workflow exists so
+# a tester can pick out the Deck artifact by name, and so Deck-specific packaging can land here later
+# without disturbing the Linux target. It is otherwise a copy of the Linux build.
+name: Steam Deck build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deck
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run pack:linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pointer-defense-deck
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
