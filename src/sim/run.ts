@@ -39,7 +39,10 @@ export interface RunRecord {
   params: PolicyParams;
   seed: number;
   ended: 'defeat' | 'victory' | 'wave-cap';
+  /** The last wave started (0 before the first); a run defeated during wave N records N here. */
   waveReached: number;
+  /** Waves actually cleared: a run defeated during wave N records N - 1 here. */
+  clearedWaves: number;
   integrityLeft: number;
   integrityAtWave: number[];
   leaksByWave: number[];
@@ -222,6 +225,7 @@ export function runOne(task: RunTask): RunRecord {
     seed: task.seed,
     ended,
     waveReached,
+    clearedWaves: s.clearedWaves,
     integrityLeft: s.integrity,
     integrityAtWave,
     leaksByWave: Array.from({ length: waveReached }, (_, i) => s.leaksByWave.get(i + 1) ?? 0),

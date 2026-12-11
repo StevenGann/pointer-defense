@@ -693,47 +693,47 @@
     {
       "name": "chrome/xp/caption-close-hot",
       "frames": 1,
-      "rev": "910ecd8562"
+      "rev": "17fc47ea85"
     },
     {
       "name": "chrome/xp/caption-close-normal",
       "frames": 1,
-      "rev": "910ecd8562"
+      "rev": "17fc47ea85"
     },
     {
       "name": "chrome/xp/caption-close-pressed",
       "frames": 1,
-      "rev": "910ecd8562"
+      "rev": "17fc47ea85"
     },
     {
       "name": "chrome/xp/caption-max-hot",
       "frames": 1,
-      "rev": "7bf3b38dc3"
+      "rev": "4f5ec1c516"
     },
     {
       "name": "chrome/xp/caption-max-normal",
       "frames": 1,
-      "rev": "7bf3b38dc3"
+      "rev": "4f5ec1c516"
     },
     {
       "name": "chrome/xp/caption-max-pressed",
       "frames": 1,
-      "rev": "7bf3b38dc3"
+      "rev": "4f5ec1c516"
     },
     {
       "name": "chrome/xp/caption-min-hot",
       "frames": 1,
-      "rev": "4c43975e20"
+      "rev": "92d8e9f7eb"
     },
     {
       "name": "chrome/xp/caption-min-normal",
       "frames": 1,
-      "rev": "4c43975e20"
+      "rev": "92d8e9f7eb"
     },
     {
       "name": "chrome/xp/caption-min-pressed",
       "frames": 1,
-      "rev": "4c43975e20"
+      "rev": "92d8e9f7eb"
     },
     {
       "name": "enemies/armoured",

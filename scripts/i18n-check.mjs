@@ -15,6 +15,8 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { LOCALES } from '../src/i18n/locales.ts';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The directories and files the enforcement scan covers. */
@@ -254,6 +256,67 @@ export function checkI18n(sources, baseline) {
   return { ok: errors.length === 0, errors, counts };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Catalogue vs. code (the §47c comparison, extended to every locale)
+
+/**
+ * Compare the catalogues against code references and against each other, over every locale.
+ *
+ * Returns `{ ok, errors, missing, orphans, incompleteLocales }` where:
+ *  - `missing` — keys referenced via `t('…')` / `t(\`…\`)` that no catalogue defines (a dangling
+ *    reference, a runtime throw in development);
+ *  - `orphans` — English keys referenced by no code. A key reached only through a dynamic
+ *    `t(\`prefix.${…}\`)` is *not* an orphan: the template prefix proves it is reachable, so those
+ *    are excluded. What remains is genuinely unreachable and fails the build.
+ *  - `incompleteLocales` — one entry per non-English locale missing at least one English key.
+ *
+ * `sources` is the map returned by `walkAllSources()`.
+ */
+export function checkLocalisation(sources) {
+  const englishKeys = new Set();
+  for (const [path, src] of sources) {
+    if (path.startsWith('src/i18n/en/')) for (const k of parseCatalogueKeys(src)) englishKeys.add(k);
+  }
+
+  const referenced = new Set();
+  for (const src of sources.values()) for (const k of extractTKeys(src)) referenced.add(k);
+
+  // Keys built by template literal (e.g. `t(\`name.tower.${kind}\`)`) are referenced through their
+  // prefix rather than a whole literal.
+  const dynamicPrefixes = [];
+  for (const src of sources.values()) for (const m of src.matchAll(/t\(`([A-Za-z0-9_.-]*)\$\{/g)) dynamicPrefixes.push(m[1]);
+
+  const missing = [...referenced].filter((k) => !englishKeys.has(k)).sort();
+  const orphans = [...englishKeys]
+    .filter((k) => !referenced.has(k) && !dynamicPrefixes.some((p) => k.startsWith(p)))
+    .sort();
+
+  const incompleteLocales = [];
+  for (const locale of LOCALES) {
+    if (locale.code === 'en') continue;
+    const prefix = `src/i18n/${locale.code}/`;
+    const localeKeys = new Set();
+    for (const [path, src] of sources) {
+      if (path.startsWith(prefix)) for (const k of parseCatalogueKeys(src)) localeKeys.add(k);
+    }
+    const lacking = [...englishKeys].filter((k) => !localeKeys.has(k)).sort();
+    if (lacking.length > 0) incompleteLocales.push({ code: locale.code, missing: lacking });
+  }
+
+  const errors = [];
+  for (const k of missing) errors.push(`code references t("${k}") but no catalogue defines it`);
+  for (const k of orphans) errors.push(`orphan key "${k}" is defined in English but referenced by no code`);
+  for (const loc of incompleteLocales) {
+    const sample = loc.missing.slice(0, 5).map((k) => `"${k}"`).join(', ');
+    errors.push(
+      `locale ${loc.code} is missing ${loc.missing.length} key(s) from the English catalogue: ${sample}` +
+        (loc.missing.length > 5 ? ' …' : ''),
+    );
+  }
+
+  return { ok: errors.length === 0, errors, missing, orphans, incompleteLocales };
+}
+
 function main() {
   const baselineArg = process.argv.find((a) => a.startsWith('--baseline='));
   const baselinePath = baselineArg ? resolve(ROOT, baselineArg.slice('--baseline='.length)) : join(ROOT, BASELINE_PATH);
@@ -265,16 +328,19 @@ function main() {
   } catch {
     baseline = [];
   }
-  const { ok, errors, counts } = checkI18n(sources, baseline);
+  const { errors, counts } = checkI18n(sources, baseline);
 
   for (const { path, count } of counts) {
     console.log(`${String(count).padStart(4)}  ${path}`);
   }
-  if (errors.length > 0) {
-    console.log('\n' + errors.join('\n'));
+
+  const allErrors = [...errors, ...checkLocalisation(walkAllSources()).errors];
+
+  if (allErrors.length > 0) {
+    console.log('\n' + allErrors.join('\n'));
   }
-  console.log(ok ? '\ni18n:check OK' : `\ni18n:check FAIL (${errors.length})`);
-  process.exit(ok ? 0 : 1);
+  console.log(allErrors.length === 0 ? '\ni18n:check OK' : `\ni18n:check FAIL (${allErrors.length})`);
+  process.exit(allErrors.length === 0 ? 0 : 1);
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

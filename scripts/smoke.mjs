@@ -273,7 +273,7 @@ import { levelName, towerName } from '../src/i18n/names.ts';
 import { clearTextWidthCache } from '../src/view/metrics.ts';
 import { setDirection, isRtl, mirrorX } from '../src/view/direction.ts';
 import { en } from '../src/i18n/en/index.ts';
-import { extractTKeys, parseCatalogueKeys, checkI18n, scanRoots, walkAllSources, readBaseline } from './i18n-check.mjs';
+import { extractTKeys, checkI18n, checkLocalisation, scanRoots, walkAllSources, readBaseline } from './i18n-check.mjs';
 
 // All v0.10b levels share a single spawn and exit, so the older maze checks keep a local gate.
 const SPAWN = DEFAULT_LEVEL.starts[0];
@@ -13663,27 +13663,16 @@ function dailyState(date) {
   check(plural(5, 'one', 'other', 'pl') === 'other', 'Polish plural: 5 (many) falls back to other');
 }
 
-// 47c. Every catalogue key is referenced by code, and every referenced key exists.
+// 47c. Every catalogue key is referenced by code, every referenced key exists, and every locale
+// carries every English key. The comparison lives in i18n-check.mjs and is shared with `i18n:check`.
 {
-  const sources = walkAllSources();
-  const catalogueKeys = [...sources.entries()]
-    .filter(([path]) => path.startsWith('src/i18n/en/'))
-    .flatMap(([, src]) => parseCatalogueKeys(src));
-  const referenced = new Set();
-  for (const src of sources.values()) {
-    for (const key of extractTKeys(src)) referenced.add(key);
-  }
-  // Keys built by template literal (e.g. t(`name.tower.${kind}`)) are referenced through their prefix.
-  const dynamicPrefixes = new Set();
-  for (const src of sources.values()) {
-    for (const m of src.matchAll(/t\(`([A-Za-z0-9_.-]*)\$\{/g)) dynamicPrefixes.add(m[1]);
-  }
-  const orphans = catalogueKeys.filter(
-    (k) => !referenced.has(k) && ![...dynamicPrefixes].some((p) => k.startsWith(p)),
+  const loc = checkLocalisation(walkAllSources());
+  check(loc.missing.length === 0, `every referenced key exists (missing: ${loc.missing.join(', ') || 'none'})`);
+  check(loc.orphans.length === 0, `every catalogue key is referenced (orphans: ${loc.orphans.join(', ') || 'none'})`);
+  check(
+    loc.incompleteLocales.length === 0,
+    `every locale carries every English key (incomplete: ${loc.incompleteLocales.map((l) => l.code).join(', ') || 'none'})`,
   );
-  const missing = [...referenced].filter((k) => !catalogueKeys.includes(k));
-  check(orphans.length === 0, `every catalogue key is referenced (orphans: ${orphans.join(', ') || 'none'})`);
-  check(missing.length === 0, `every referenced key exists (missing: ${missing.join(', ') || 'none'})`);
 }
 
 // 47d. The i18n checker fails on a bare literal in a migrated module and on an emptied baseline.

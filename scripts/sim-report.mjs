@@ -25,6 +25,13 @@ if (records.length === 0) {
   process.exit(1);
 }
 
+// Waves a run survived. Records written before `clearedWaves` was added carry only `waveReached`
+// (the last wave *started*); a defeat died during that wave, so it cleared one fewer.
+function clearedWavesOf(r) {
+  if (typeof r.clearedWaves === 'number') return r.clearedWaves;
+  return r.ended === 'defeat' ? r.waveReached - 1 : r.waveReached;
+}
+
 // --- grouping and stats -------------------------------------------------------------------------
 
 const policies = [];
@@ -51,7 +58,7 @@ function mean(arr) {
 
 const stats = policies.map((p) => {
   const runs = byPolicy.get(p);
-  const waves = runs.map((r) => r.waveReached).sort((a, b) => a - b);
+  const waves = runs.map(clearedWavesOf).sort((a, b) => a - b);
   const defeats = runs.filter((r) => r.ended === 'defeat').length;
   return {
     policy: p,
@@ -96,7 +103,7 @@ function escapeHtml(s) {
 
 // (a) survival curve: fraction of runs alive at each wave, one line per policy.
 function survivalChart() {
-  const maxWave = Math.max(...records.map((r) => r.waveReached));
+  const maxWave = Math.max(...records.map(clearedWavesOf));
   const W = 820, H = 380, padL = 52, padR = 24, padT = 20, padB = 44;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
@@ -108,7 +115,7 @@ function survivalChart() {
     const runs = byPolicy.get(policies[i]);
     const pts = [];
     for (let w = 1; w <= maxWave; w++) {
-      const alive = runs.filter((r) => r.waveReached >= w).length / runs.length;
+      const alive = runs.filter((r) => clearedWavesOf(r) >= w).length / runs.length;
       pts.push(`${x(w).toFixed(2)},${y(alive).toFixed(2)}`);
     }
     lines += `<path d="M ${pts.join(' L ')}" fill="none" stroke="${policyColor(i)}" stroke-width="2"/>`;
@@ -134,7 +141,7 @@ function survivalChart() {
     )
     .join('');
 
-  return `<h2>Survival curve</h2><p class="caption">Fraction of runs still alive at each wave</p>${svgWrap(
+  return `<h2>Survival curve</h2><p class="caption">Fraction of runs still alive at each wave (a run survives wave w if it cleared at least w)</p>${svgWrap(
     W,
     H,
     `<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>` +
@@ -142,18 +149,19 @@ function survivalChart() {
       ticks +
       `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#333"/>` +
       `<line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#333"/>` +
-      `<text x="${padL + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#333">wave</text>` +
+      `<text x="${padL + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#333">waves cleared</text>` +
       `<text x="16" y="${padT + plotH / 2}" text-anchor="middle" font-size="12" fill="#333" transform="rotate(-90 16 ${padT + plotH / 2})">alive</text>` +
       lines,
   )}<div class="legend-row">${legend}</div>`;
 }
 
-// (b) histogram of waveReached.
+// (b) histogram of waves cleared.
 function histogramChart() {
-  const minW = Math.min(...records.map((r) => r.waveReached));
-  const maxW = Math.max(...records.map((r) => r.waveReached));
+  const cleared = records.map(clearedWavesOf);
+  const minW = Math.min(...cleared);
+  const maxW = Math.max(...cleared);
   const counts = new Map();
-  for (const r of records) counts.set(r.waveReached, (counts.get(r.waveReached) ?? 0) + 1);
+  for (const w of cleared) counts.set(w, (counts.get(w) ?? 0) + 1);
   const maxCount = Math.max(...counts.values());
 
   const W = 820, H = 340, padL = 52, padR = 24, padT = 20, padB = 44;
@@ -183,7 +191,7 @@ function histogramChart() {
     ticks += `<text x="${(x(w) + barW / 2).toFixed(1)}" y="${H - padB + 18}" text-anchor="middle" font-size="11" fill="#666">${w}</text>`;
   }
 
-  return `<h2>Wave reached</h2><p class="caption">Histogram of waveReached across all runs</p>${svgWrap(
+  return `<h2>Waves cleared</h2><p class="caption">Histogram of waves cleared across all runs</p>${svgWrap(
     W,
     H,
     `<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>` +
@@ -192,7 +200,7 @@ function histogramChart() {
       bars +
       `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#333"/>` +
       `<line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#333"/>` +
-      `<text x="${padL + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#333">waveReached</text>` +
+      `<text x="${padL + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#333">waves cleared</text>` +
       `<text x="16" y="${padT + plotH / 2}" text-anchor="middle" font-size="12" fill="#333" transform="rotate(-90 16 ${padT + plotH / 2})">runs</text>`,
   )}`;
 }
@@ -256,12 +264,12 @@ function leaksChart() {
   )}<div class="legend-row">${legend}</div>`;
 }
 
-// (d) box plot per policy: p10/p25/median/p75/p90 of waveReached.
+// (d) box plot per policy: p10/p25/median/p75/p90 of waves cleared.
 function boxPlot() {
   const W = 820, H = 340, padL = 52, padR = 24, padT = 20, padB = 44;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
-  const yMax = Math.max(...stats.map((s) => s.p90), ...records.map((r) => r.waveReached));
+  const yMax = Math.max(...stats.map((s) => s.p90), ...records.map(clearedWavesOf));
   const y = (v) => padT + (1 - v / Math.max(1, yMax)) * plotH;
   const slotW = plotW / policies.length;
   const boxW = slotW * 0.5;
@@ -290,7 +298,7 @@ function boxPlot() {
     grid += `<text x="${padL - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#666">${Math.round(v)}</text>`;
   }
 
-  return `<h2>Wave reached by policy</h2><p class="caption">Box: p25–p75, line: median, whiskers: p10–p90</p>${svgWrap(
+  return `<h2>Waves cleared by policy</h2><p class="caption">Box: p25–p75, line: median, whiskers: p10–p90</p>${svgWrap(
     W,
     H,
     `<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>` +
@@ -298,7 +306,7 @@ function boxPlot() {
       marks +
       `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#333"/>` +
       `<line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#333"/>` +
-      `<text x="16" y="${padT + plotH / 2}" text-anchor="middle" font-size="12" fill="#333" transform="rotate(-90 16 ${padT + plotH / 2})">waveReached</text>`,
+      `<text x="16" y="${padT + plotH / 2}" text-anchor="middle" font-size="12" fill="#333" transform="rotate(-90 16 ${padT + plotH / 2})">waves cleared</text>`,
   )}`;
 }
 

@@ -31,6 +31,13 @@ function median(sorted) {
 }
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 
+// Waves a run survived. Records written before `clearedWaves` was added carry only `waveReached`
+// (the last wave *started*); a defeat died during that wave, so it cleared one fewer.
+function clearedWavesOf(r) {
+  if (typeof r.clearedWaves === 'number') return r.clearedWaves;
+  return r.ended === 'defeat' ? r.waveReached - 1 : r.waveReached;
+}
+
 const FLYER_KINDS = new Set(['flyer', 'flyer-boss']);
 
 function armLabel(recs) {
@@ -62,10 +69,10 @@ function sanityGate(recs, onlyKind) {
 }
 
 function analyze(recs) {
-  const waves = recs.map((r) => r.waveReached);
+  const waves = recs.map(clearedWavesOf);
   const sorted = [...waves].sort((a, b) => a - b);
   const meanSpent = mean(recs.map((r) => r.salvageSpent));
-  const wavesPerK = mean(recs.map((r) => (r.salvageSpent > 0 ? (r.waveReached * 1000) / r.salvageSpent : 0)));
+  const wavesPerK = mean(recs.map((r) => (r.salvageSpent > 0 ? (clearedWavesOf(r) * 1000) / r.salvageSpent : 0)));
 
   const kinds = new Set();
   for (const r of recs) for (const k of Object.keys(r.towerMix ?? {})) kinds.add(k);

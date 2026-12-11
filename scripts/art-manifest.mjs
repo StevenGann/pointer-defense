@@ -12,6 +12,7 @@
 //
 // Usage:
 //   node scripts/art-manifest.mjs            # scan and write public/art/manifest.json
+//   node scripts/art-manifest.mjs --check    # regenerate in memory and fail if the committed file differs
 
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -245,20 +246,129 @@ export function scanArt(artDir = ART_DIR) {
   return { assets, warnings, errors };
 }
 
-function writeManifest(artDir) {
-  const { assets, warnings, errors } = scanArt(artDir);
+function manifestText(assets) {
+  return `${JSON.stringify({ assets }, null, 2)}\n`;
+}
 
+function reportScan({ warnings, errors }, verb) {
   for (const w of warnings) console.warn(`[art] warning: ${w}`);
   for (const e of errors) console.error(`[art] error: ${e}`);
-
   if (errors.length > 0) {
-    console.error(`[art] manifest not written: ${errors.length} validation error(s)`);
+    console.error(`[art] ${verb}: ${errors.length} validation error(s)`);
     process.exit(1);
   }
+}
 
-  writeFileSync(MANIFEST_FILE, `${JSON.stringify({ assets }, null, 2)}\n`);
+/**
+ * A unified diff of two text blobs: a shared prefix/suffix is trimmed, then a longest-common-
+ * subsequence pass over the (small) middle yields the changed lines. The output groups changes into
+ * hunks with three lines of context, so an artist sees exactly which `rev` hashes went stale.
+ */
+function unifiedDiff(aText, bText) {
+  const a = aText.split('\n');
+  const b = bText.split('\n');
+
+  let start = 0;
+  const aLen = a.length;
+  const bLen = b.length;
+  while (start < aLen && start < bLen && a[start] === b[start]) start++;
+  let aEnd = aLen;
+  let bEnd = bLen;
+  while (aEnd > start && bEnd > start && a[aEnd - 1] === b[bEnd - 1]) {
+    aEnd--;
+    bEnd--;
+  }
+
+  const aMid = a.slice(start, aEnd);
+  const bMid = b.slice(start, bEnd);
+  const n = aMid.length;
+  const m = bMid.length;
+  const lcs = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i][j] = aMid[i] === bMid[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+
+  // Backtrack the LCS table into an op list (each op carries its 1-based source line numbers).
+  const ops = [];
+  let i = 0;
+  let j = 0;
+  let minusNo = start + 1;
+  let plusNo = start + 1;
+  while (i < n && j < m) {
+    if (aMid[i] === bMid[j]) {
+      ops.push({ type: ' ', text: aMid[i], minus: minusNo++, plus: plusNo++ });
+      i++;
+      j++;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      ops.push({ type: '-', text: aMid[i], minus: minusNo++ });
+      i++;
+    } else {
+      ops.push({ type: '+', text: bMid[j], plus: plusNo++ });
+      j++;
+    }
+  }
+  while (i < n) ops.push({ type: '-', text: aMid[i++], minus: minusNo++ });
+  while (j < m) ops.push({ type: '+', text: bMid[j++], plus: plusNo++ });
+
+  // Split into hunks: a run of changed lines plus up to three context lines on either side.
+  const hunks = [];
+  let current = null;
+  for (const op of ops) {
+    if (op.type !== ' ') {
+      if (!current) current = { ops: [] };
+      current.ops.push(op);
+    } else if (current) {
+      current.ops.push(op);
+      // Close the hunk once three unchanged lines follow the last change.
+      let trailing = 0;
+      for (let k = current.ops.length - 1; k >= 0 && current.ops[k].type === ' '; k--) trailing++;
+      if (trailing >= 3) {
+        hunks.push(current);
+        current = null;
+      }
+    }
+  }
+  if (current) hunks.push(current);
+
+  const out = [];
+  for (const hunk of hunks) {
+    const first = hunk.ops.find((o) => o.type !== ' ');
+    const minusLines = hunk.ops.filter((o) => o.type !== '+');
+    const plusLines = hunk.ops.filter((o) => o.type !== '-');
+    const minusStart = minusLines.length ? Math.min(...minusLines.map((o) => o.minus)) : first.minus;
+    const plusStart = plusLines.length ? Math.min(...plusLines.map((o) => o.plus)) : first.plus;
+    out.push(`@@ -${minusStart},${minusLines.length} +${plusStart},${plusLines.length} @@`);
+    for (const op of hunk.ops) out.push(`${op.type}${op.text}`);
+  }
+  return out.length > 0 ? out.join('\n') : '(no textual difference)';
+}
+
+function writeManifest(artDir) {
+  const { assets, warnings, errors } = scanArt(artDir);
+  reportScan({ warnings, errors }, 'manifest not written');
+  writeFileSync(MANIFEST_FILE, manifestText(assets));
   console.log(`[art] wrote manifest.json (${assets.length} assets)`);
 }
 
+function checkManifest(artDir) {
+  const { assets, warnings, errors } = scanArt(artDir);
+  reportScan({ warnings, errors }, 'check failed');
+
+  const committed = readFileSync(MANIFEST_FILE, 'utf8');
+  const fresh = manifestText(assets);
+  if (committed !== fresh) {
+    console.error('art:check FAIL — public/art/manifest.json differs from a fresh scan:');
+    console.error(unifiedDiff(committed, fresh));
+    process.exit(1);
+  }
+  console.log(`art:check OK (${assets.length} assets match)`);
+}
+
 const invoked = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
-if (invoked) writeManifest(ART_DIR);
+if (invoked) {
+  const mode = process.argv.includes('--check') ? 'check' : 'write';
+  if (mode === 'check') checkManifest(ART_DIR);
+  else writeManifest(ART_DIR);
+}
