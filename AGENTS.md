@@ -13,6 +13,11 @@ before and it makes the run unauditable.
 - Node and npm are on PATH. `node_modules` in a worktree is a symlink to
   `/opt/data/.gitwork/pointer-defense/node_modules`; do not `npm install`, do not delete or
   re-point the link, and never `git add -A` (the link is untracked and would be committed).
+- Some numeric literals are rendered as a redaction marker in command output, because the tooling
+  scrubs anything that looks like a secret. Do not infer the value, and do not report a
+  "the constants disagree" bug on the strength of it: print the character codes
+  (`python3 -c "print([ord(c) for c in open('src/core/rng.ts').readlines()[11]])"`) and compare
+  those. A review has already raised a false high-severity finding this way.
 - Scratch files go in `.scratch/` inside the repo, which is gitignored. Nothing outside the
   repo root — the shell is sandboxed to it and a rejected path kills the run.
 
