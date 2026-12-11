@@ -3,6 +3,10 @@ name: Windows - build installer and zip
 on:
   push:
     branches: [main]
+    # A documentation-only commit changes no artifact; skip the five-minute build.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:

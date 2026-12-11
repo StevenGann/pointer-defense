@@ -155,6 +155,31 @@ composite action once the shapes stop moving.
 `pointer-defense-<version>-<os>-<arch>.<ext>`. The builds are unsigned: Windows shows a SmartScreen
 warning until a certificate exists, which is acceptable for depot uploads and internal testing.
 
+### What the first runs cost
+
+Every failure below is now a comment in the workflow that hit it, so the next person does not pay
+for it twice:
+
+- `electron-builder` infers a publish target the moment it detects CI ("Implicit publishing triggered
+  by CI detection") and then fails demanding `GH_TOKEN`. All three `pack*` scripts pass
+  `--publish never`. Without it the build succeeds and the job still dies on the last step.
+- `android-actions/setup-android@v3` fails in its own setup on the current `ubuntu-latest` image: it
+  replaces the preinstalled cmdline-tools and dies on `sdkmanager --licenses`. The workflow accepts
+  the licences itself and lets AGP provision the SDK.
+- `platforms;android-37` cannot be installed by name, even though Capacitor 9's Gradle template
+  compiles against it — `sdkmanager` answers `Failed to find package`. AGP provisions it correctly
+  on its own once the licences are accepted.
+- Capacitor 9 needs **Node 24**, not the 22 the web build uses: `@capacitor/cli` declares
+  `engines.node >= 24.0.0` and its bin exits 1 below that. The Android workflow pins 24.
+
+`${arch}` in `artifactName` is not consistent across targets: the AppImage comes out as
+`linux-x86_64` and the tarball as `linux-x64`, so the globs must stay wildcards.
+
+Verified end to end on `fcfab0e` with all five workflows green: a web `dist` zip, 
+`pointer-defense-0.48.0-win-x64.exe` and `.zip`, `pointer-defense-0.48.0-linux-x86_64.AppImage`
+and `-linux-x64.tar.gz`, the same pair published as `pointer-defense-deck`, and a 5.7 MB debug APK
+whose `assets/public/` carries the art.
+
 ## Phases
 
 **Phase 1 — desktop release hardening.** Storage adapter and migration, Steam overlay, Steam Cloud,
