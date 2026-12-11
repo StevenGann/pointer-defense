@@ -4,6 +4,7 @@ import {
   applySkinCaptionStyle,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
+  computeScrollThumb,
   drawScrollArrows,
   plainScrollW,
   FONT,
@@ -148,11 +149,7 @@ export function computeRecordsLayout(l: Layout, runs: readonly RunRecord[], scro
   const colMap = Math.max(40, data.w - scrollW - COL_RANK - COL_WAVE - COL_OUTCOME - COL_DATE);
 
   const scrollbar: Rect = { x: isRtl() ? data.x : data.x + data.w - scrollW, y: data.y + 1, w: scrollW, h: Math.max(0, data.h - 2) };
-  const arrow = scrollArrowLen(scrollbar);
-  const trackH = scrollbar.h - arrow * 2;
-  const thumbH = maxScroll > 0 ? Math.max(14, Math.round(trackH * (data.h / Math.max(1, contentH)))) : trackH;
-  const thumbY = maxScroll > 0 ? Math.round((trackH - thumbH) * (s / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + arrow + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb = computeScrollThumb(scrollbar, scrollArrowLen(scrollbar), data.h, contentH, s, maxScroll);
 
   return {
     window,

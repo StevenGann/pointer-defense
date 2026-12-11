@@ -733,9 +733,7 @@ export function computeListView(field: Rect, columns: readonly ListColumn[], row
   const firstRow = Math.max(0, Math.min(scroll, scrollMax));
   const overflow = scrollMax > 0;
   const scrollbar: Rect = { x: isRtl() ? body.x : body.x + body.w - LIST_SCROLL_W, y: body.y, w: LIST_SCROLL_W, h: body.h };
-  const thumbH = overflow ? Math.max(14, Math.round(scrollbar.h * (rowsVisible / rowCount))) : scrollbar.h;
-  const thumbY = overflow && scrollMax > 0 ? Math.round((scrollbar.h - thumbH) * (firstRow / scrollMax)) : 0;
-  const thumb: Rect = { x: scrollbar.x + 1, y: scrollbar.y + thumbY, w: scrollbar.w - 2, h: thumbH };
+  const thumb = computeScrollThumb(scrollbar, scrollArrowLen(scrollbar), rowsVisible, rowCount, firstRow, scrollMax);
   return { field, header, body, rowH, colX, colW, firstRow, rowsVisible, scrollMax, overflow, scrollbar, thumb };
 }
 
@@ -1040,6 +1038,48 @@ export class ChromeView {
 export function scrollArrowLen(track: Rect): number {
   if (track.w <= 0 || track.h <= 0) return 0;
   return Math.max(0, Math.min(SKIN.scrollArrowLen(track.w), Math.floor(track.h / 3)));
+}
+
+/** The minimum height of a scrollbar thumb, in px, shared by every scrollbar the game draws. */
+export const SCROLL_THUMB_MIN = 14;
+
+/**
+ * The thumb rect inside a vertical scroll track, from the five values every scrollbar derives from:
+ * the track, the arrow cap length at each end (0 when the era has none), how much is visible, how
+ * much there is in total, and the scroll offset (clamped, with its maximum). One source so the drawn
+ * thumb, its hit rect and the travel formula can never drift apart again.
+ */
+export function computeScrollThumb(track: Rect, arrow: number, visible: number, total: number, scroll: number, maxScroll: number): Rect {
+  const trackH = track.h - arrow * 2;
+  const overflow = total > visible && maxScroll > 0;
+  const thumbH = overflow ? Math.max(SCROLL_THUMB_MIN, Math.round(trackH * (visible / Math.max(1, total)))) : trackH;
+  const thumbY = overflow ? Math.round((trackH - thumbH) * (scroll / Math.max(1, maxScroll))) : 0;
+  return { x: track.x + 1, y: track.y + arrow + thumbY, w: track.w - 2, h: thumbH };
+}
+
+/** What part of a scrollbar the pointer is over, or null when it is off the bar. */
+export type ScrollbarHit = 'thumb' | 'up' | 'down' | 'track' | null;
+
+/** Hit-test a vertical scrollbar: its thumb, an arrow cap, or the track between them. */
+export function scrollbarHitAt(track: Rect, thumb: Rect, arrow: number, x: number, y: number): ScrollbarHit {
+  if (track.w <= 0 || track.h <= 0 || !pointInRect(track, x, y)) return null;
+  if (pointInRect(thumb, x, y)) return 'thumb';
+  if (arrow > 0) {
+    if (y < track.y + arrow) return 'up';
+    if (y >= track.y + track.h - arrow) return 'down';
+  }
+  return 'track';
+}
+
+/**
+ * Map a pointer y to a scroll offset by inverting the thumb's proportional travel, the same way the
+ * map gallery does. The result is clamped to `[0, maxScroll]`.
+ */
+export function scrollFromThumbY(track: Rect, thumb: Rect, arrow: number, maxScroll: number, y: number): number {
+  const travel = track.h - arrow * 2 - thumb.h;
+  if (travel <= 0) return 0;
+  const frac = (y - track.y - arrow - thumb.h / 2) / travel;
+  return Math.max(0, Math.min(maxScroll, Math.round(frac * maxScroll)));
 }
 
 /** The width of a plain scroll bar the layout would draw `base` px wide: 17 px on Luna, `base` on

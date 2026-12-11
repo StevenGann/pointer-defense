@@ -40,7 +40,7 @@ import { readRememberedMap, rememberMap } from './core/mapSave.ts';
 import { buyNode, effectsFor, treeNodeById } from './core/tree.ts';
 import { achievementName } from './core/achievements.ts';
 import { unlockAchievement } from './steam.ts';
-import { ChromeView, computeLayout, devicePointToLogical, FONT, onThemeFontReady, PAL, pixelToWorld, pointInRect, scrollArrowLen, setSkinRenderer, setTheme, type Layout, type MenuName, type ThemeId } from './view/chrome.ts';
+import { ChromeView, computeLayout, devicePointToLogical, FONT, onThemeFontReady, PAL, pixelToWorld, pointInRect, scrollArrowLen, scrollbarHitAt, scrollFromThumbY, setSkinRenderer, setTheme, type Layout, type MenuName, type Rect, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
 import { SurgeBannerView, surgeBannerPlan, surgeBannerVariant } from './view/surgeBanner.ts';
@@ -60,9 +60,9 @@ import {
 import { AdView, TrayView } from './view/ad.ts';
 import { FloatingNumbersView } from './view/numbers.ts';
 import { MenuView, textSizeEntries, textSizeScale, textSizeValueLabel, themeEntries, themeId, type OpenMenu } from './view/menu.ts';
-import { AchievementGridView, AchievementSession, achievementGridHitAt, buildAchievementGrid, computeAchievementGrid, type AchievementGridModel } from './view/dialog.ts';
+import { ACH_CELL, ACH_GUTTER, AchievementGridView, AchievementSession, achievementGridHitAt, buildAchievementGrid, computeAchievementGrid, type AchievementGridModel } from './view/dialog.ts';
 import { dialogButtonAt, DialogView, type DialogModel } from './view/dialog.ts';
-import { HelpSession, HelpView, computeHelpLayout, helpHitAt, helpNavHitAt, helpSearchRowAt, helpRows, helpIndexList, helpSearchResults, helpPrintDocument, helpOptionsHitAt, helpContextHitAt, HELP_LINE_H, HELP_SCROLL_LINES } from './view/help.ts';
+import { HelpSession, HelpView, computeHelpLayout, computeHelpScroll, helpHitAt, helpNavHitAt, helpSearchRowAt, helpRows, helpIndexList, helpSearchResults, helpPrintDocument, helpOptionsHitAt, helpContextHitAt, HELP_LINE_H, HELP_SCROLL_LINES } from './view/help.ts';
 import { RestoreView, RestoreSession, computeRestoreLayout, restoreHitAt, restoreDirty, treeNodeTooltipLines } from './view/restore.ts';
 import { RecordsSession, RecordsView, computeRecordsLayout, recordsHitAt, RECORDS_ROW_H } from './view/records.ts';
 import { MouseController, type Screen } from './input/mouse.ts';
@@ -110,7 +110,7 @@ import { LoadDialogView, menuButtonAt, MenuScreenView, loadDialogButtonAt, compu
 import { contextHelpHitAt, contextHelpPage, nextHelpMode } from './view/contexthelp.ts';
 import { HELP_PAGES, pageUnlocked, pageById, type HelpPage } from './content/help.ts';
 import { EditorView, editorExitAt, editorPaletteAt, editorToggleNudgeAt, editorToolbarAt, type EditorAction, type ToggleNudge } from './view/editor.ts';
-import { MapLibraryView, NameDialogView, computeMapLibrary, computeNameDialog, mapLibraryHitAt, nameDialogButtonAt, type MapLibraryHit, type MapLibraryMode } from './view/mapLibrary.ts';
+import { MapLibraryView, NameDialogView, computeMapLibrary, computeNameDialog, DLG_ROW_H, mapLibraryHitAt, nameDialogButtonAt, type MapLibraryHit, type MapLibraryMode } from './view/mapLibrary.ts';
 import { clearThumbCache, MapsScreenView } from './view/mapsScreen.ts';
 import { clampMapScroll, computeMapGrid, mapCardAt, mapFocusForId, mapGalleryKey, mapLevelAt, scrollForFocus, MAP_GRID_COLS } from './view/mapSelect.ts';
 import { t, currentLocaleName } from './i18n/index.ts';
@@ -204,6 +204,21 @@ let state: RunState = createRunState(profile);
 /** The applied scale, floored so the interface never lays out below its design size (docs/UI-SCALE-FLOOR.md). */
 function effectiveScale(): UiScale {
   return effectiveUiScale(profile.uiScale, app.screen.width, app.screen.height);
+}
+
+/**
+ * Position one of the invisible HTML text inputs over a Pixi-drawn field. The Pixi stage is scaled by
+ * `effectiveScale()`, so every overlay value is expressed in the same CSS-pixel space the stage sits
+ * in (docs/UI-SCALE.md) — the field rect, the font and the padding all scale together.
+ */
+function applyOverlayRect(input: HTMLInputElement, r: Rect, fontSize: number, padX: number): void {
+  const s = effectiveScale();
+  input.style.left = r.x * s + 'px';
+  input.style.top = r.y * s + 'px';
+  input.style.width = r.w * s + 'px';
+  input.style.height = r.h * s + 'px';
+  input.style.font = fontSize * s + 'px ' + FONT;
+  input.style.padding = '0 ' + padX * s + 'px';
 }
 
 let layout: Layout = computeLayout(app.screen.width / effectiveScale(), app.screen.height / effectiveScale());
@@ -377,6 +392,9 @@ let konamiCursor = 0;
 let mapsFocus: number = mapFocusForId(readRememberedMap());
 let mapsScroll = 0;
 let mapsThumbDrag = false;
+/** The scrollbar whose thumb is being dragged, or null when no drag is active (docs/THEMES-3.md). */
+type ScrollThumbTarget = 'records' | 'help' | 'achievements' | 'upgrades' | 'library' | 'news';
+let scrollThumb: ScrollThumbTarget | null = null;
 let mapsBest: ReadonlyMap<string, number> = bestByMapMap(profile.runs);
 let mapsHover: number | null = null;
 const editor: EditorModel = createEditor();
@@ -1094,7 +1112,9 @@ function achievementHit(x: number, y: number) {
 }
 
 function achievementPointerDown(x: number, y: number, button: number): boolean {
-  if (button !== 0) return pointInRect(computeAchievementGrid(achievementModel(), layout.client).window, x, y);
+  const al = computeAchievementGrid(achievementModel(), layout.client);
+  if (button === 0 && al.maxScroll > 0 && scrollbarDown('achievements', al.scrollbar, al.thumb, scrollArrowLen(al.scrollbar), al.maxScroll, x, y, ACH_CELL + ACH_GUTTER, Math.max(ACH_CELL + ACH_GUTTER, al.grid.h - (ACH_CELL + ACH_GUTTER)))) return true;
+  if (button !== 0) return pointInRect(al.window, x, y);
   const { hit } = achievementHit(x, y);
   if (hit === null) return false;
   if (hit.type === 'close') {
@@ -1173,11 +1193,88 @@ function closeMaps(): void {
 /** Map a pointer y to a gallery row by inverting the thumb's proportional travel. */
 function mapsScrollForThumbY(y: number): number {
   const grid = computeMapGrid(layout.client, ROSTER.length, mapsScroll);
-  const arrow = scrollArrowLen(grid.scrollbar);
-  const travel = grid.view.h - arrow * 2 - grid.thumb.h;
-  if (travel <= 0) return 0;
-  const frac = (y - grid.view.y - arrow - grid.thumb.h / 2) / travel;
-  return clampMapScroll(Math.round(frac * grid.scrollMax), grid.scrollMax);
+  return scrollFromThumbY(grid.scrollbar, grid.thumb, scrollArrowLen(grid.scrollbar), grid.scrollMax, y);
+}
+
+/** Clamp a scroll delta into `[0, maxScroll]` and assign it to the target's scroll state. */
+function applyScrollStep(target: ScrollThumbTarget, delta: number, maxScroll: number): void {
+  const clamp = (v: number) => Math.max(0, Math.min(maxScroll, v));
+  switch (target) {
+    case 'records':
+      recordsSession.scroll = clamp(recordsSession.scroll + delta);
+      break;
+    case 'help':
+      helpSession.scroll = clamp(helpSession.scroll + delta);
+      break;
+    case 'achievements':
+      achievementSession.scroll = clamp(achievementSession.scroll + delta);
+      break;
+    case 'upgrades':
+      upgradesSession.scroll = clamp(upgradesSession.scroll + delta);
+      break;
+    case 'library':
+      libScroll = clamp(libScroll + delta);
+      break;
+    case 'news':
+      menuNewsScroll = clamp(menuNewsScroll + delta);
+      break;
+  }
+}
+
+/**
+ * Handle a pointer-down on a scrollbar: grab the thumb for a drag, step an arrow, or page the track
+ * toward the click. Returns true when the point landed on the bar (the caller stops its own hit test).
+ * `arrow` is the cap length at each end, 0 for the arrow-less bars (the News panel's thin bar).
+ */
+function scrollbarDown(target: ScrollThumbTarget, track: Rect, thumb: Rect, arrow: number, maxScroll: number, x: number, y: number, step: number, page: number): boolean {
+  const hit = scrollbarHitAt(track, thumb, arrow, x, y);
+  if (hit === null) return false;
+  if (hit === 'thumb') {
+    scrollThumb = target;
+    return true;
+  }
+  if (hit === 'up') applyScrollStep(target, -step, maxScroll);
+  else if (hit === 'down') applyScrollStep(target, step, maxScroll);
+  else applyScrollStep(target, (y < thumb.y ? -1 : 1) * page, maxScroll);
+  return true;
+}
+
+/** Move the active thumb drag to a pointer y, using the shared inverted-travel helper. */
+function scrollbarDragMove(target: ScrollThumbTarget, y: number): void {
+  switch (target) {
+    case 'records': {
+      const rl = computeRecordsLayout(layout, profile.runs, recordsSession.scroll);
+      recordsSession.scroll = scrollFromThumbY(rl.scrollbar, rl.thumb, scrollArrowLen(rl.scrollbar), rl.maxScroll, y);
+      break;
+    }
+    case 'help': {
+      const hl = computeHelpLayout(helpSession.x, helpSession.y, helpSession.navW);
+      const page = pageById(helpSession.pageId ?? '');
+      const sc = computeHelpScroll(page, hl.pageText, helpSession.scroll);
+      helpSession.scroll = scrollFromThumbY(sc.scrollbar, sc.thumb, scrollArrowLen(sc.scrollbar), sc.maxScroll, y);
+      break;
+    }
+    case 'achievements': {
+      const al = computeAchievementGrid(achievementModel(), layout.client);
+      achievementSession.scroll = scrollFromThumbY(al.scrollbar, al.thumb, scrollArrowLen(al.scrollbar), al.maxScroll, y);
+      break;
+    }
+    case 'upgrades': {
+      const ul = computeUpgradesLayout(layout, state, upgradesSession.tab, upgradesSession.scroll);
+      upgradesSession.scroll = scrollFromThumbY(ul.list.scrollbar, ul.list.thumb, scrollArrowLen(ul.list.scrollbar), ul.list.scrollMax, y);
+      break;
+    }
+    case 'library': {
+      const ml = computeMapLibrary(layout, editorLib, libMode, libScroll);
+      libScroll = scrollFromThumbY(ml.scrollbar, ml.thumb, scrollArrowLen(ml.scrollbar), ml.maxScroll, y);
+      break;
+    }
+    case 'news': {
+      const news = computeMenuNews(layout, menuNewsScroll);
+      menuNewsScroll = scrollFromThumbY(news.scrollbar, news.thumb, scrollArrowLen(news.scrollbar), news.maxScroll, y);
+      break;
+    }
+  }
 }
 
 /** The Daily button's label and disabled state, computed from the profile and the local date. */
@@ -1557,6 +1654,10 @@ const mouse = new MouseController(app, {
       return pointInRect(hl.window, x, y);
     }
 
+    const helpPage = pageById(helpSession.pageId ?? '');
+    const helpScroll = computeHelpScroll(helpPage, hl.pageText, helpSession.scroll);
+    if (button === 0 && helpScroll.maxScroll > 0 && scrollbarDown('help', helpScroll.scrollbar, helpScroll.thumb, scrollArrowLen(helpScroll.scrollbar), helpScroll.maxScroll, x, y, HELP_LINE_H, Math.max(HELP_LINE_H, hl.pageText.h - HELP_LINE_H))) return true;
+
     const hit = helpHitAt(hl, rows, x, y);
     if (hit === null) return false;
 
@@ -1651,6 +1752,7 @@ const mouse = new MouseController(app, {
   recordsOpen: () => recordsSession.open,
   recordsPointerDown: (x: number, y: number, button: number): boolean => {
     const rl = computeRecordsLayout(layout, profile.runs, recordsSession.scroll);
+    if (button === 0 && rl.maxScroll > 0 && scrollbarDown('records', rl.scrollbar, rl.thumb, scrollArrowLen(rl.scrollbar), rl.maxScroll, x, y, RECORDS_ROW_H, Math.max(RECORDS_ROW_H, rl.data.h - RECORDS_ROW_H))) return true;
     const hit = recordsHitAt(rl, x, y);
     if (hit === null) return false;
     if (button !== 0) return true;
@@ -1676,6 +1778,7 @@ const mouse = new MouseController(app, {
   closeUpgrades: () => upgradesSession.hide(),
   upgradesPointerDown: (x: number, y: number, button: number): boolean => {
     const ul = computeUpgradesLayout(layout, state, upgradesSession.tab, upgradesSession.scroll);
+    if (button === 0 && ul.list.overflow && scrollbarDown('upgrades', ul.list.scrollbar, ul.list.thumb, scrollArrowLen(ul.list.scrollbar), ul.list.scrollMax, x, y, 1, Math.max(1, ul.list.rowsVisible - 1))) return true;
     const hit = upgradesHitAt(ul, x, y);
     if (hit === null) return false;
     if (button !== 0) return true;
@@ -1724,6 +1827,12 @@ const mouse = new MouseController(app, {
     else if (hit.type === 'tier') restoreSession.expanded = restoreSession.expanded === hit.tier ? null : hit.tier;
     else if (hit.type === 'apply') applyRestore();
     return true;
+  },
+  scrollThumbMove: (_x: number, y: number) => {
+    if (scrollThumb !== null) scrollbarDragMove(scrollThumb, y);
+  },
+  scrollThumbUp: () => {
+    scrollThumb = null;
   },
 });
 
@@ -1883,11 +1992,19 @@ searchInput.addEventListener('keydown', (e) => {
 app.canvas.addEventListener('pointermove', (e) => {
   const { x, y } = canvasPoint(e);
   if (screen === 'menu') {
+    if (scrollThumb !== null && (scrollThumb === 'records' || scrollThumb === 'news')) {
+      scrollbarDragMove(scrollThumb, y);
+      return;
+    }
     menuHover = loadOpen ? null : menuButtonAt(layout, x, y, continueState !== null ? continueLabel(continueState) : null, dailyMenu());
     loadHover = loadOpen ? loadDialogButtonAt(layout, x, y) : null;
     return;
   }
   if (screen === 'editor') {
+    if (scrollThumb === 'library') {
+      scrollbarDragMove('library', y);
+      return;
+    }
     editorExitHover = editorExitAt(layout, editor, x, y);
     if (libOpen) {
       libHover = mapLibraryHitAt(layout, editorLib, libMode, x, y, libScroll);
@@ -1967,6 +2084,7 @@ app.canvas.addEventListener('pointerdown', (e) => {
     // swallowing a stray click); a click outside falls through to the menu buttons.
     if (recordsSession.open) {
       const rl = computeRecordsLayout(layout, profile.runs, recordsSession.scroll);
+      if (e.button === 0 && rl.maxScroll > 0 && scrollbarDown('records', rl.scrollbar, rl.thumb, scrollArrowLen(rl.scrollbar), rl.maxScroll, x, y, RECORDS_ROW_H, Math.max(RECORDS_ROW_H, rl.data.h - RECORDS_ROW_H))) return;
       const hit = recordsHitAt(rl, x, y);
       if (hit === 'close') {
         recordsSession.hide();
@@ -1991,6 +2109,11 @@ app.canvas.addEventListener('pointerdown', (e) => {
       if (id) menuDialogAction(id);
       return;
     }
+    // The News panel's scrollbar, when the panel fits the gutter beside the menu window.
+    {
+      const news = computeMenuNews(layout, menuNewsScroll);
+      if (news.window !== null && news.overflow && e.button === 0 && scrollbarDown('news', news.scrollbar, news.thumb, 0, news.maxScroll, x, y, NEWS_LINE_H, Math.max(NEWS_LINE_H, news.body.h - NEWS_LINE_H))) return;
+    }
     const label = continueState !== null ? continueLabel(continueState) : null;
     const btn = menuButtonAt(layout, x, y, label, dailyMenu());
     if (btn === 'continue') startContinue();
@@ -2010,6 +2133,8 @@ app.canvas.addEventListener('pointerdown', (e) => {
     }
     if (libOpen) {
       if (e.button !== 0) return;
+      const ml = computeMapLibrary(layout, editorLib, libMode, libScroll);
+      if (ml.maxScroll > 0 && scrollbarDown('library', ml.scrollbar, ml.thumb, scrollArrowLen(ml.scrollbar), ml.maxScroll, x, y, DLG_ROW_H, Math.max(DLG_ROW_H, ml.list.h - DLG_ROW_H))) return;
       const hit = mapLibraryHitAt(layout, editorLib, libMode, x, y, libScroll);
       if (hit?.type === 'row') libSelectedId = hit.id;
       else if (hit?.type === 'load') {
@@ -2078,6 +2203,7 @@ app.canvas.addEventListener('pointerup', (e) => {
   if (e.button === 0) {
     painting = false;
     mapsThumbDrag = false;
+    scrollThumb = null;
   }
 });
 
@@ -2503,10 +2629,7 @@ app.ticker.add((ticker) => {
     if (helpSession.open && helpSession.navTab === 'search') {
       const shl = computeHelpLayout(helpSession.x, helpSession.y, helpSession.navW);
       searchInput.style.display = 'block';
-      searchInput.style.left = shl.searchField.x + 4 + 'px';
-      searchInput.style.top = shl.searchField.y + 'px';
-      searchInput.style.width = shl.searchField.w - 48 + 'px';
-      searchInput.style.height = shl.searchField.h + 'px';
+      applyOverlayRect(searchInput, { x: shl.searchField.x + 4, y: shl.searchField.y, w: shl.searchField.w - 48, h: shl.searchField.h }, 11, 4);
     } else {
       searchInput.style.display = 'none';
     }
@@ -2586,10 +2709,7 @@ app.ticker.add((ticker) => {
       loadDialogView.draw(layout, loadText, loadStatus, loadHover);
       const d = computeLoadDialog(layout);
       loadInput.style.display = 'block';
-      loadInput.style.left = d.field.x + 'px';
-      loadInput.style.top = d.field.y + 'px';
-      loadInput.style.width = d.field.w + 'px';
-      loadInput.style.height = d.field.h + 'px';
+      applyOverlayRect(loadInput, d.field, 13, 4);
     } else {
       loadInput.style.display = 'none';
     }
@@ -2603,10 +2723,7 @@ app.ticker.add((ticker) => {
       nameDialogView.draw(layout, saveNameText, nameHover);
       const d = computeNameDialog(layout);
       nameInput.style.display = 'block';
-      nameInput.style.left = d.field.x + 'px';
-      nameInput.style.top = d.field.y + 'px';
-      nameInput.style.width = d.field.w + 'px';
-      nameInput.style.height = d.field.h + 'px';
+      applyOverlayRect(nameInput, d.field, 13, 4);
     } else {
       nameInput.style.display = 'none';
     }

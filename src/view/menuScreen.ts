@@ -4,6 +4,7 @@ import {
   applyCaptionStyle,
   applySkinCaptionStyle,
   CHROME,
+  computeScrollThumb,
   computeTitleControls,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
@@ -167,16 +168,6 @@ export function menuWindowHelpAt(l: Layout, px: number, py: number): boolean {
   return help !== undefined && pointInRect(help, px, py);
 }
 
-/** The menubar word under a point, for the click-flash. */
-export function menuBarWordAt(l: Layout, px: number, py: number): 'file' | 'view' | 'help' | null {
-  const win = computeMenuWindow(l);
-  if (!pointInRect(win.menuBar, px, py)) return null;
-  const x = px - (win.menuBar.x + 6);
-  if (x < 0) return null;
-  const idx = Math.floor(x / (7 * 4 + 8)); // "File" width + spacing
-  return (['file', 'view', 'help'] as const)[Math.min(2, idx)] ?? null;
-}
-
 // ---------------------------------------------------------------------------------------------
 // News panel (docs/NEWS-PANEL.md)
 
@@ -291,9 +282,7 @@ export function computeMenuNews(l: Layout, scroll: number): MenuNewsLayout {
   const clamped = Math.max(0, Math.min(scroll, maxScroll));
   const overflow = maxScroll > 0;
   const scrollbar: Rect = { x: body.x + body.w - NEWS_SCROLL_W, y: body.y, w: NEWS_SCROLL_W, h: body.h };
-  const thumbH = overflow ? Math.max(10, Math.round(body.h * (body.h / contentHeight))) : body.h;
-  const thumbY = overflow && maxScroll > 0 ? Math.round((body.h - thumbH) * (clamped / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb = computeScrollThumb(scrollbar, 0, body.h, contentHeight, clamped, maxScroll);
   return { window, titleBar, body, scroll: clamped, maxScroll, contentHeight, overflow, scrollbar, thumb, lines };
 }
 

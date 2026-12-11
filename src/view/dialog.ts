@@ -1,9 +1,10 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { SKIN, applySkinCaptionStyle, drawScrollArrows, plainScrollW, scrollArrowLen, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, computeScrollThumb, drawScrollArrows, plainScrollW, scrollArrowLen, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { ACHIEVEMENTS } from '../core/achievements.ts';
 import { getArtTexture } from './art.ts';
 import { isRtl, mirrorX, textX } from './direction.ts';
+import { textWidth } from './metrics.ts';
 
 /**
  * A small Windows 95 modal dialog, drawn in Pixi: a navy title bar, a body of text rows and one or
@@ -41,9 +42,9 @@ const BUTTON_H = 28;
 const BUTTON_GAP = 6;
 
 export function computeDialog(l: Layout, model: DialogModel): DialogLayout {
-  const titleW = model.title.length * 8 + 24;
+  const titleW = textWidth(model.title, FONT_SIZE.body, { bold: true }) + 24;
   const buttonsW = model.buttons.length * BUTTON_W + Math.max(0, model.buttons.length - 1) * BUTTON_GAP;
-  const bodyW = Math.max(titleW, 180, ...model.rows.map((r) => r.text.length * 7 + 20), buttonsW + 8);
+  const bodyW = Math.max(titleW, 180, ...model.rows.map((r) => textWidth(r.text, FONT_SIZE.body) + 20), buttonsW + 8);
   const w = Math.min(bodyW, l.client.w - 40);
   const h = TITLE_H + PAD + model.rows.length * ROW_H + PAD + BUTTON_H + PAD;
   const rect: Rect = {
@@ -303,11 +304,7 @@ export function computeAchievementGrid(model: AchievementGridModel, client: Rect
   const contentY = grid.y - scroll;
   // The scrollbar sits in the spare width right of the centred columns, so it never covers a tile.
   const scrollbar: Rect = { x: contentX + contentW + 10, y: grid.y + 1, w: plainScrollW(8), h: Math.max(0, grid.h - 2) };
-  const arrow = scrollArrowLen(scrollbar);
-  const trackH = scrollbar.h - arrow * 2;
-  const thumbH = maxScroll > 0 ? Math.max(18, Math.round(trackH * (gridH / Math.max(1, gridContentH)))) : trackH;
-  const thumbY = maxScroll > 0 ? Math.round((trackH - thumbH) * (scroll / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + arrow + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb = computeScrollThumb(scrollbar, scrollArrowLen(scrollbar), gridH, gridContentH, scroll, maxScroll);
   const close: Rect = {
     x: window.x + window.w - ACH_PAD - ACH_BUTTON_W,
     y: window.y + window.h - ACH_PAD - ACH_BUTTON_H,

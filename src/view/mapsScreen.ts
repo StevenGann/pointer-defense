@@ -92,6 +92,7 @@ export function thumbCacheSize(): number {
 
 /** Drop every cached thumbnail so a theme switch re-rasterises them in the new palette. */
 export function clearThumbCache(): void {
+  for (const tex of thumbTextures.values()) tex.destroy();
   thumbTextures.clear();
 }
 

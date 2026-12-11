@@ -162,7 +162,7 @@ import {
 import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
-import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin, aero7Skin, paintedChrome, drawWindowChrome, selColor } from '../src/view/chrome.ts';
+import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin, aero7Skin, paintedChrome, drawWindowChrome, selColor, computeScrollThumb, SCROLL_THUMB_MIN, scrollbarHitAt, scrollFromThumbY } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView, MERGE_TICKS, REFRESH_TICKS, mergesInto } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
@@ -9013,6 +9013,29 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
   const mid = computeHelpScroll(gunPage, hl.pageText, longScroll.maxScroll / 2);
   check(mid.thumb.y >= mid.scrollbar.y && mid.thumb.y + mid.thumb.h <= mid.scrollbar.y + mid.scrollbar.h,
     'the thumb stays inside its track');
+
+  // 44f3-bis. The one shared thumb layout every scrollbar now derives from: a track shorter than the
+  // content (overflow), a track taller than the content (fits), and the arrow-cap inset.
+  {
+    const track = (h) => ({ x: 10, y: 20, w: 12, h });
+    const over = computeScrollThumb(track(200), 0, 100, 500, 0, 400);
+    check(over.h < 200, `thumb: overflowing content shortens the thumb (h=${over.h})`);
+    check(over.h >= SCROLL_THUMB_MIN, `thumb: the thumb respects the shared minimum (h=${over.h})`);
+    check(over.y >= 20 && over.y + over.h <= 220, 'thumb: the overflowing thumb starts inside its track');
+    const bottom = computeScrollThumb(track(200), 0, 100, 500, 400, 400);
+    check(Math.abs(bottom.y + bottom.h - 220) <= 1, 'thumb: at the bottom the thumb reaches the end of the track');
+    const fit = computeScrollThumb(track(200), 0, 100, 80, 0, 0);
+    check(fit.h === 200 && fit.y === 20, 'thumb: content that fits gives a full-length thumb at the top');
+    const capped = computeScrollThumb(track(200), 12, 100, 500, 0, 400);
+    check(capped.y >= 32 && capped.y + capped.h <= 208, 'thumb: arrow caps keep the thumb between them');
+    const middle = computeScrollThumb(track(200), 0, 100, 500, 200, 400);
+    check(scrollbarHitAt(track(200), middle, 0, 15, 50) === 'track', 'scrollbar: a point above the thumb hits the track');
+    check(scrollbarHitAt(track(200), over, 0, 15, over.y + 2) === 'thumb', 'scrollbar: a point on the thumb hits the thumb');
+    check(scrollbarHitAt(track(200), capped, 12, 15, 25) === 'up', 'scrollbar: a point in the top cap hits the up arrow');
+    check(scrollbarHitAt(track(200), over, 0, 15, 999) === null, 'scrollbar: a point off the bar hits nothing');
+    check(scrollFromThumbY(track(200), over, 0, 400, 220) === 400, 'scrollbar: dragging the thumb to the bottom maps to maxScroll');
+    check(scrollFromThumbY(track(200), over, 0, 400, 20) === 0, 'scrollbar: dragging the thumb to the top maps to 0');
+  }
 
   const session = new HelpSession();
   session.pageId = 'tower-gun';
