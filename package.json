@@ -23,9 +23,9 @@
     "i18n:check": "node scripts/i18n-check.mjs",
     "balance": "node scripts/balance.mjs",
     "preview": "vite preview",
-    "pack": "npm run build:steam && electron-builder",
-    "pack:win": "npm run build:steam && electron-builder --win",
-    "pack:linux": "npm run build:steam && electron-builder --linux",
+    "pack": "npm run build:steam && electron-builder --publish never",
+    "pack:win": "npm run build:steam && electron-builder --win --publish never",
+    "pack:linux": "npm run build:steam && electron-builder --linux --publish never",
     "i18n:missing": "node scripts/i18n-missing.mjs",
     "i18n:missing:strict": "node scripts/i18n-missing.mjs --strict"
   },
