@@ -793,6 +793,10 @@ export class ChromeView {
   /** The Aero desktop, behind the window. Redrawn only when the viewport size changes. */
   private readonly backdrop = new Graphics();
   private backdropKey = '';
+  /** Whether the backdrop is currently baked into a texture (`cacheAsTexture`). */
+  private backdropCached = false;
+  /** Whether the window chrome is currently baked into a texture. */
+  private frameCached = false;
   /** The last chrome cache key, so `draw` can skip the clear/redraw when nothing it reads changed. */
   private chromeKey = '';
   private readonly frame = new Graphics();
@@ -889,6 +893,7 @@ export class ChromeView {
     this.chromeKey = key;
 
     const g = this.frame;
+    if (this.frameCached) this.frame.cacheAsTexture(false);
     g.clear();
 
     // Aero: the desktop the glass shows through (docs/THEMES-5.md). The window margin is the same on
@@ -902,9 +907,15 @@ export class ChromeView {
     const backdropKey = aero || rule ? `${CHROME}:${viewW}x${viewH}` : '';
     if (backdropKey !== this.backdropKey) {
       this.backdropKey = backdropKey;
+      // The desktop is static once laid out, but its geometry is expensive to rasterise every frame:
+      // Aero's glow alone is two dozen full-window translucent discs. Bake it into a texture and blit
+      // that; re-bake only when the size or theme changes.
+      if (this.backdropCached) this.backdrop.cacheAsTexture(false);
       this.backdrop.clear();
       if (aero) drawAeroBackdrop(this.backdrop, viewW + 2, viewH + 2);
       else if (rule) drawSystem7Desktop(this.backdrop, viewW, viewH);
+      this.backdrop.cacheAsTexture({ resolution: 1, antialias: true });
+      this.backdropCached = true;
     }
 
     if (paintedChrome()) {
@@ -1075,6 +1086,11 @@ export class ChromeView {
       frame(g, l.statusPanes.middle, frameKind('status-pane'), PAL.face);
       frame(g, l.statusPanes.speed, frameKind('status-pane'), PAL.face);
     }
+
+    // The chrome is static between key changes, so bake it: each frame then blits one textured quad
+    // instead of re-rasterising hundreds of blended fills. Text lives in `glyphs`, outside this cache.
+    this.frame.cacheAsTexture({ resolution: 1, antialias: true });
+    this.frameCached = true;
   }
 }
 

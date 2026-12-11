@@ -169,9 +169,10 @@ function glassSheet(g: Graphics, r: Rect, rad: Radii): void {
   const bot = Math.max(rad.bl, rad.br);
   const edge = Math.max(top, bot);
   const inner = r.w - edge * 2;
-  // The three-stop ramp is smooth, so a fixed small band count reproduces it without up to 96
-  // full-height translucent rects. The two corner bands are kept by the edge handling below.
-  const n = 10;
+  // The three-stop ramp is smooth, so a few wide bands reproduce it without up to 96 full-height
+  // translucent rects. Bands stay ~64 px wide so a 2560 px window cannot show the steps; the two
+  // corner bands are kept by the edge handling below.
+  const n = Math.max(10, Math.min(48, Math.round(inner / 64)));
   const edges: number[] = [0];
   if (edge > 0) edges.push(edge);
   for (let i = 1; i <= n; i++) edges.push(edge + Math.round((inner * i) / n));

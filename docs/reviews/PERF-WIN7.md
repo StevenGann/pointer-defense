@@ -98,3 +98,40 @@ title that never updates, or a control that stays lit. The three easiest to miss
 The HUD is deliberately not restructured: if change A alone leaves the in-run case slow, that is a
 report-to-orchestrator item, not a code change here. B addresses the HUD's per-frame face cost
 (`aeroFace` → `fillRows`) without touching its draw order.
+
+---
+
+## Orchestrator addendum — the measured cause was rasterisation, not draw calls
+
+A + B + C were measured in a real browser against the pre-fix build: Aero went from **418.8 ms to
+389.9 ms** a frame, 7 %, not the win the analysis predicted. Script time fell from 0.13 s to 0.03 s
+over eight seconds — the JS work was gone and the cost had not moved. The scene was being
+**rasterised**, not rebuilt.
+
+Deleting the desktop backdrop from the draw path took the same frame to **124.5 ms**, so ~275 ms of
+the 400 was the backdrop alone: `drawAeroBackdrop` paints 24 concentric translucent discs, each
+covering most of the viewport, plus a full-height banded ramp. Its geometry was cached on a size key,
+but Pixi still re-blended every one of those pixels each frame.
+
+Two more changes, both in `src/view/chrome.ts`:
+
+- **The backdrop is baked into a texture.** After drawing it, `backdrop.cacheAsTexture()` renders it
+  once; the cache is dropped with `cacheAsTexture(false)` before a re-bake, which happens only when
+  the size or theme key changes.
+- **The window chrome is baked the same way.** The chrome cache key already exists, so the frame is
+  re-baked only when something it draws changed; otherwise every frame blits one textured quad. Text
+  lives in `glyphs`, outside the cache, so it stays live.
+
+Same harness (`?quality=full`, 640×360, CDP `TaskDuration`, 8 s window):
+
+| case | before | after |
+|---|---|---|
+| menu, Windows 95 | 69.7 ms | 55.8 ms |
+| menu, Windows 7 | 418.8 ms | **69.2 ms** |
+| in-run, Windows 95 | 60.1 ms | 42.4 ms |
+| in-run, Windows 7 | 425.3 ms | **81.1 ms** |
+
+Visual parity at 1280×720 on the menu, win7 before vs after: mean absolute channel difference
+**0.07/255**, with 0.15 % of pixels differing by more than 8, confined to the title-bar band. The
+remaining in-run gap (~39 ms) is the HUD redrawing its Aero faces every frame — the next lever if it
+ever matters.
