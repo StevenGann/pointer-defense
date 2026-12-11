@@ -34,15 +34,18 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
-
-      # compileSdk is pinned to 37 by Capacitor's variables.gradle, and AGP 9.4.1 defaults
-      # to build-tools 36.0.0. Neither is guaranteed preinstalled on the runner, so install
-      # both explicitly (accepting licences first) rather than trusting the base image.
+      # The ubuntu-latest image already carries the Android SDK and an up-to-date sdkmanager.
+      # android-actions/setup-android@v3 is deliberately not used: it tries to replace the
+      # preinstalled cmdline-tools with a pinned older build and fails on `sdkmanager --licenses`
+      # before the job starts (run 48867832281). Use the SDK that is already there.
+      #
+      # compileSdk is pinned to 37 by Capacitor's variables.gradle, and its AGP defaults to
+      # build-tools 36.0.0. Install both rather than trusting the image to have them.
       - name: Install Android SDK platform and build-tools
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37" "build-tools;36.0.0"
+          SDKMANAGER="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0"
 
       - run: npm ci
 
