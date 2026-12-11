@@ -213,6 +213,7 @@ import {
   hasArt,
   setArtDpr,
   artDpr,
+  svgWithIntrinsicSize,
   resetArt,
   injectArtTexture,
   onArtInvalidate,
@@ -6306,6 +6307,20 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   check(artDpr() === 2, 'setArtDpr re-aims the rasteriser');
   setArtDpr(before);
   check(artDpr() === before, 'setArtDpr restores');
+
+  // 37d2. An SVG that declares only a viewBox has no intrinsic size; Firefox rasterises it at the
+  // default object size and stretches that bitmap into the square frame, which squashes every sprite
+  // to half width. Pinning width/height to the viewBox makes the raster identical in every browser.
+  const bare = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>';
+  const sized = svgWithIntrinsicSize(bare);
+  check(sized.includes('width="32" height="32"'), 'a viewBox-only SVG gains its intrinsic size');
+  const already = '<svg viewBox="0 0 32 64" width="16" height="32"></svg>';
+  check(svgWithIntrinsicSize(already) === already, 'an SVG that already declares a size is untouched');
+  const noBox = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>';
+  check(svgWithIntrinsicSize(noBox) === noBox, 'an SVG without a viewBox is left alone');
+  check(svgWithIntrinsicSize('<svg viewBox="0 0 0 0"></svg>').includes('viewBox') &&
+    !svgWithIntrinsicSize('<svg viewBox="0 0 0 0"></svg>').includes('width="0"'),
+    'a degenerate viewBox is left alone');
 }
 
 {

@@ -1,5 +1,5 @@
 import { Application, Container, Sprite } from 'pixi.js';
-import { artUrl } from '../view/art.ts';
+import { artUrl, svgWithIntrinsicSize } from '../view/art.ts';
 
 /** The slice of the view state the readout needs, passed in so this module owns no globals. */
 export interface DiagnosticsContext {
@@ -29,36 +29,47 @@ export function installDiagnosticsIfRequested(ctx: DiagnosticsContext): void {
   box.style.cssText = STYLE;
   document.body.appendChild(box);
 
+  const pinSvg = svgWithIntrinsicSize;
   const samples: string[] = [];
   let probe = 'probe pending';
 
+  /**
+   * Rasterise an SVG at `size` square and report the ink box. `raw` is the file as served, `pinned` is
+   * the same file after `svgWithIntrinsicSize` — the two differ only in a browser that cannot handle an
+   * SVG with no intrinsic size, which is exactly the bug this readout exists to catch.
+   */
+  const measure = async (text: string, size: number): Promise<string> => {
+    const img = new Image();
+    img.src = `data:image/svg+xml;utf8,${encodeURIComponent(text)}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const g = canvas.getContext('2d');
+    if (g === null) return 'no 2d context';
+    g.drawImage(img, 0, 0, size, size);
+    const px = g.getImageData(0, 0, size, size).data;
+    let minx = size;
+    let maxx = -1;
+    let miny = size;
+    let maxy = -1;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (px[(y * size + x) * 4 + 3] <= 8) continue;
+        if (x < minx) minx = x;
+        if (x > maxx) maxx = x;
+        if (y < miny) miny = y;
+        if (y > maxy) maxy = y;
+      }
+    }
+    return `nat ${img.naturalWidth}x${img.naturalHeight} ink ${maxx - minx + 1}x${maxy - miny + 1}`;
+  };
+
   void (async () => {
     try {
-      const img = new Image();
-      img.src = artUrl('board/obstacle.svg');
-      await img.decode();
-      const size = 128;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const g = canvas.getContext('2d');
-      if (g === null) return;
-      g.drawImage(img, 0, 0, size, size);
-      const px = g.getImageData(0, 0, size, size).data;
-      let minx = size;
-      let maxx = -1;
-      let miny = size;
-      let maxy = -1;
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          if (px[(y * size + x) * 4 + 3] <= 8) continue;
-          if (x < minx) minx = x;
-          if (x > maxx) maxx = x;
-          if (y < miny) miny = y;
-          if (y > maxy) maxy = y;
-        }
-      }
-      probe = `probe natural ${img.naturalWidth}x${img.naturalHeight} ink ${maxx - minx + 1}x${maxy - miny + 1} of ${size}`;
+      const text = await (await fetch(artUrl('board/obstacle.svg'))).text();
+      const [raw, pinned] = await Promise.all([measure(text, 128), measure(pinSvg(text), 128)]);
+      probe = `probe raw ${raw} | pinned ${pinned} of 128`;
     } catch {
       probe = 'probe failed';
     }
