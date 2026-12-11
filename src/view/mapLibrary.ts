@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { SKIN, applySkinCaptionStyle, drawScrollArrows, plainScrollW, scrollArrowLen, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, computeScrollThumb, drawScrollArrows, plainScrollW, scrollArrowLen, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { isRtl, mirrorIfRtl, textX } from './direction.ts';
 import type { EditorMapEntry } from '../core/editorstore.ts';
@@ -16,7 +16,7 @@ export type MapLibraryMode = 'open' | 'replace';
 const DLG_W = 460;
 const DLG_TITLE_H = 20;
 const DLG_PAD = 12;
-const DLG_ROW_H = 26;
+export const DLG_ROW_H = 26;
 const DLG_LIST_H = 260;
 const DLG_BUTTON_W = 84;
 const DLG_BUTTON_H = 28;
@@ -89,11 +89,7 @@ export function computeMapLibrary(l: Layout, maps: readonly EditorMapEntry[], mo
   const primary: Rect = { x: bx - DLG_BUTTON_W, y: btnY, w: DLG_BUTTON_W, h: DLG_BUTTON_H };
 
   const scrollbar: Rect = { x: isRtl() ? list.x + 1 : list.x + list.w - scrollW + 1, y: list.y + 1, w: scrollW - 2, h: Math.max(0, list.h - 2) };
-  const arrow = scrollArrowLen(scrollbar);
-  const trackH = scrollbar.h - arrow * 2;
-  const thumbH = maxScroll > 0 ? Math.max(18, Math.round(trackH * (list.h / Math.max(1, contentH)))) : trackH;
-  const thumbY = maxScroll > 0 ? Math.round((trackH - thumbH) * (clampedScroll / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + arrow + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb = computeScrollThumb(scrollbar, scrollArrowLen(scrollbar), list.h, contentH, clampedScroll, maxScroll);
 
   return {
     rect,

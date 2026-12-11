@@ -140,6 +140,10 @@ export interface MouseContext {
   openUpgrades: () => void;
   closeUpgrades: () => void;
   upgradesKey: (key: 'up' | 'down' | 'buy') => void;
+  /** A run-screen scrollbar thumb is being dragged: map the pointer to a scroll offset. */
+  scrollThumbMove: (x: number, y: number) => void;
+  /** End any active scrollbar thumb drag. */
+  scrollThumbUp: () => void;
 }
 
 /** HUD actions the No-Build modifier disables (placing, upgrading, branching, selling, repairing,
@@ -239,6 +243,7 @@ export class MouseController {
     }
     if (this.ctx.helpOpen()) this.ctx.helpPointerMove(x, y);
     if (this.ctx.achievementOpen()) this.ctx.achievementPointerMove(x, y);
+    this.ctx.scrollThumbMove(x, y);
 
     const open = this.ctx.menu();
     if (open) this.updateMenuHover(open, l);
@@ -502,6 +507,7 @@ export class MouseController {
   private onUp = (e: PointerEvent): void => {
     if (this.ctx.screen() !== 'run') return;
     if (this.ctx.helpOpen()) this.ctx.helpPointerUp();
+    this.ctx.scrollThumbUp();
     if (e.button !== 0) return;
     pointerUp(this.ctx.state());
   };

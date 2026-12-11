@@ -4,13 +4,14 @@ import {
   applyCaptionStyle,
   CHROME,
   CODE_FONT,
+  computeScrollThumb,
+  computeTabStrip,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
   dottedLine,
   drawRuleTitlePlate,
   drawScrollArrows,
   drawStatusBar,
-  drawTabStrip,
   drawWindowChrome,
   FONT,
   FONT_SIZE,
@@ -217,8 +218,13 @@ function computeHelpNavTabs(strip: Rect): { id: HelpNavTab; label: string; rect:
     ['search', t('screen.help.nav.search')],
   ];
   if (!helpNavTabsFitted(strip)) {
-    const w = Math.floor(strip.w / 3);
-    return labels.map(([id, label], i) => ({ id, label, rect: { x: strip.x + i * w, y: strip.y, w, h: strip.h }, active: false }));
+    // The same measured layout the tab strip draws: label at body size plus 22 px, 2 px apart.
+    return computeTabStrip(strip, labels.map(([, label]) => label), -1).map((tab, i) => ({
+      id: labels[i][0],
+      label: tab.label,
+      rect: { x: tab.x, y: tab.y, w: tab.w, h: tab.h },
+      active: false,
+    }));
   }
   // The tabs at their usual width are wider than the pane (a wide typeface such as Chicago). Each
   // tab is then its label plus an equal share of the space that is left, and the label, the drawn
@@ -360,11 +366,7 @@ export function computeHelpScroll(page: HelpPage | undefined, pageText: Rect, sc
     w: plainScrollW(HELP_SCROLL_TRACK_W),
     h: pageText.h,
   };
-  const arrow = scrollArrowLen(scrollbar);
-  const trackH = scrollbar.h - arrow * 2;
-  const thumbH = maxScroll > 0 ? Math.max(14, Math.round(trackH * (pageText.h / Math.max(1, contentH)))) : trackH;
-  const thumbY = maxScroll > 0 ? Math.round((trackH - thumbH) * (s / maxScroll)) : 0;
-  const thumb: Rect = { x: scrollbar.x, y: scrollbar.y + arrow + thumbY, w: scrollbar.w, h: thumbH };
+  const thumb = computeScrollThumb(scrollbar, scrollArrowLen(scrollbar), pageText.h, contentH, s, maxScroll);
   return { maxScroll, scroll: s, scrollbar, thumb };
 }
 
@@ -1108,31 +1110,21 @@ export class HelpView {
     else if (session.navTab === 'index') this.drawIndex(g, hl, profile, session);
     else this.drawSearch(g, hl, profile, session);
 
-    // Nav tab strip at the foot.
+    // Nav tab strip at the foot. Hit, label and drawn chrome all read the one layout.
     const activeIdx = session.navTab === 'contents' ? 0 : session.navTab === 'index' ? 1 : 2;
-    const tabLabels = [t('screen.help.nav.contents'), t('screen.help.nav.index'), t('screen.help.nav.search')];
-    const fitted = helpNavTabsFitted(hl.navTabStrip);
-    if (fitted) {
-      // Fitted tabs are drawn at their hit rects; the active one is lifted 2 px, as in a tab strip.
-      for (let i = 0; i < hl.navTabs.length; i++) {
-        const r = hl.navTabs[i].rect;
-        const active = i === activeIdx;
-        SKIN.tab(g, { x: r.x, y: active ? r.y - 2 : r.y, w: r.w, h: active ? r.h + 2 : r.h }, active ? 'selected' : 'normal');
-      }
-    } else {
-      drawTabStrip(g, hl.navTabStrip, tabLabels, activeIdx);
+    for (let i = 0; i < hl.navTabs.length; i++) {
+      const r = hl.navTabs[i].rect;
+      const active = i === activeIdx;
+      SKIN.tab(g, { x: r.x, y: active ? r.y - 2 : r.y, w: r.w, h: active ? r.h + 2 : r.h }, active ? 'selected' : 'normal');
     }
-    let tabX = hl.navTabStrip.x;
-    const tabW = Math.floor(hl.navTabStrip.w / 3);
     for (let i = 0; i < 3; i++) {
       const t = this.navTextAt(24 + i);
-      t.text = tabLabels[i];
+      t.text = hl.navTabs[i].label;
       t.style.fontWeight = 'normal';
-      t.style.fill = i === activeIdx ? PAL.text : PAL.text;
+      t.style.fill = PAL.text;
       t.anchor.set(0.5, 0.5);
-      const cx = fitted ? hl.navTabs[i].rect.x + hl.navTabs[i].rect.w / 2 : tabX + tabW / 2;
-      t.position.set(Math.round(cx), hl.navTabStrip.y + Math.floor(hl.navTabStrip.h / 2));
-      tabX += tabW;
+      const r = hl.navTabs[i].rect;
+      t.position.set(Math.round(r.x + r.w / 2), hl.navTabStrip.y + Math.floor(hl.navTabStrip.h / 2));
     }
 
     // Page pane.

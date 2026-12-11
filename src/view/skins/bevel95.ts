@@ -12,9 +12,11 @@ import {
   PAL,
   TITLE_H,
   computeListView,
+  computeScrollThumb,
   computeStatusBar,
   computeTabStrip,
   frameKind,
+  scrollArrowLen,
   type FrameKind,
   type ListColumn,
   type ListViewGeom,
@@ -453,51 +455,23 @@ export function drawScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbS
   else drawBevelScrollbar(g, rect, thumbFrac, thumbStart, hovered);
 }
 
-/** Windows 95/XP/7: sunken track, raised arrows with triangles, a raised thumb with a 2 px grip. */
+/** Windows 95: sunken track, a raised thumb with a 2 px grip. The bevel era's plain scroll bars have
+ *  no arrow caps (docs/THEMES-3.md), so the thumb uses the same shared geometry the layout computes. */
 function drawBevelScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number, hovered: boolean): void {
   bevel(g, rect, false, PAL.face);
-  const arrowH = rect.w;
-  const topArrow: Rect = { x: rect.x, y: rect.y, w: rect.w, h: arrowH };
-  const bottomArrow: Rect = { x: rect.x, y: rect.y + rect.h - arrowH, w: rect.w, h: arrowH };
-  const scrollH = rect.h - arrowH * 2;
-  const thumbH = Math.max(14, Math.round(Math.min(1, Math.max(0, thumbFrac)) * scrollH));
-  const thumb: Rect = {
-    x: rect.x + 1,
-    y: rect.y + arrowH + Math.round(Math.min(1, Math.max(0, thumbStart)) * (scrollH - thumbH)),
-    w: rect.w - 2,
-    h: thumbH,
-  };
-
-  bevel(g, topArrow, true, PAL.face);
-  const tcx = topArrow.x + Math.floor(topArrow.w / 2);
-  const tcy = topArrow.y + Math.floor(topArrow.h / 2);
-  g.poly([tcx, tcy - 3, tcx - 4, tcy + 2, tcx + 4, tcy + 2]).fill(PAL.text);
-
-  bevel(g, bottomArrow, true, PAL.face);
-  const bcx = bottomArrow.x + Math.floor(bottomArrow.w / 2);
-  const bcy = bottomArrow.y + Math.floor(bottomArrow.h / 2);
-  g.poly([bcx, bcy + 3, bcx - 4, bcy - 2, bcx + 4, bcy - 2]).fill(PAL.text);
-
-  if (thumbH < scrollH) {
+  const arrow = scrollArrowLen(rect);
+  const thumb = computeScrollThumb(rect, arrow, thumbFrac, 1, thumbStart, 1);
+  if (thumb.h < rect.h - arrow * 2) {
     bevel(g, thumb, true, hovered ? PAL.highlight : PAL.face);
     const gy = thumb.y + Math.floor(thumb.h / 2) - 1;
     g.rect(thumb.x + 2, gy, thumb.w - 4, 2).fill(PAL.shadow);
   }
 }
 
-/** The thumb rect shared by the box and rule scrollbars, which have no arrow caps. */
-function plainThumb(rect: Rect, thumbFrac: number, thumbStart: number): Rect {
-  const f = Math.min(1, Math.max(0, thumbFrac));
-  const s = Math.min(1, Math.max(0, thumbStart));
-  const thumbH = Math.max(8, Math.round(f * rect.h));
-  const travel = Math.max(0, rect.h - thumbH);
-  return { x: rect.x + 1, y: rect.y + Math.round(s * travel), w: rect.w - 2, h: thumbH };
-}
-
 /** DOS: a 1 px PAL.light track and a solid PAL.light thumb, no bevel and no shadow (docs/THEMES-2.md). */
 function drawBoxScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number): void {
   g.rect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1).stroke({ width: 1, color: PAL.light });
-  const thumb = plainThumb(rect, thumbFrac, thumbStart);
+  const thumb = computeScrollThumb(rect, 0, thumbFrac, 1, thumbStart, 1);
   g.rect(thumb.x, thumb.y, thumb.w, thumb.h).fill(PAL.light);
 }
 

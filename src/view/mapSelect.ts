@@ -1,4 +1,4 @@
-import { paintedChrome, FONT_SIZE, LIST_SCROLL_W, scrollArrowLen, type Rect } from './chrome.ts';
+import { paintedChrome, FONT_SIZE, LIST_SCROLL_W, computeScrollThumb, scrollArrowLen, type Rect } from './chrome.ts';
 import { isRtl } from './direction.ts';
 import type { Level } from '../core/levels.ts';
 import { ROSTER, rosterIndexForId, rosterLevelAt } from '../core/roster.ts';
@@ -110,15 +110,12 @@ export function mapGridMetrics(client: Rect, count: number, firstRowRaw: number)
     ? { x: isRtl() ? view.x + scrollGutter : view.x + view.w - LIST_SCROLL_W - scrollGutter, y: view.y, w: LIST_SCROLL_W, h: view.h }
     : { x: view.x, y: view.y, w: 0, h: 0 };
 
-  // The thumb is proportional to the visible fraction with the list scrollbar's 14 px minimum, and its
-  // travel is the track height minus the thumb height so row 0 and scrollMax reach the two ends.
-  // An era with arrow buttons keeps the thumb between them; `arrow` is 0 for the others.
+  // The thumb is proportional to the visible fraction with the shared minimum, and its travel is the
+  // track height minus the thumb height so row 0 and scrollMax reach the two ends. An era with arrow
+  // buttons keeps the thumb between them; `arrow` is 0 for the others.
   const arrow = scrollArrowLen(scrollbar);
-  const trackH = view.h - arrow * 2;
-  const thumbH = overflow ? Math.max(14, Math.round(trackH * (rowsVisible / rows))) : 0;
-  const thumbY = overflow && scrollMax > 0 ? Math.round((trackH - thumbH) * (firstRow / scrollMax)) : 0;
   const thumb: Rect = overflow
-    ? { x: scrollbar.x + 1, y: view.y + arrow + thumbY, w: LIST_SCROLL_W - 2, h: thumbH }
+    ? computeScrollThumb(scrollbar, arrow, rowsVisible, rows, firstRow, scrollMax)
     : { x: 0, y: 0, w: 0, h: 0 };
 
   // The card column reserves the scrollbar's column on the opposite side, so a map keeps its grid
