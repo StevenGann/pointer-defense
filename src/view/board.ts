@@ -292,6 +292,13 @@ export const BOARD_LAYER_ORDER = Object.freeze([
 ] as const);
 export type BoardLayerName = (typeof BOARD_LAYER_ORDER)[number];
 
+/**
+ * How far a lobbed mortar shell rises above the board at the midpoint of its flight, in board cells.
+ * The sim has no vertical axis; this is the amplitude of the faked 2.5D arc the view draws on top of
+ * a straight-line flight (docs/CANNON-SHELLS.md).
+ */
+const MORTAR_ARC_LIFT = 0.7;
+
 const AURA_COLOR = 0x6699ff;
 const SLOW_COLOR = 0x00d0ff;
 
@@ -2013,12 +2020,23 @@ function drawProjectiles(
       const tower = state.towers.find((t) => t.id === p.towerId);
       size = Math.round(cell * (tower !== undefined && tower.kind === 'cannon' ? 0.22 : 0.16));
     }
-    // A mortar shell lobs: the sprite swells to its apex at the midpoint of the flight and settles
-    // back to its landing size on the target. There is no third dimension in the sim; this is the
-    // 2.5D read of a shell that is rising and falling.
+    // A mortar shell lobs: it climbs on a faked 2.5D arc, throws a shadow that tightens as it rises,
+    // and swells at the apex before settling onto the target. There is no third dimension in the sim;
+    // the lift and the shadow are the whole read of a shell that is high in the air
+    // (docs/CANNON-SHELLS.md).
+    let drawY = py;
     if (p.arc && p.totalLifetime > 0) {
       const progress = 1 - Math.max(0, Math.min(1, p.lifetime / p.totalLifetime));
-      size = Math.max(2, Math.round(size * (1 + 0.6 * Math.sin(Math.PI * progress))));
+      const apex = Math.sin(Math.PI * progress);
+      drawY = py - Math.round(cell * MORTAR_ARC_LIFT * apex);
+      // The shadow lives on the overlay layer, which is drawn under `projectileArt`, so the shell
+      // reads as being in front of its own shadow rather than painted with it.
+      if (apex > 0.02) {
+        const shrink = 1 - 0.4 * apex;
+        g.ellipse(px, py, cell * 0.20 * shrink, cell * 0.085 * shrink)
+          .fill({ color: 0x000000, alpha: 0.34 * (1 - 0.5 * apex) });
+      }
+      size = Math.max(2, Math.round(size * (1 + 0.6 * apex)));
     }
     // A projectile carries no spawn tick, so it animates on the run clock; its id spreads the phases.
     const tex = frameTexture(p.kind, size, state.clock, p.id);
@@ -2027,13 +2045,13 @@ function drawProjectiles(
       spr.texture = tex;
       spr.width = size;
       spr.height = size;
-      spr.position.set(px, py);
+      spr.position.set(px, drawY);
       spr.rotation = heading + Math.PI / 2;
       continue;
     }
     if (p.kind === 'shell') {
       const s = Math.max(2, Math.round(cell * 0.12));
-      g.rect(Math.round(px - s / 2), Math.round(py - s / 2), s, s).fill(0x2a2a2a).stroke({ width: 1, color: 0x0a0a0a });
+      g.rect(Math.round(px - s / 2), Math.round(drawY - s / 2), s, s).fill(0x2a2a2a).stroke({ width: 1, color: 0x0a0a0a });
     } else {
       const len = Math.max(4, Math.round(cell * 0.3));
       const half = Math.max(2, Math.round(cell * 0.08));

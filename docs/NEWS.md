@@ -1,5 +1,11 @@
 # News
 
+## 2026-12-11 — The Mortar hits harder and further
+
+- The Mortar now reaches 25% further and hits for 90% instead of 50% over an unbranched Cannon, for the same slower reload.
+- Its blast grows to +1.25 tiles of splash at the branch, and keeps growing with depth.
+- The lob reads properly as a lob: the shell climbs, throws a shadow that tightens beneath it, and swells at the apex.
+
 ## 2026-12-10 — The campaign has a new order
 
 - The eight-map core now opens: The Corridor, The Shelves, Dumbbell, The Switchyard, Turnstile,

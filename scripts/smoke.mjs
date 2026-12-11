@@ -11594,7 +11594,9 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
   const cases = [
     ['gun', 'A', 9.75, 66],
     ['gun', 'B', 1.75, 3.75],
-    ['cannon', 'A', 12.5, 159.36],
+    // Re-baselined 2026-12-11: the Mortar's damage multiplier went 1.5 -> 1.9 and it gained a
+    // 1.25x range multiplier (docs/NEWS.md). The interval is deliberately unchanged.
+    ['cannon', 'A', 17.5, 159.36],
     ['taser', 'B', 1.5625, 7],
     ['laser', 'A', 27.5, 48],
     ['aa', 'A', 4.75, 46.2],

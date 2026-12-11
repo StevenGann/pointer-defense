@@ -931,7 +931,11 @@ const BRANCH_EFFECTS: Readonly<Record<TowerKind, Readonly<Partial<Record<Branch,
     B: { intervalMul: 0.5, damageAdd: -1 },
   },
   cannon: {
-    A: { splashAdd: 1, damageMul: 1.5, intervalMul: 1.33 },
+    // Mortar: the crowd branch. It buys reach and blast rather than rate — a shell that lands in the
+    // middle of a queue is worth more than a faster shell that lands on one enemy. Entry numbers are
+    // +25 % range, +90 % damage and +1.25 tiles of splash for a 1.33x longer reload; the damage
+    // multiplier is what pays for the platform the branch takes away (docs/design.md §6.3).
+    A: { splashAdd: 1.25, damageMul: 1.9, intervalMul: 1.33, rangeMul: 1.25 },
     // Minesweeper: the cannon stops firing and lays mines on the path instead. The whole mechanism
     // (drop interval, arming, expiry, the 6-mine cap and the detonation) lives in state.ts; there are
     // no numeric branch multipliers to re-apply, so the effect table stays empty.

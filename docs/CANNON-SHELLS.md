@@ -47,6 +47,13 @@ applies damage instantly and then animates would show enemies dying before the s
 - Shells already have a sprite and a draw path (`src/view/board.ts:1795-1810`). A Cannon shell is drawn
   **larger** — 0.22 of a cell against the Flak's 0.16 — chosen by looking up the firing tower by
   `p.towerId` and reading its kind. No new art, no new asset names.
+- **The 2.5D arc (2026-12-11).** A shell whose projectile carries `arc: true` climbs on a faked
+  parabola while its flight stays a straight line in the sim: the drawn sprite is lifted by
+  `MORTAR_ARC_LIFT` (0.7 of a cell) at the apex of `sin(pi * progress)`, and a shadow is drawn at the
+  true ground position, tightening and fading as the shell rises. The shadow goes on the `overlay`
+  layer, which draws beneath `projectileArt`, so the shell reads as being in front of it. The sprite
+  also swells by 60 % at the apex. None of this touches the sim: the lift is presentation only, and
+  the shell damages the ground point it was always going to.
 
 ## 4. Determinism and balance
 
