@@ -16993,13 +16993,13 @@ function rosterRun(mapId, clearedWaves, wave = clearedWaves) {
         </activity>
     </application>`;
   const patched = applyOrientation(manifest);
-  check(patched.includes('android:screenOrientation="sensorLandscape"'),
+  check(patched.includes('android:screenOrientation="landscape"'),
     'android: a generated manifest gains the landscape lock');
   check(patched.indexOf('android:screenOrientation') > patched.indexOf('.MainActivity'),
     'android: the lock lands inside the MainActivity tag, not on <application>');
   check(applyOrientation(patched) === patched, 'android: the orientation patch is idempotent');
-  check(applyOrientation(manifest, 'landscape').includes('android:screenOrientation="landscape"'),
-    'android: the orientation is a parameter');
+  check(applyOrientation(manifest, 'sensorLandscape').includes('android:screenOrientation="sensorLandscape"'),
+    'android: the orientation is a parameter, not a constant');
   let threw = false;
   try {
     applyOrientation('<application><activity android:name=".Other"></activity></application>');
