@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Web — build, deploy and archive
 
 on:
   push:
@@ -25,6 +25,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # The deployed site is the product here, but a zip of the same build is what a bug report
+      # should be reproduced against once main has moved on.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pointer-defense-web-${{ github.sha }}
+          path: dist
+          retention-days: 14
+          if-no-files-found: error
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -30,6 +30,9 @@
     "i18n:missing:strict": "node scripts/i18n-missing.mjs --strict"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "electron": "^45.3.4",
     "electron-builder": "^26.18.0",
     "pixi.js": "^8.23.0",
@@ -43,6 +46,7 @@
   "build": {
     "appId": "com.stevengann.pointerdefense",
     "productName": "Pointer Defense",
+    "artifactName": "pointer-defense-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -63,12 +67,14 @@
     ],
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "zip"
       ]
     },
     "linux": {
       "target": [
-        "AppImage"
+        "AppImage",
+        "tar.gz"
       ],
       "category": "Game"
     },

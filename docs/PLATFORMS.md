@@ -122,15 +122,38 @@ official maps (`encodeLevel`). A 555-character payload fits a single QR code wit
 - The Deck's trackpads and touchscreens deliver pointer events, so the game is already *playable*
   on a Deck with no input work. What it is not is comfortable: hover tooltips never appear, and the
   UI is sized for a desktop monitor.
-- Phones are the hard case. Cells at 1280 px wide are about 40 px; at a phone's 390 px in landscape
-  they are about 20 px. Tapping a 20 px tile is not viable. Options, in order of preference:
-  board pan/zoom with a minimum on-screen cell size; tap-to-select then tap-to-confirm; or a
-  reduced board view. This is a design decision, not a scale setting.
+- Phones: **decided — ship the same build, no touch redesign in v1.** Sydney's call, 2026-12-11:
+  modern phones are 2400×1080 or better, the renderer lays out from the window size and every art
+  asset is rasterised per size, so the constraint is DPI comfort rather than absolute pixels. The v1
+  change is to fill the screen — no letterbox, no background margin — plus the same UI-scale preset
+  the Deck uses. The number worth watching when it is tested on hardware: a 2400×1080 phone in
+  landscape is about 800×360 CSS px, so a board cell lands near 19 CSS px, under the 44 CSS px touch
+  guideline. If that reads badly, pan/zoom is the first remedy, not a redesign.
 - `effectiveUiScale()` already clamps the scale to the screen, and `docs/UI-SCALE.md` already
   documents the presets — the Deck mode and the phone mode are presets over that system, plus a
   minimum hit-target size.
 - Text entry already uses real DOM inputs positioned over the canvas (`applyOverlayRect`), so the
   Android soft keyboard and the Deck's on-screen keyboard will work without new UI.
+
+## Build and release automation
+
+One workflow per target, each triggered by a push to `main` and by `workflow_dispatch`:
+
+- `web.yml` — build, upload the Pages artifact, deploy, and keep a zipped `dist/` as an artifact.
+- `windows.yml` — `windows-latest`, `npm run pack:win`, artifact `release/*` (NSIS installer + zip).
+- `linux.yml` — `ubuntu-latest`, `npm run pack:linux`, artifact `release/*` (AppImage + tar.gz).
+- `deck.yml` — the same Linux build under its own artifact name, so Deck packaging can diverge here
+  without touching the Linux target.
+- `android.yml` — `ubuntu-latest` with a JDK and the Android SDK: `npx cap add android`, `cap sync`,
+  `./gradlew assembleDebug`, upload the APK.
+
+Each workflow is standalone on purpose. The shared steps are five copies of `npm ci` and one build,
+which is cheap, and a broken workflow cannot take the others down with it. Collapse them into a
+composite action once the shapes stop moving.
+
+`electron-builder` writes to `release/`, and every desktop artifact is named
+`pointer-defense-<version>-<os>-<arch>.<ext>`. The builds are unsigned: Windows shows a SmartScreen
+warning until a certificate exists, which is acceptable for depot uploads and internal testing.
 
 ## Phases
 
@@ -151,8 +174,9 @@ pick the default controller layout. Exit: playable at 60 fps at 800p with no des
 > yet, not started. It is listed here so it is not lost.
 
 **Phase 4 — Android.** Capacitor shell, storage adapter, Play Games achievements with the same
-mapping table, touch input pass, phone/tablet scale presets, and the QR share surface. Exit: an
-internal-testing build on a mid-range phone that plays a full run without a mouse.
+mapping table, the full-bleed window, the Deck UI-scale preset on phones and the QR share surface.
+No touch redesign: test the shipped build on real hardware first. Exit: an internal-testing build on
+a mid-range phone that plays a full run.
 
 **Phase 5 — store readiness.** Play Console listing, 64-bit target SDK, adaptive icon, tablet pass,
 privacy policy (the game collects nothing, which makes this short), and the review build.

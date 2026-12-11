@@ -7,3 +7,6 @@ release/
 .scratch/
 *.local
 .DS_Store
+
+# Capacitor generates the Android Gradle project in CI from capacitor.config.ts.
+android/
