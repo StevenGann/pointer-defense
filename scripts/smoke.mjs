@@ -126,7 +126,7 @@ import {
   MARKED_DAMAGE_MULT,
   CLICK_SLACK,
 } from '../src/core/pointer.ts';
-import { loadProfile, saveProfile, defaultProfile, prefersReducedMotion, addSeenEnemies, allHelpUnlocked, checkProfileAchievements, rpGain, specLevelCost, MAX_RUNS, UI_SCALES, effectiveUiScale, MIN_LOGICAL_W, MIN_LOGICAL_H } from '../src/core/save.ts';
+import { loadProfile, saveProfile, defaultProfile, prefersReducedMotion, addSeenEnemies, allHelpUnlocked, checkProfileAchievements, rpGain, specLevelCost, MAX_RUNS, UI_SCALES, effectiveUiScale, MIN_LOGICAL_W, MIN_LOGICAL_H, SPEC_CAPS } from '../src/core/save.ts';
 import { appendRun, appendDailyRun, buildRunRecord, runTotals, bestByMap } from '../src/core/runs.ts';
 import { buildRecordsRows, totalsLine, bestByMapLine, computeRecordsLayout, recordsHitAt, formatRecordDate, outcomeLabel } from '../src/view/records.ts';
 import { captureRun, restoreRun, loadRunSave, saveRun, clearRunSave, hasRunSave, RUN_SAVE_KEY } from '../src/core/runsave.ts';
@@ -1350,6 +1350,55 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
     check(t.damageDealt === 0, `a ${kind} cannot target a flyer (dealt ${t.damageDealt})`);
     check(flyer.hp === before, `the flyer is untouched by a ${kind} (${flyer.hp} of ${before})`);
   }
+}
+{
+  // A Cannon shell landing beside a flyer must not touch it: the splash reaches ground enemies in
+  // radius, but air is the AA's job. The flyer is parked inside the splash radius of the shell's
+  // ground target, so a missing flyer filter would chip it.
+  const s = allUnlocked();
+  s.economy.salvage = 100000;
+  placeTower(s, 'cannon', 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const target = stationary(1, 'grunt', 15, 5.5, 4.0);
+  const flyer = stationary(2, 'flyer', 15, 6.5, 4.0);
+  target.hp = 500;
+  s.enemies.push(target, flyer);
+  for (let i = 0; i < 200 && target.hp === 500; i++) tick(s);
+  check(target.hp < 500, 'the cannon shell lands on its ground target');
+  check(flyer.hp === flyer.maxHp, `the cannon splash leaves the flyer untouched (${flyer.maxHp - flyer.hp})`);
+}
+{
+  // A Laser's beam cuts ground enemies in a line, but it must not cut a flyer on that line.
+  const s = allUnlocked();
+  s.economy.salvage = 100000;
+  placeTower(s, 'laser', 5, 5);
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const target = stationary(1, 'grunt', 15, 5.5, 4.0);
+  const flyer = stationary(2, 'flyer', 15, 5.5, 3.0);
+  target.hp = 500;
+  s.enemies.push(target, flyer);
+  for (let i = 0; i < 200 && target.hp === 500; i++) tick(s);
+  check(target.hp < 500, 'the laser fires its beam at the ground target');
+  check(flyer.hp === flyer.maxHp, `the laser beam leaves the flyer untouched (${flyer.maxHp - flyer.hp})`);
+}
+{
+  // A Taser's chain jumps between ground enemies within 1.5 tiles; it must never jump to a flyer.
+  const s = allUnlocked();
+  s.economy.salvage = 100000;
+  placeTower(s, 'taser', 5, 5);
+  upgradeTower(s, 5, 5);
+  chooseBranch(s, 5, 5, 'A');
+  s.phase = 'wave';
+  s.nextAdAttemptTick = Number.MAX_SAFE_INTEGER;
+  const target = stationary(1, 'grunt', 15, 5.5, 4.3);
+  const flyer = stationary(2, 'flyer', 15, 6.5, 4.3);
+  target.hp = 500;
+  s.enemies.push(target, flyer);
+  for (let i = 0; i < 200 && target.hp === 500; i++) tick(s);
+  check(target.hp < 500, 'the taser hits its ground target');
+  check(flyer.hp === flyer.maxHp, `the taser chain leaves the flyer untouched (${flyer.maxHp - flyer.hp})`);
 }
 {
   // Every tower in the palette must be clickable. This is the AA bug in general form: a kind drawn in
@@ -11675,6 +11724,25 @@ function richRun() {
     check(intArraysEqual(restored.flyerField, s.flyerField), 'flyerField is identical');
     check(restored.routeFields.length === s.routeFields.length && restored.routeFields.every((f, i) => intArraysEqual(f, s.routeFields[i])), 'routeFields are identical');
     check(numSetEquals(restored.blocked, s.blocked), 'blocked is identical');
+  }
+}
+
+// --- 1b. Maximum legitimate integrity round-trips ----------------------------------------------
+{
+  // A max-Disk profile with Spare Slot (+2) and Safe Mode (+5) starts every run at the widest
+  // integrity a legitimate save can hold. It must round-trip, not be rejected and deleted.
+  const profile = defaultProfile();
+  profile.specs.disk = SPEC_CAPS.disk;
+  profile.tree.push('spare-slot', 'safe-mode');
+  const s = createRunState(profile);
+  check(s.integrity === STARTING_INTEGRITY + SPEC_CAPS.disk + 7,
+    `a max-Disk + Spare Slot + Safe Mode run starts at the ceiling (${s.integrity})`);
+  s.wave = 1; // pass the wave gate, so the integrity ceiling is the thing under test
+  const saved = JSON.stringify(captureRun(s));
+  const restored = restoreRun(JSON.parse(saved), profile);
+  check(restored !== null, 'a save at the maximum legitimate integrity restores');
+  if (restored) {
+    check(restored.integrity === s.integrity, `the maximum integrity round-trips unchanged (${restored.integrity})`);
   }
 }
 
