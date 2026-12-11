@@ -1052,8 +1052,8 @@ same ad in the same place. It lives **8 seconds**. Clicking its close box dismis
 | Source | Amount |
 |---|---|
 | kill | `value × valueScale(wave)`, ×1.5 pointer, ×2 weak point |
-| wave clear | `30 + 6 × wave` |
-| no leaks | +25 % of the wave-clear bonus |
+| wave clear | `10 + 5 × wave` |
+| no leaks | no salvage bonus — a flawless wave sets the achievement flags only |
 | ad | as listed in §10 |
 
 | Sink | Amount |
@@ -1139,7 +1139,7 @@ tier unlocks at a prestige level, so a new player sees five greyed rows and one 
 | 2 | 8 | **Bulk Discount** | 14 | towers cost 8 % less |
 | 3 | 20 | **Safe Mode** | 18 | +5 integrity, but −10 % Restore Points earned |
 | 3 | 20 | **Blue Screen** | 18 | +25 % Restore Points earned, but −5 integrity |
-| 3 | 20 | **Bulk Discount II** | 22 | a further 7 % off (15 % total) |
+| 3 | 20 | **Bulk Discount II** | 22 | a further 7 % off, multiplicative (0.92 × 0.93 = 14.44 % total) |
 | 3 | 20 | **Fast Boot III** | 25 | runs begin at wave 15 |
 | 3 | 20 | **Early Access** | 30 | every tower is unlocked at wave 1 |
 | 4 | 40 | **Hot Swap** | 30 | selling refunds 90 % instead of 70 % |
