@@ -1,6 +1,6 @@
 # Tower Synergies, batch 2
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21. Follows `docs/SYNERGIES.md` (mechanism,
+Status: shipped. Owner: Guppy. Written 2026-11-21. Follows `docs/SYNERGIES.md` (mechanism,
 vocabulary, adjacency, determinism) and `docs/PRESTIGE.md` for the queue conventions.
 
 Four new pairs. Two are one-way gifts in the shape of `spotter` — a tower lends something to a

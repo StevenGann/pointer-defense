@@ -1,15 +1,15 @@
 # A slowed enemy goes light blue
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `17e5ac7`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
-Today a slowed enemy is marked by a 1 px arc over its top edge (`src/view/board.ts:2415-2421`,
+Today a slowed enemy is marked by a 1 px arc over its top edge (`src/view/board.ts:2520`,
 `SLOW_COLOR`). With the Frost now pulsing a whole radius, a dozen enemies carry that arc at once and
 the cue does not read at a glance. The body itself should go cold.
 
 ## The rule
 
 `drawEnemy` already receives `slowed` (`state.tick < e.slowUntilTick && e.slowFactor < 1`, passed at
-`src/view/board.ts:897`). Use it on the body:
+`src/view/board.ts:962`). Use it on the body:
 
 - **Art path**: `sprite.tint = slowed ? SLOW_TINT : 0xffffff`, where `SLOW_TINT = 0xbfdfff` — a pale
   blue that multiplies over the artwork and still lets the enemy's own colour through.

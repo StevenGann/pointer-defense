@@ -19,19 +19,41 @@ src/
   main.ts          boot: create the app, mount the scenes
   style.css        body and canvas only; the chrome is drawn in Pixi
   core/            pure game logic, no rendering
-    grid.ts        tiles, buildability, the path
+    grid.ts        tiles and buildability
+    pathfield.ts   the distance fields (weighted Dijkstra) and stepToward
+    levels.ts      the official levels, decoded from share codes
+    levelCore.ts   the level model and its validation
+    officialMaps.ts the PD2. share codes for the seventeen authored maps
+    roster.ts      the eight-map campaign roster and its unlock gates
+    codec.ts       the PD2. share-code format
     waves.ts       wave definitions and spawn scheduling
-    enemies.ts     enemy types and stats
-    towers.ts      tower types and stats
+    surges.ts      themed-wave (surge) planning
+    enemies.ts     enemy and boss types and stats
+    towers.ts      tower types, branches and stats
+    projectiles.ts shells and missiles
     economy.ts     salvage, costs, kill attribution
     pointer.ts     the cursor's damage profile, overclock ladder, crits and the mark
+    synergy.ts     the synergy rules and cluster layout
+    tree.ts        the Restore (spec) tree
+    upgrades.ts    the per-run Global Upgrades
+    achievements.ts the achievement catalog
+    daily.ts       the daily challenge
+    ads.ts         the desktop ads
+    cheats.ts      the cheats gate
+    runs.ts        the run records
+    runsave.ts     the in-progress run save
+    save.ts        the profile, specs and settings
     state.ts       the run state and its reducers
+    editor.ts, editorstore.ts, mapSave.ts the map editor
   view/
     board.ts       draws the grid, towers, enemies
-    chrome.ts      Windows 95 window frames, title bars, buttons
+    chrome.ts      the window chrome; dispatches the five themes (win95, winxp, win7, dos, macos7)
     hud.ts         money, wave, pointer stage
+    help.ts, menu.ts, records.ts, restore.ts, upgrades.ts, editor.ts, tooltip.ts, ad.ts,
+    effects.ts, skins/ the other view modules
   input/
     mouse.ts       clicks, placement, targeting
+    escape.ts      the Escape handler
 ```
 
 `core/` never imports from `view/`. The simulation is driven by a fixed timestep so the game behaves

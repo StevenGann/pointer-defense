@@ -1,6 +1,6 @@
 # Global Upgrades: OK must buy, and off-screen rows must not eat clicks
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `815222d`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 Two faults, one symptom: pressing **OK** appears to do nothing.
 

@@ -1,11 +1,11 @@
 # Map selection
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-20. Queue position 3.
+Status: shipped. Owner: Guppy. Written 2026-11-20. Queue position 3.
 
-Pressing **Play** starts `LEVELS[0]` today (`main.ts`, `doPlay` → `startRun(DEFAULT_LEVEL)`). Five
-other authored maps ship in `src/core/levels.ts` — Corridor, Dumbbell, Open Field, Turnstile, Fork,
-Ladder — and the only way to reach one is the editor or a seed. A player who never opens the editor
-never sees five sixths of the content.
+Pressing **Play** opens the map gallery today (`main.ts`, `openMaps`): one card per campaign roster
+map — eight of the seventeen authored maps in `src/core/levels.ts` — gated by the player's highest
+survived wave. The pre-spec path (`doPlay` → `startRun(DEFAULT_LEVEL)`) is gone, so the editor or a
+seed is no longer the only way to reach the other maps.
 
 ## What ships
 
@@ -13,7 +13,8 @@ A new `maps` screen between the main menu and a run.
 
 - **Play** opens the gallery instead of starting a run. **Continue** still resumes a saved run and does
   not go near the gallery. **Daily** and **Editor** keep their own entry points.
-- The gallery is a grid of cards, one per entry in `LEVELS`, in `LEVELS` order.
+- The gallery is a grid of cards, one per entry in `ROSTER` (the eight campaign maps), in `ROSTER`
+  order.
 - Each card: a thumbnail, the map's name through `t('level.<id>.name')`, and one line of history from
   the profile — best wave reached on this map, or `Not played` when there is none.
 - Click or `Enter` starts the chosen map with `startRun(level, 'play')`. `Esc` returns to the menu.
@@ -25,7 +26,7 @@ No art files. A thumbnail is drawn from the same `Level` the run will use, so it
 the map it advertises.
 
 - `levelThumbnail(level)` in `src/core/thumb.ts` returns a small description: for each of the 20×12
-  tiles, whether it is wall, route, spawn, exit or open. Pure, deterministic, no Pixi.
+  tiles, whether it is wall, route, spawn, exit, open or no-build. Pure, deterministic, no Pixi.
 - Route tiles come from the existing pathfield over the level's own walls, not from a second
   pathfinder. A level with authored `routes` uses those tiles.
 - The view rasterises that description once per level into a cached `Texture` at 6 px a cell (120×72),
@@ -66,8 +67,10 @@ the title bar and the RTL mirroring that already work.
 ## Selection is remembered, not enforced
 
 `pd.map.v1` stores the last map started from the gallery, and the gallery opens with focus on it. A
-map is selected, never unlocked: all six are playable from the first launch. Difficulty is a property
-of the map, not a gate, so there is no lock icon and no progression state to get wrong.
+map is selected *and* unlocked: the first campaign map is always open, and each later one opens once
+the player's highest survived wave reaches its `ROSTER` gate (`unlockedCount(profile.runs)`). A locked
+card stays visible but is not selectable, so the gallery carries a lock state the original spec
+explicitly avoided — progression, not difficulty, is the gate.
 
 ## Tests
 

@@ -56,7 +56,7 @@ term rather than per language.
 ## Confidence notes
 
 - `Restore` in Hebrew is `verified` — Hebrew Windows documentation uses "שחזור מערכת" for System Restore.
-- `Integrity` in Chinese is `verified` as 完整性 (Microsoft's Win32 integrity documentation).
+- `Integrity` in Chinese is `verified` as 完整度 (the shipped `hud.integrity` string).
 - Russian and Ukrainian `Upgrade`: the UI verb is улучшить / покращити. The transliteration апгрейд exists
   but reads as gamer slang and should not be used for a button.
 - French `boss` is kept in game contexts and translated as "boss" in manuals too; do not write "patron".

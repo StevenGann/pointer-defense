@@ -1,6 +1,6 @@
 # Menu submenus
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `be559ad`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 The Cheats menu draws its Spawn list as a permanent second column (`OpenMenu.secondColumn`). Opening
 Cheats therefore opens all fifteen spawn entries at once: the dropdown is twice as wide as any other

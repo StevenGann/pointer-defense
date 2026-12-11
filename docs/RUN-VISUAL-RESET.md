@@ -1,6 +1,6 @@
 # Effects clear when a new run starts
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `592f872`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 Reported: "Effects aren't clearing at the start of a new run."
 
 ## Why

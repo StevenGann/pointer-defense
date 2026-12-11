@@ -1,6 +1,6 @@
 # Remove the enemy facing tick
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `5ef44e8`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 Every enemy carries a short white tick on its leading edge (`src/view/board.ts:2288-2296`, comment
 "Weak-point notch"). It was written when enemies were procedural silhouettes and needed something to
@@ -8,7 +8,8 @@ say which way they faced. They now have their own art, oriented by `ENEMY_ART_RO
 reads as a stray mark on a finished sprite.
 
 **What it is not:** the tick is not only a facing indicator. It marks the weak point, where a pointer
-click pays double (`src/core/pointer.ts:91`, `docs/ART-STYLE.md:143`). Removing the tick does not
+click pays double (`WEAK_POINT_KILL_BONUS` in `src/core/economy.ts`; the weak point itself is a
+leading-edge arc, `WEAK_ARC_HALF_ANGLE` in `src/core/enemies.ts`). Removing the tick does not
 remove the weak point — the geometry is computed in the core from the enemy's heading and never reads
 the drawing. It does remove the only *pre-hit* sign of where it is; after this change the weak point is
 learned from the doubled damage label on impact. That is the trade Sydney asked for, and it is the

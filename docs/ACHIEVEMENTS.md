@@ -208,6 +208,9 @@ filling roughly 60 % of the tile.
 ### Shadow
 
 Shadow achievements do not appear until earned. They are for the odd, the silly and the stubborn.
+Three more achievements are hidden without a `shadow-` id — `early-call-wave-1`, `sell-profit` and
+`leak-recovery` — and are likewise invisible until earned, even though they sit in the ordinary
+tables above.
 
 | id | Name | Unlock | Art brief |
 |---|---|---|---|
@@ -239,8 +242,9 @@ Shadow achievements do not appear until earned. They are for the odd, the silly 
 
 ## Open questions, decided
 
-- **How many is too many?** 118 is the shipped count: 93 visible plus 25 shadow. More than that and the grid stops being readable at 8 columns; add a second row of
-  filters before adding cells.
+- **How many is too many?** 118 is the shipped count: 90 visible plus 28 hidden (25 `shadow-*` and
+  three plain-hidden — `early-call-wave-1`, `sell-profit`, `leak-recovery`). More than that and the
+  grid stops being readable at 8 columns; add a second row of filters before adding cells.
 - **Do shadows count toward the total?** Yes in the stored total, no in the pre-earn display. The
   header reads `48 / 118 · 3 shadow` so a player can see shadows exist without seeing what they are.
 - **Local time for the clock-based shadows.** `shadow-owl` uses the browser's local clock, which is

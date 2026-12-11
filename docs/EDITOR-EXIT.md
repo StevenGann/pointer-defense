@@ -1,16 +1,16 @@
 # The editor has no way out
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `8865660`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 Reported live: "I lost and now I'm stuck in the map editor with no way to exit."
 
 ## The fault
 
 The editor screen draws no exit control. The only way back to the menu is the Escape key
-(`src/main.ts:1983-1994`), which is undiscoverable — and it takes up to three presses, because it
+(`src/main.ts:2207`), which is undiscoverable — and it takes up to three presses, because it
 closes the library, then the save-name box, then a dialog, before it leaves.
 
 The one control that looks like an exit does not work: **File → Exit** calls `exitRun()`, and
-`exitRun()` branches on `runOrigin` (`src/main.ts:1134`). When the editor is reached from a lost
+`exitRun()` branches on `runOrigin` (`src/main.ts:1321`). When the editor is reached from a lost
 editor test run, `runOrigin === 'editor'`, so `exitRun()` sets `screen = 'editor'` — the editor
 exits to itself. That is exactly the reported dead end, and it is worse than no button.
 

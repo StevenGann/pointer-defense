@@ -48,7 +48,9 @@ nothing.
 
 `loadRunSave()` returns `null` and deletes the key when the JSON does not parse, the version is not
 `1`, the level fails `validateLevel`, `phase` is not one of build/wave/halted/victory, integrity is
-outside 1..20, the wave is outside 1..100 (endless may exceed 100), a tower sits out of bounds or on
+outside 1..(20 + Disk + Spare Slot + Safe Mode) — the ceiling is the starting integrity plus what the
+specs and integrity tree effects can add, not a fixed 20 — the wave is outside 1..100 (endless may
+exceed 100), a tower sits out of bounds or on
 another tower, an enemy kind is unknown, `nextId` is not above every id in use, or the counts are
 absurd (towers > 240, enemies > 400, projectiles > 400, mines > 200). A refusal is silent in the
 menu and shows one status line if the player tried to continue explicitly: *"That run could not be

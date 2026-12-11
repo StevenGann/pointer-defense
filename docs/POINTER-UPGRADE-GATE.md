@@ -5,7 +5,7 @@ confusing for a sec."
 
 The Overclock ladder buys one level per eight waves. The HUD enables the Upgrade button on
 affordability alone, so a player with the cash and a wave ceiling in the way gets a live-looking
-button that silently refuses the purchase. `buyOverclock` guards it
+button that silently refuses the purchase. `upgradePointer` guards it
 (`clickLevel + 1 > overclockCeiling(...)`), but nothing on screen says so.
 
 ## Fix

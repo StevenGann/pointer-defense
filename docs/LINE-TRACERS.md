@@ -1,10 +1,11 @@
 # Line-tower tracer colours
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `68036be`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
-Every hitscan tower draws its tracer in `TOWER_COLOR[kind]` (`src/view/effects.ts:197`), the same
-colour it uses for its branch mark and procedural body. That makes the Gun's line teal and the
-Taser's olive — tower identity colours doing a job that wants one consistent shot colour.
+Tracers now come from `TRACER_COLOR` (`src/view/board.ts`), and only the Gun and the Laser have one.
+The old code drew every hitscan tower's tracer in `TOWER_COLOR[kind]` (`src/view/effects.ts`), the
+same colour as its branch mark and procedural body, which made the Gun's line teal and the Taser's
+olive — tower identity colours doing a job that wants one consistent shot colour.
 
 ## 1. What a line means
 

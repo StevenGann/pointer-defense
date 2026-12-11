@@ -1,6 +1,6 @@
 # Synergy in the tower tooltip
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `e9dc590`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 A tower sitting in a synergy gives no sign of it unless you look at the board and read the link. The
 tooltip is where a player looks at a tower, so the synergy belongs there.

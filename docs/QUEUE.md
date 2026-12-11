@@ -13,28 +13,18 @@ not count, and the one after it is taken instead.
 
 ## Doing
 
-### 1. Themes — Windows XP, properly
-
-- **Why:** the XP theme recolours a 95 window. Luna's caption gradient, rounded corners, glossy
-  caption buttons and amber hover ring are the things that make it recognisable, and none of them
-  are colours.
-- **Spec:** `docs/THEMES-3.md`.
-- **Done when:** XP has a 3-stop caption gradient, rounded top corners, 21 px caption buttons,
-  Trebuchet MS captions and Luna's push-button/field grammar; the amber hover ring fires with the
-  face unchanged; 95 and System 7 are untouched; a screenshot is compared against a reference and
-  the differences named; build, smoke and deploy verified.
+Nothing in flight.
 
 ## Next
 
-### 0. Themes, phase 2b — desktop furniture
+### 0. Themes, phase 2b — the DOS duotone decision
 
-- **Why:** 2a gives each theme its own window. The eras that people actually recognise also move the
-  furniture: System 7 keeps its menus in a bar at the top of the screen, and a DOS program has no
-  window at all.
-- **Done when:** the Mac menu bar lives at the top of the screen with its own hit-testing, or that
-  change is dropped with the reason recorded; XP's rounded corners and title gradient are decided the
-  same way; a scene-wide duotone filter for DOS is measured against the frame budget and adopted or
-  dropped with the number that decided it.
+- **Why:** the two furniture halves have landed: the System 7 menu bar sits at the top of the screen
+  with its own hit-testing (`35ee8f0`), and XP's rounded corners and caption gradient are in
+  `src/view/skins/luna.ts`. The one open question is whether a DOS program gets a scene-wide duotone
+  filter or stays a plain window.
+- **Done when:** a scene-wide duotone filter for DOS is measured against the frame budget and either
+  adopted or dropped, with the number that decided it recorded in this file.
 - **Blocked on:** Sydney's taste.
 
 ### 1. Native review of the six machine-draft catalogues
@@ -58,6 +48,9 @@ merged branches deleted, leaving `main` plus one spare detached checkout.
 
 ## Shipped recently
 
+- **Themes — Windows XP, properly** (`148240b`, the Luna series in `src/view/skins/luna.ts`) — the
+  three-stop caption gradient, rounded top corners, 21 px caption buttons and the amber hover ring
+  with the face unchanged, exactly as `docs/THEMES-3.md` describes.
 - **Tower identity pass** (`ed43df1`) — the minefield, the lobbed mortar, imperfect aim and the
   airburst flak, all described in `docs/TOWER-REVIEW.md`: mines hit for 60 and detonate 60% of the
   time (always on a boss) with a tier-scaled field that blocks building on its own tiles; Cannon
@@ -71,7 +64,7 @@ merged branches deleted, leaving `main` plus one spare detached checkout.
   metrics are theme-mutable, one shared checkbox replaces three, and smoke fails on any module-level
   capture of a theme value. `docs/THEMES-2.md`.
 
-- **Themes, phase 1** (`HEAD`) — five palettes (Windows 95, XP, 7, MS-DOS, System 7) selected from
+- **Themes, phase 1** (`6cb4423`) — five palettes (Windows 95, XP, 7, MS-DOS, System 7) selected from
   Cheats -> Themes, applied instantly and free, mid-run safe, persisted as `Profile.theme`. `PAL` is
   now 18 mutable roles and every module-level capture of it is gone; 129 surface literals resolve to
   roles, entities and masks stay literal. `docs/THEMES.md`.
@@ -82,14 +75,15 @@ merged branches deleted, leaving `main` plus one spare detached checkout.
 - **No-Build tile** (`7e515a4`) — a third `TileKind` that is walkable and unbuildable: a 0.14-alpha
   shadow hatch in the tile pass, a fourth editor paint tool, tile value `3` in the share codec, and a
   darkened floor on thumbnails.
-- **Cannon fires shells** (`43444e2`) — a real projectile at 14 tiles/s that leads its target and lands
-  damage on impact; measured 0.0% against the old hitscan.
+- **Cannon fires shells** (`43444e2`) — a real projectile that leads its target and lands damage on
+  impact; measured 0.0% against the old hitscan. First shipped at 14 tiles/s, later retuned to 8
+  tiles/s in the Tower identity pass.
 - **Loss returns to the menu** (`5ef44e8`) — the Game Over button is Main Menu and calls `exitRun`;
   `ctx.restart` and `hud.restart` are gone.
 - **Synergy names in the tower tooltip** (`ccabc5e`) — one `Synergy:` line per row held, and
   `aa-sync` finally has a name: Synchronized Fire.
 - **Ad progress bar** (`94cf196`) — 3 px along the bottom, dialog 220×98.
-- **Seventeen maps** (`index-D-IrjDir`) — batch 3: Comb, Shelves, Pinwheel, Twin Halls, Ziggurat,
+- **Seventeen maps** (`3058876`) — batch 3: Comb, Shelves, Pinwheel, Twin Halls, Ziggurat,
   Gauntlet, Quarry.
 - **No enemy facing tick** (`51ac996`) — the weak-point notch is gone and the Help line that pointed at
   it now describes the mechanic instead.
@@ -139,7 +133,8 @@ instead of in chat. Older history is `git log`.
   letter; words are measured, and every locale must fit the bar without overlap.
 - **No phantom turrets** (`71b4a0a`) — per-tower sprite pools are indexed by slot, so a wall that
   inherited a gun's slot kept drawing the gun's turret. Slots are cleared before redraw.
-- **Help prose in all seven languages** (`5e7f438`, `24286db`) — 910/910 keys, still `draft`.
+- **Help prose in all seven languages** (`5e7f438`, `24286db`) — 1040 keys in the English catalogue,
+  still `draft`.
 - **Victory message no longer under the title bar** (`df60c77`) — the block was centre-anchored and
   grew upward into the 20 px title bar.
 

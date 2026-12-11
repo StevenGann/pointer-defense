@@ -1,6 +1,6 @@
 # Progression: the map roster
 
-Status: design, not built. Owner: Guppy. Written 2026-12-08.
+Status: shipped. Owner: Guppy. Written 2026-12-08.
 
 Maps are the progression. A new player has exactly one map; clearing it to the agreed wave opens the
 next, and clearing the eighth opens the XP era (`docs/ERAS.md`). The sixteen other maps that ship

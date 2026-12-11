@@ -1,6 +1,6 @@
 # The UI scale must not shrink the interface below its design size
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `871c257`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 Reported: "The map select screen is broken, it is clipped and most selections are not visible."
 
 ## Why

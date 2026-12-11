@@ -17,7 +17,8 @@ Escaping to the menu is an abandonment, not a record: an abandoned run is overwr
 Continue or Play, exactly as it is today.
 
 A record carries: `id`, `at` (ISO date), `mapId`, `mapName`, `wave` (the highest wave reached),
-`clearedWaves`, `integrity`, `pointerStage`, `salvage`, `durationTicks`, `outcome`, `victory`.
+`clearedWaves`, `integrity`, `pointerStage`, `salvage`, `durationTicks`, `outcome`, `victory`,
+`wrecks` (towers wrecked by Rams). A daily record adds `dailyDate` and `dailySeed`.
 
 ## Storage
 

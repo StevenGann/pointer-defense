@@ -7,7 +7,8 @@ without turning the game into a resource-file project.
 
 **1. UI strings — a typed catalogue in TypeScript, not XML.**
 
-`src/i18n/en.ts` holds every label, tooltip line, button, dialog title and status message:
+`src/i18n/en/` holds every label, tooltip line, button, dialog title and status message, split across
+`menu.ts`, `hud.ts`, `help.ts` and the other surfaces and assembled by `index.ts`:
 
 ```ts
 export const en = {
@@ -27,9 +28,10 @@ catalogue — the XML becomes a build artifact, not the source of truth.
 
 **2. Long-form content — Markdown with placeholders.**
 
-Help pages are already Markdown-rendered. Prose paragraphs move into `src/content/help/en/*.md`, with
-`{placeholder}` tokens where a number goes. Numbers are never translated and never typed by hand: a
-page says "deals {damage} damage" and the code passes `effectiveStats(...).damage`. That keeps the
+Help pages are already Markdown-rendered. Prose paragraphs became catalogue keys
+(`help.<page>.<n>` in `src/i18n/<code>/help.ts`) rather than `.md` files, with `{placeholder}` tokens
+where a number goes. Numbers are never translated and never typed by hand: a page says "deals
+{damage} damage" and the code passes `effectiveStats(...).damage`. That keeps the
 manual true and makes the prose translatable without shipping the game's balance tables to a
 translator.
 
@@ -49,8 +51,9 @@ see `1.09` or `pd.run.v1`.
 
 ## Width is the real problem
 
-The chrome is a fixed-pixel Windows 95 layout: a 156 px pointer panel, menu columns sized by
-`label.length * 7`, table columns sized by their content. Localisation breaks those heuristics before it
+The chrome is a fixed-pixel Windows 95 layout: a 156 px pointer panel, menu columns measured by
+`textWidth()` rather than a character-count guess, table columns sized by their content. Localisation
+breaks those heuristics before it
 breaks anything else — German labels are longer, CJK glyphs are wider than the estimate assumes. Every
 place that guesses a width from character count must switch to the measured text width; `textWidth()`
 and the menu's own measurement helper already exist.
@@ -68,7 +71,8 @@ module until it is empty. Without this, the catalogue rots the first time someon
 2. `hud.ts` labels and `tooltipText.ts` (the biggest single payoff: most strings)
 3. `upgrades.ts`, `restore.ts`, `records.ts`, `mapLibrary.ts`, `editor.ts`, `dialog.ts`
 4. `achievements.ts`, `upgrades` catalogue names and blurbs
-5. `content/help.ts` prose into Markdown files; generators keep the numbers
+5. `content/help.ts` prose into catalogue keys (`src/i18n/<code>/help.ts`); generators keep the
+   numbers
 6. `i18n:export` to XLIFF, and a `?lang=` switch proving a second locale renders
 
 ## Tests

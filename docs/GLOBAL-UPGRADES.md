@@ -166,7 +166,7 @@ above the overclock ladder's ~100k, so a run cannot own everything. Knobs are li
 **`structural-warranty` — Structural Warranty** · wave 45 · 8,500
 > *Line:* "Towers take half damage; repairs are twice as fast."
 > *Detail:* "Breachers and pop-ups do half damage to towers, and repair downtime halves. Stacks with
-> Cooling Loop's 25 %, which lands at 37.5 % of the base time."
+> Cooling Loop's 25 % faster repair, which lands at 40 % of the base time."
 > **Effect:** tower damage ×0.5; repair duration ×0.5.
 > **Knob:** both 0.5.
 
@@ -263,7 +263,7 @@ New `src/view/upgrades.ts`, modelled on `restore.ts` (same header, close box, ro
 - **Header:** `GLOBAL UPGRADES` left, `Salvage: {n}` right.
 - **Groups**, in this order, each with a bold header row: POINTER, TOWERS, ECONOMY, BOARD, SYSTEM.
   A group with no revealed rows draws nothing, header included.
-- **Row:** 20 px tall. 20×20 icon from the 44 px artwork (`getArtTexture(id, 20)`), name on the
+- **Row:** 22 px tall. 20×20 icon from the 44 px artwork (`getArtTexture(id, 20)`), name on the
   left, `def.line` in dim immediately after it (truncate with no ellipsis if it will not fit),
   and a buy button 88 px wide at the right: `Buy 1,200`, or `OWNED` greyed and unfilled.
   Unaffordable rows keep their button but draw it disabled.

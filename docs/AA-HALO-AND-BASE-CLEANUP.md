@@ -1,6 +1,6 @@
 # AA halo size, and orphaned tower bases
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `dab8cc4`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 Reported twice in one message:
 "the aura effect on the AA towers when they're in AA-AA synergy is way too big — can we keep it
 approximately the size of the AA towers?" and "when towers are deleted or the window is resized the

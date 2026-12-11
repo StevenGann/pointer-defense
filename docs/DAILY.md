@@ -7,9 +7,10 @@ recorded so the result means something.
 
 - **One attempt per local day.** The day is the player's own calendar date (`YYYY-MM-DD`), not UTC,
   so a daily turns over at local midnight wherever they are.
-- **A fixed map and a fixed seed for that date.** The map is `LEVELS[hash(date) % LEVELS.length]`; the
-  seed is `hash(date)` and becomes the run's `rng`. Two players on the same date face the same board,
-  the same enemy lanes and the same crit rolls for the same inputs.
+- **A fixed map and a fixed seed for that date.** The seed is `hash(date)` and becomes the run's
+  `rng`; the map is the player's highest unlocked roster map (`dailyLevel`, read from their run
+  records). Two players at the same progression face the same board, the same enemy lanes and the
+  same crit rolls for the same inputs.
 - **Thirty waves, not a hundred.** The run ends in victory at wave 30. `RunState` gains
   `waveLimit`, default `WAVE_COUNT`, and the daily sets 30; `isFinalWave`, `finishWavePhase`, the HUD
   wave label and the endless offer all read `waveLimit` instead of `WAVE_COUNT`. Endless is not

@@ -1,6 +1,6 @@
 # Themed waves — surges
 
-Status: spec, not built. Owner: Guppy. Written 2026-12-07.
+Status: shipped. Owner: Guppy. Written 2026-12-07.
 
 A themed wave ("surge") is a wave built around one enemy kind: a large body of that creep, closing
 with one or more of its boss version. It exists to punish a board that answers one threat and
@@ -33,8 +33,8 @@ ending and still introduces the mechanic before wave 11.
 ## Which theme
 
 A weighted roll over the themes available at that wave. A theme is available once its boss version
-exists (`typeBossUnlockWave`), except that the creep itself may carry the surge earlier — a surge
-rolled at wave 10 with no legal boss simply has no tail.
+exists (`typeBossUnlockWave`). Wave 10 is forced and labelled-only, so it carries no tail. Before any
+boss has unlocked there is no tail-less surge: a wave with no legal boss gets no surge at all.
 
 | Theme | Creep | Boss | Boss unlocks | Weight |
 |---|---|---|---|---|
@@ -128,10 +128,12 @@ is that they can see it and answer it.
 Today every wave is a pure function of its number, so every run is identical. Surges need variety,
 so they are seeded **per run**:
 
-- A run carries a 32-bit `surgeSeed`, written to the run save and the run record.
+- The surge seed is derived from the run seed — `surgeSeedFor(runSeed) = hash(runSeed)` — a pure
+  function of the already-persisted seed, so nothing extra is written to the run save or record.
 - `surgeChance` and the theme roll consume a stream seeded from `hash(surgeSeed ^ wave)`.
 - Dailies seed from the date instead of the run, so every player's daily has the same surges.
-- Because the seed is recorded, a run replay and the harness reproduce the sequence exactly.
+- Because the seed is derived from the run seed, a run replay and the harness reproduce the sequence
+  exactly.
 
 The `0% / +5% / 50%` ladder and the weights are the design; the seed only picks which branch is
 taken.
