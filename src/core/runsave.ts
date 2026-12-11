@@ -688,9 +688,11 @@ function parseMine(v: unknown): Mine | null {
   const armedAtTick = int(v.armedAtTick);
   const expiresTick = int(v.expiresTick);
   if (id === null || towerId === null || x === null || y === null || placedTick === null || armedAtTick === null || expiresTick === null) return null;
-  // `failedIds` is newer than the save format: an older mine simply has none.
-  const failedIds = Array.isArray(v.failedIds) ? v.failedIds.filter((n) => typeof n === 'number') as number[] : [];
-  return { id, towerId, x, y, placedTick, armedAtTick, expiresTick, failedIds };
+  // `dud` is newer than the save format: an older mine was never spent, so it loads live. The
+  // retired `failedIds` field is ignored rather than migrated — it described a roll that no longer
+  // exists, and treating a mine with failures as spent would delete live mines from an old save.
+  const dud = v.dud === true;
+  return { id, towerId, x, y, placedTick, armedAtTick, expiresTick, dud };
 }
 
 function parseSpawns(v: unknown): WaveRun['spawns'] | null {

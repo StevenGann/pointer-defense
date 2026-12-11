@@ -184,7 +184,7 @@ export const help = {
   'help.tower-cannon.1': 'Cost {cost} · unlocks wave {unlock}.',
   'help.tower-cannon.2': 'Choose a branch at tier {branchTier}.',
   'help.tower-cannon.3': '- **{name}** — {cost}: a bigger splash.',
-  'help.tower-cannon.4': '- **{name}** — {cost}: lays a mine every {interval} s, arms in {arm} s, {cap} live cap, {damage} damage in a {blast} blast, expires in {expire} s. A mine goes off 60% of the time a normal enemy steps on it and always for a boss. A live mine blocks building on its tile.',
+  'help.tower-cannon.4': '- **{name}** — {cost}: lays a mine every {interval} s, arms in {arm} s, {cap} live cap, {damage} damage in a {blast} blast, expires in {expire} s. A mine rolls once, on the first ground enemy that reaches it: 60% and it fires, otherwise it is a dud. A boss always sets it off. A live mine blocks building on its tile.',
   'help.tower-cannon.5': 'A slow, heavy hitter with splash. Best where the maze doubles back, so the splash catches a cluster.',
 
   'help.tower-taser.1': 'Cost {cost} · unlocks wave {unlock}.',

@@ -391,7 +391,8 @@ export const MINE_TRIGGER_RADIUS = 0.35;
 export const MINE_BLAST_RADIUS = 0.9;
 /** Damage a detonation deals to every ground enemy in the blast. */
 export const MINE_DAMAGE = 60;
-/** Chance a normal enemy sets off a mine it steps on. A boss always does. */
+/** Chance a mine fires when the first ground enemy reaches it. A miss spends the mine; a boss
+ *  always sets it off. */
 export const MINE_TRIGGER_CHANCE = 0.6;
 /** Extra mines a Minesweeper keeps live per tier above 3. */
 export const MINE_CAP_PER_TIER = 2;

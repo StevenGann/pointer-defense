@@ -392,11 +392,15 @@ instead lays a mine on the nearest path tile within **3 tiles** every **2.5 s**.
 after it lands and expires unspent after **30 s**. At most **6 live mines** may exist per tower; when a
 seventh would land, the oldest is removed.
 
-A mine detonates when any ground enemy walks within **0.35 tiles** of its centre: it deals **18 damage**
-to every ground enemy inside a **0.9-tile** radius, then is gone. Flyers never trigger a mine and are
-never damaged by it; friendly towers are unaffected. Mines are visible — a small hatch-ring on the path
-tile, with a faint 1 px pulse while armed — so the player can read where the field is dense without
-relying on colour.
+A mine is decided once, by the first ground enemy that walks within **0.35 tiles** of its centre: a
+**60 %** roll fires it, dealing **60 damage** to every ground enemy inside a **0.9-tile** radius, and
+then it is gone. A miss spends it — the mine stays on the board as a dud, drawn dim, and expires on
+schedule — and a boss always fires it. The roll is per mine, not per enemy: rolling for every enemy
+that touched it made a wave of eleven walkers turn 60 % into a certainty, which is the bug this rule
+exists to prevent. Flyers never trigger a mine and are never damaged by it; friendly towers are
+unaffected. Mines are visible — a small hatch-ring on the path tile, with a faint 1 px pulse while
+armed — so the player can read where the field is dense without relying on colour, and a spent mine
+reads as unarmed.
 
 The **6-mine cap is the whole balance argument**: a minefield is a placement puzzle with a ceiling, not
 a stacking exploit. Without the cap a Minesweeper left anywhere near a choke would accumulate an

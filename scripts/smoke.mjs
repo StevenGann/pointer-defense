@@ -11750,7 +11750,9 @@ function richRun() {
   startWave(s);
   for (let i = 0; i < 120; i++) tick(s);
   s.modifiers = ['fog'];
-  s.mines.push({ id: s.nextId++, towerId: gun.id, x: 5.5, y: 6.5, placedTick: s.tick, armedAtTick: s.tick, expiresTick: s.tick + 600, failedIds: [] });
+  s.mines.push({ id: s.nextId++, towerId: gun.id, x: 5.5, y: 6.5, placedTick: s.tick, armedAtTick: s.tick, expiresTick: s.tick + 600, dud: false });
+  // A spent mine round-trips as spent: the field is new in the save format (2026-12-11).
+  s.mines.push({ id: s.nextId++, towerId: gun.id, x: 6.5, y: 7.5, placedTick: s.tick, armedAtTick: s.tick, expiresTick: s.tick + 600, dud: true });
   s.projectiles.push({ id: s.nextId++, kind: 'shell', x: 6.5, y: 6.5, vx: 0, vy: 0, targetId: null, towerId: gun.id, damage: 10, lifetime: 30, totalLifetime: 30, arc: false });
   spawnAd(s, 'defrag');
   s.clearedWaves = 2;
@@ -11772,6 +11774,20 @@ function richRun() {
     check(intArraysEqual(restored.flyerField, s.flyerField), 'flyerField is identical');
     check(restored.routeFields.length === s.routeFields.length && restored.routeFields.every((f, i) => intArraysEqual(f, s.routeFields[i])), 'routeFields are identical');
     check(numSetEquals(restored.blocked, s.blocked), 'blocked is identical');
+  }
+}
+
+// --- 1a. A mine saved before the dud field loads live -------------------------------------------
+{
+  const s = richRun();
+  const saved = JSON.parse(JSON.stringify(captureRun(s)));
+  // Strip the field from every mine, as an older save would.
+  for (const m of saved.mines) delete m.dud;
+  const restored = restoreRun(saved);
+  check(restored !== null, 'a save whose mines predate the dud field restores');
+  if (restored) {
+    check(restored.mines.length === 2 && restored.mines.every((m) => m.dud === false),
+      'a mine with no saved dud flag loads live');
   }
 }
 

@@ -1,5 +1,11 @@
 # News
 
+## 2026-12-11 — Mines fail 40% of the time now, as advertised
+
+- A mine is decided once, by the first ground enemy that reaches it. 60% and it fires; otherwise it is a dud that stays on the board, drawn dim, until it expires.
+- It used to roll for every enemy that touched it, so a wave of eleven walking the same tile made a mine a certainty. A minefield is a gamble again, and one worth laying wide.
+- A boss still sets off any live mine it reaches.
+
 ## 2026-12-11 — The Mortar hits harder and further
 
 - The Mortar now reaches 25% further and hits for 90% instead of 50% over an unbranched Cannon, for the same slower reload.

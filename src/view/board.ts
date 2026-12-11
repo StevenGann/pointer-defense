@@ -719,7 +719,9 @@ export class BoardView {
     this.mines.clear();
     let mineArtIndex = 0;
     for (const m of state.mines) {
-      const armed = state.clock >= m.armedAtTick;
+      // A dud is a mine that rolled a miss: it never fires, and it draws in the unarmed style so the
+      // player can see that it is spent.
+      const armed = state.clock >= m.armedAtTick && !m.dud;
       // Mines animate on the fps clock from the tick they were laid; the id spreads the blink phases.
       const tex = frameTexture(armed ? 'mine-armed' : 'mine-unarmed', Math.round(cell * 0.5), state.clock - m.placedTick, m.id);
       if (tex === null) {

@@ -372,8 +372,12 @@ export interface Mine {
   readonly placedTick: number;
   readonly armedAtTick: number;
   readonly expiresTick: number;
-  /** Enemies that stepped on this mine and walked away from a failed roll; each rolls once per visit. */
-  failedIds: number[];
+  /**
+   * Settled by the first ground enemy to reach it: a mine rolls once, and a miss leaves it a dud that
+   * never fires again. Rolling per enemy made the 60% meaningless — eleven enemies walking a tile in
+   * one wave turn a per-enemy roll into a 99.99% certainty (docs/NEWS.md 2026-12-11).
+   */
+  dud: boolean;
 }
 
 /** A Shatter's pending second burst, resolved in tick order (docs/SYNERGIES-BATCH-2.md §3). */
@@ -4131,7 +4135,7 @@ function layMine(s: RunState, tower: Tower): void {
     placedTick: now,
     armedAtTick: now + MINE_ARM_TICKS,
     expiresTick: now + MINE_EXPIRE_TICKS,
-    failedIds: [],
+    dud: false,
   });
 }
 
@@ -4142,35 +4146,38 @@ function detonateMines(s: RunState): void {
   const trigger2 = MINE_TRIGGER_RADIUS * MINE_TRIGGER_RADIUS;
   const blast2 = MINE_BLAST_RADIUS * MINE_BLAST_RADIUS;
   for (const m of s.mines) {
-    // A mine built by an older save (or a test fixture) may predate the roll bookkeeping.
-    if (m.failedIds === undefined) m.failedIds = [];
-    if (s.clock < m.armedAtTick) {
+    // A mine restored from an older save may predate the field.
+    if (m.dud === undefined) m.dud = false;
+    if (s.clock < m.armedAtTick || m.dud) {
       remaining.push(m);
       continue;
     }
+    // A boss always sets the mine off. Anything else is decided once, by the first ground enemy to
+    // reach the mine: a minefield is a probability, not a guarantee, and the roll cannot be repeated
+    // by the queue behind that enemy.
     let triggered = false;
+    let reached = false;
     for (const e of s.enemies) {
       if (e.dead || isFlyerKind(e.kind) || isPopupEnemy(e)) continue;
-      if ((e.x - m.x) ** 2 + (e.y - m.y) ** 2 > trigger2) {
-        // Walking out of the trigger clears a failed roll, so the next visit rolls again.
-        const seen = m.failedIds.indexOf(e.id);
-        if (seen >= 0) m.failedIds.splice(seen, 1);
-        continue;
-      }
-      // A boss always sets the mine off. Anything else rolls once per visit: a minefield is a
-      // probability, not a guarantee, which is what makes laying many of them worthwhile.
+      if ((e.x - m.x) ** 2 + (e.y - m.y) ** 2 > trigger2) continue;
       if (isBossKind(e.kind)) {
         triggered = true;
         break;
       }
-      if (m.failedIds.includes(e.id)) continue;
+      reached = true;
+      break;
+    }
+    if (!triggered && reached) {
       const roll = rngNext(s.rng);
       s.rng = roll.next;
       if (roll.value < MINE_TRIGGER_CHANCE) {
         triggered = true;
-        break;
+      } else {
+        // A miss spends the mine: it stays on the board as a dud, drawn dim, until it expires.
+        m.dud = true;
+        remaining.push(m);
+        continue;
       }
-      m.failedIds.push(e.id);
     }
     if (!triggered) {
       remaining.push(m);

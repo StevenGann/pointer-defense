@@ -164,7 +164,7 @@ export const help: Catalogue = {
   'help.tower-cannon.1': '费用 {cost} · 第 {unlock} 波解锁。',
   'help.tower-cannon.2': '在第 {branchTier} 级选择分支。',
   'help.tower-cannon.3': '- **{name}** — {cost}：更大的溅射范围。',
-  'help.tower-cannon.4': '- **{name}** — {cost}：每 {interval} 秒布下一颗地雷，{arm} 秒后布防，场上最多 {cap} 颗，{damage} 伤害、{blast} 爆炸半径，{expire} 秒后过期。普通敌人踩上时 60% 概率引爆，Boss 则必定引爆。未引爆的地雷会阻止在其格子上建造。',
+  'help.tower-cannon.4': '- **{name}** — {cost}：每 {interval} 秒布下一颗地雷，{arm} 秒后布防，场上最多 {cap} 颗，{damage} 伤害、{blast} 爆炸半径，{expire} 秒后过期。地雷只会判定一次，对象是第一个走到它上面的地面敌人：60% 概率引爆，否则变为哑弹。Boss 必定引爆。未引爆的地雷会阻挡在该格建造。',
   'help.tower-cannon.5': '一座缓慢、重型的溅射塔。最适合放在迷宫折返处，让溅射命中成群的敌人。',
 
   'help.tower-taser.1': '费用 {cost} · 第 {unlock} 波解锁。',
