@@ -507,6 +507,7 @@ export const ru = {
   'menu.cheats.killAll': 'Убить всех',
   'menu.cheats.spawn': 'Создать',
   'menu.cheats.themes': 'Themes',
+  'menu.cheats.debugHud': 'Отладочный HUD',
   'menu.cheats.theme.win95': 'Windows 95',
   'menu.cheats.theme.winxp': 'Windows XP',
   'menu.cheats.theme.win7': 'Windows 7',

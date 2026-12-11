@@ -40,6 +40,7 @@ export const he: Catalogue = {
   'menu.cheats.killAll': 'הרוג הכול',
   'menu.cheats.spawn': 'זימון',
   'menu.cheats.themes': 'Themes',
+  'menu.cheats.debugHud': 'HUD לניפוי באגים',
   'menu.cheats.theme.win95': 'Windows 95',
   'menu.cheats.theme.winxp': 'Windows XP',
   'menu.cheats.theme.win7': 'Windows 7',

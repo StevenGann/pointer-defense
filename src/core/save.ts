@@ -138,6 +138,9 @@ export interface Profile {
   lastChoice: MenuChoice;
   /** Whether the Cheats menu is unlocked (the Konami code); hidden until the player finds it. */
   cheatsUnlocked: boolean;
+  /** Whether the performance readout is shown (Cheats menu). Persisted, because the restarts it is
+   *  used to compare are exactly what would otherwise clear it. */
+  debugHud: boolean;
   /** Interface scale (docs/UI-SCALE.md); older saves without the field load as 1. */
   uiScale: UiScale;
   /** Active theme (docs/THEMES.md); older saves without the field load as win95. */
@@ -213,6 +216,7 @@ export function defaultProfile(): Profile {
     seenEnemies: [],
     lastChoice: 'play',
     cheatsUnlocked: false,
+    debugHud: false,
     uiScale: 1,
     theme: 'win95',
   };
@@ -253,6 +257,7 @@ export function cloneProfile(p: Profile): Profile {
     seenEnemies: [...p.seenEnemies],
     lastChoice: p.lastChoice,
     cheatsUnlocked: p.cheatsUnlocked,
+    debugHud: p.debugHud,
     uiScale: p.uiScale,
     theme: p.theme,
   };
@@ -492,6 +497,7 @@ function parseProfile(raw: string): { profile: Profile; migrated: boolean } | nu
   const lastChoice: MenuChoice = o.lastChoice === 'editor' || o.lastChoice === 'load' ? o.lastChoice : 'play';
   // A save written before cheats shipped has no field; it simply loads locked rather than rejected.
   const cheatsUnlocked = typeof o.cheatsUnlocked === 'boolean' ? o.cheatsUnlocked : false;
+  const debugHud = o.debugHud === true;
   // Interface scale (docs/UI-SCALE.md): an older save without the field loads at 1.
   const uiScale: UiScale =
     typeof o.uiScale === 'number' && (UI_SCALES as readonly number[]).includes(o.uiScale) ? (o.uiScale as UiScale) : 1;
@@ -514,7 +520,7 @@ function parseProfile(raw: string): { profile: Profile; migrated: boolean } | nu
   // The last daily's result (docs/DAILY.md); an older save without the field simply has none played.
   const daily = parseDaily(o.daily);
 
-  const profile: Profile = { version: SAVE_VERSION, specs, rp, rpEarned, tree, lastSalvage, achievements, achievementDates, mapsCleared, lifetimeBossKillsByPointer, bestWave, reboots, runs, daily, soundOn, volume, autoWave, shakeOn, seenBossKinds, seenEnemies, lastChoice, cheatsUnlocked, uiScale, theme };
+  const profile: Profile = { version: SAVE_VERSION, specs, rp, rpEarned, tree, lastSalvage, achievements, achievementDates, mapsCleared, lifetimeBossKillsByPointer, bestWave, reboots, runs, daily, soundOn, volume, autoWave, shakeOn, seenBossKinds, seenEnemies, lastChoice, cheatsUnlocked, debugHud, uiScale, theme };
   return { profile, migrated: rawTree.includes('early-access') };
 }
 

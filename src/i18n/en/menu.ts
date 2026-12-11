@@ -25,6 +25,7 @@ export const menu = {
   'menu.cheats.killAll': 'Kill All',
   'menu.cheats.spawn': 'Spawn',
   'menu.cheats.themes': 'Themes',
+  'menu.cheats.debugHud': 'Debug HUD',
   'menu.cheats.theme.win95': 'Windows 95',
   'menu.cheats.theme.winxp': 'Windows XP',
   'menu.cheats.theme.win7': 'Windows 7',

@@ -39,6 +39,7 @@ export const uk: Catalogue = {
   'menu.cheats.killAll': 'Убити всіх',
   'menu.cheats.spawn': 'Створити',
   'menu.cheats.themes': 'Themes',
+  'menu.cheats.debugHud': 'Налагоджувальний HUD',
   'menu.cheats.theme.win95': 'Windows 95',
   'menu.cheats.theme.winxp': 'Windows XP',
   'menu.cheats.theme.win7': 'Windows 7',

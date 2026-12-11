@@ -35,6 +35,7 @@ export const zh: Catalogue = {
   'menu.cheats.killAll': '全歼',
   'menu.cheats.spawn': '生成',
   'menu.cheats.themes': 'Themes',
+  'menu.cheats.debugHud': '调试信息',
   'menu.cheats.theme.win95': 'Windows 95',
   'menu.cheats.theme.winxp': 'Windows XP',
   'menu.cheats.theme.win7': 'Windows 7',

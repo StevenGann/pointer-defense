@@ -36,6 +36,7 @@ export const fr: Catalogue = {
   'menu.cheats.killAll': 'Tout tuer',
   'menu.cheats.spawn': 'Apparition',
   'menu.cheats.themes': 'Themes',
+  'menu.cheats.debugHud': 'HUD de débogage',
   'menu.cheats.theme.win95': 'Windows 95',
   'menu.cheats.theme.winxp': 'Windows XP',
   'menu.cheats.theme.win7': 'Windows 7',

@@ -77,6 +77,7 @@ import { isBossVariant, type EnemyKind } from './core/enemies.ts';
 import { encodeLevel, decodeCode } from './core/codec.ts';
 import { nextQuality, qualityFrameMs, qualityPin, type QualityLevel } from './core/quality.ts';
 import { installDiagnosticsIfRequested } from './debug/diagnostics.ts';
+import { createPerfHud } from './debug/perfHud.ts';
 import {
   clearEditor,
   createEditor,
@@ -945,6 +946,8 @@ function buildMenu(name: MenuName): OpenMenu {
           label: t('menu.cheats.themes'),
           submenu: themeEntries(profile.theme),
         },
+        { id: 'separator', label: '', separator: true },
+        { id: 'debug-hud', label: t('menu.cheats.debugHud'), checked: profile.debugHud },
       ],
       submenuParentId: null,
     };
@@ -1060,6 +1063,11 @@ function menuAction(id: string): void {
       break;
     case 'synergy':
       showSynergyLines = !showSynergyLines;
+      break;
+    case 'debug-hud':
+      profile.debugHud = !profile.debugHud;
+      perfHud.setVisible(profile.debugHud);
+      saveProfile(profile);
       break;
     case 'god-mode':
       toggleGodMode(state);
@@ -2525,6 +2533,18 @@ const QUALITY_PIN = qualityPin();
 let quality: QualityLevel = QUALITY_PIN ?? 'full';
 let governorSamples = 0;
 
+// The Cheats -> Debug HUD readout (docs/PERFORMANCE.md). Built once and hidden by default; the
+// per-frame call is a no-op while it is hidden, so an ordinary session pays nothing for it.
+const perfHud = createPerfHud({
+  app,
+  root,
+  quality: () => quality,
+  boardCell: () => layout.board.cell,
+  clientSize: () => ({ w: layout.client.w, h: layout.client.h }),
+  uiScale: effectiveScale,
+});
+perfHud.setVisible(profile.debugHud);
+
 // The View -> Synergy lines toggle. Session-only on purpose: it changes nothing but what is drawn,
 // so it never touches the save, the sim or the RNG (docs/SYNERGIES.md §5).
 let showSynergyLines = true;
@@ -2548,6 +2568,8 @@ function pmark(name: string, fn: () => void): void {
 }
 
 app.ticker.add((ticker) => {
+  const jsStart = performance.now();
+  let simMs = 0;
   const running = screen === 'run';
   if (running) {
     // The governor samples the real frame time every run frame and picks the quality level; a pin
@@ -2555,7 +2577,9 @@ app.ticker.add((ticker) => {
     const governorDecides = nextQuality(quality, ticker.deltaMS, governorSamples++);
     quality = QUALITY_PIN ?? governorDecides;
 
+    const simStart = performance.now();
     const alpha = step(state, ticker.deltaMS);
+    simMs = performance.now() - simStart;
     drainEvents();
     if (!state.cheatsUsed) {
       syncAchievements();
@@ -2736,6 +2760,7 @@ app.ticker.add((ticker) => {
   }
 
   cursor.position.set(mouse.hover.x, mouse.hover.y);
+  perfHud.frame(performance.now() - jsStart, simMs, ticker.deltaMS);
 });
 
 /** True when the pointer is over the help window, which sits above the board and HUD. */

@@ -1791,12 +1791,19 @@ check(formatNumber(12_345_678) === '12.3M', `formatNumber(12345678) = ${formatNu
   p.rpEarned = 12;
   p.tree.push('loose-change');
   p.achievements.push('first-blood');
+  p.debugHud = true;
   saveProfile(p, store);
   const loaded = loadProfile(store);
   check(
     loaded.specs.cpu === 7 && loaded.rp === 3 && loaded.rpEarned === 12 && loaded.tree.includes('loose-change') && loaded.achievements.includes('first-blood'),
     'save/load round-trips the profile',
   );
+  check(loaded.debugHud === true, 'save/load round-trips the debug HUD toggle');
+  check(defaultProfile().debugHud === false, 'a fresh profile has the debug HUD off');
+  const noHud = JSON.parse(store.value);
+  delete noHud.debugHud;
+  const withoutField = { value: JSON.stringify(noHud), getItem() { return this.value; }, setItem(_k, v) { this.value = v; } };
+  check(loadProfile(withoutField).debugHud === false, 'a save without the field loads the HUD off');
 }
 
 // --- 13. Spec bonuses are applied to the starting economy ---------------------------------------

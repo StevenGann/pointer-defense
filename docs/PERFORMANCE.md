@@ -66,6 +66,37 @@ export function nextQuality(current: QualityLevel, frameMs: number, samples: num
 - `?fps=1` draws a frame-time readout in the HUD status bar (`16.7 ms · 60/s · Q: full`).
 - None of these cost anything when the parameters are absent: the checks run once at boot.
 
+## 5a. The Debug HUD (Cheats → Debug HUD)
+
+A player-facing readout for reports that arrive without a debugger attached, which is every report
+from a packaged build. It is persisted in the profile because the restarts it is used to compare are
+exactly what would otherwise clear it, and it is off unless asked for — hidden, it costs one call
+per frame that returns immediately.
+
+```
+fps 59.4  frame 16.8ms  p95 17.2  max 24.1
+js 1.9ms  sim 0.4  draw 1.5
+renderer webgl  ANGLE (NVIDIA, GeForce RTX 4080 …)
+screen 1600x900  dpr 1.00  ui 1  cell 74
+quality full  sprites 412  textures 186  heap 84 MB
+```
+
+Reading it:
+
+- **`fps` and `frame`** — smoothed rate and the mean rAF interval over the last 120 frames. When
+  this is bad but `js` is small, the game is not the problem: the renderer or the compositor is.
+- **`js`** — wall time inside the ticker, everything the game computes and submits. **`sim`** is the
+  tick alone, and **`draw`** is `js - sim`.
+- **`renderer`** — `webgl` and a real GPU string is the healthy case. `canvas`, `webgpu`, or a
+  **SwiftShader** / `llvmpipe` / `Microsoft Basic Render Driver` string means the GPU is not being
+  used, which is the single most common cause of "the packaged build is laggy while the browser is
+  fine" — Electron and Android WebView both fall back when hardware acceleration is blocked.
+- **`quality`** — the governor's current level (`full`, `reduced`, `minimal`). If it reads `minimal`
+  on capable hardware, the governor is reacting to a slow compositor, not to heavy scenes.
+- **`sprites` / `textures` / `heap`** — sprite count in the stage, live GPU textures (a number that
+  climbs without bound is a texture leak, e.g. a `cacheAsTexture` that is never released), and the
+  JS heap where the engine exposes it (Chromium does; Firefox does not).
+
 ## Tests
 
 1. The governor steps down above 22 ms after 30 samples, steps up below 14 ms after 120, and never
