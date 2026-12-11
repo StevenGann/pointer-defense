@@ -674,12 +674,37 @@ function svgDataUrl(svg: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+/**
+ * Give an SVG an intrinsic size when it only declares a viewBox.
+ *
+ * An SVG with no `width`/`height` has no intrinsic dimensions, so the browser falls back to the
+ * default object size. Browsers disagree about what that is and about whether `drawImage` re-renders
+ * the vector at the destination size or scales a bitmap rasterised at the intrinsic size. The second
+ * behaviour (WebKit) letterboxes a square drawing inside the 2:1 default and then stretches that
+ * bitmap into the square frame, so every sprite comes out half width. Pinning width/height to the
+ * viewBox makes the intrinsic size exact and the raster identical everywhere.
+ */
+export function svgWithIntrinsicSize(svg: string): string {
+  const open = /<svg\b[^>]*>/.exec(svg);
+  if (open === null) return svg;
+  const tag = open[0];
+  if (/\swidth\s*=/.test(tag) && /\sheight\s*=/.test(tag)) return svg;
+  const viewBox = /viewBox\s*=\s*"([^"]+)"/.exec(tag);
+  if (viewBox === null) return svg;
+  const parts = viewBox[1].trim().split(/[\s,]+/).map(Number);
+  const w = parts[2];
+  const h = parts[3];
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return svg;
+  const sized = tag.replace(/>$/, ` width="${w}" height="${h}">`);
+  return svg.replace(tag, sized);
+}
+
 async function decodeSvg(file: string, rev?: string): Promise<HTMLImageElement> {
   const response = await fetch(artFileUrl(file, rev));
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
-  const svg = await response.text();
+  const svg = svgWithIntrinsicSize(await response.text());
   const image = new Image();
   image.src = svgDataUrl(svg);
   await image.decode();

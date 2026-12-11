@@ -76,6 +76,7 @@ import { repairHealingCount, TOWER_KINDS, isMortar, MINE_BLAST_RADIUS, type Bran
 import { isBossVariant, type EnemyKind } from './core/enemies.ts';
 import { encodeLevel, decodeCode } from './core/codec.ts';
 import { nextQuality, qualityFrameMs, qualityPin, type QualityLevel } from './core/quality.ts';
+import { installDiagnosticsIfRequested } from './debug/diagnostics.ts';
 import {
   clearEditor,
   createEditor,
@@ -2917,4 +2918,12 @@ document.addEventListener('visibilitychange', () => {
     maybeSaveRun(true);
     scheduleDraftSave(true);
   }
+});
+
+installDiagnosticsIfRequested({
+  app,
+  root,
+  boardCell: () => layout.board.cell,
+  clientSize: () => ({ w: layout.client.w, h: layout.client.h }),
+  uiScale: effectiveScale,
 });
