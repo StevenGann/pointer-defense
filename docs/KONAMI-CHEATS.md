@@ -1,12 +1,14 @@
 # Cheats stay hidden until the Konami code
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `fce23c9`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 Requested: "hide the Cheats from the toolbar until the player types in the Konami Code."
 
 ## What exists
 
-`src/core/cheats.ts` already funnels every read through `cheatsEnabled()`, but it returns a module
-constant `CHEATS_VISIBLE = true`, so the menu word, its submenu and the shortcuts are always on.
+`src/core/cheats.ts` funnels every read through `cheatsEnabled()`, which returns the module flag
+`cheatsUnlocked` seeded from `profile.cheatsUnlocked` by `setCheatsUnlocked` (`src/core/cheats.ts`).
+Before the change that flag was an always-true constant, so the menu word, its submenu and the
+shortcuts were always on.
 
 ## The change
 
@@ -32,9 +34,10 @@ constant `CHEATS_VISIBLE = true`, so the menu word, its submenu and the shortcut
 
 ## Menu geometry
 
-`MENU_WORDS` already inserts Cheats conditionally, so hiding it shifts Help left and every hit test
-follows the array — no separate rect table to fix. Assert: with the gate closed the menu bar has
-three words and clicking where Cheats would be hits nothing; with it open there are four.
+`menuItems()` (`src/view/chrome.ts`) already inserts Cheats conditionally, so hiding it shifts Help
+left and every hit test follows the array — no separate rect table to fix. Assert: with the gate
+closed the menu bar has three words and clicking where Cheats would be hits nothing; with it open
+there are four.
 
 ## Tests
 

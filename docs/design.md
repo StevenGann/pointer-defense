@@ -581,6 +581,7 @@ a fixed wave, permanently, for the rest of the run (endless included):
 |---|---|---|
 | 1 | Gun, Wall | the two that teach the game: damage and the maze |
 | 4 | Cannon | the first tank enemies reward a slow, heavy hitter |
+| 5 | AA | flyers arrive at wave 6, so the anti-air answer has to be buyable before the threat |
 | 6 | Frost | flyers arrive around here; slowing what you cannot block is the lesson |
 | 8 | Beacon | support arrives once the player has enough towers to cluster |
 | 11 | Laser | the first boss clears at 10; the long-range single-target answer |
@@ -1892,8 +1893,10 @@ pointer is precision, not bulk DPS.*
 
 - **Touch input.** Mouse and keyboard only.
 - **Difficulty selection.** The curve is the curve; prestige is the difficulty knob.
-- **More authored maps.** Six ship (The Corridor, Dumbbell, Open Field, Turnstile, Fork, Ladder);
-  more are content, and a new board should change the spawn geometry rather than the palette.
+- **More authored maps.** Seventeen ship (The Corridor, Dumbbell, Open Field, Turnstile, Fork,
+  Ladder, Moat, Hourglass, Trident, Switchyard, Comb, Shelves, Pinwheel, Twin Halls, Ziggurat,
+  Gauntlet, Quarry); more are content, and a new board should change the spawn geometry rather than
+  the palette.
 - **Steam packaging, deferred by request.** `electron/`, the preload bridge and the `pack:*` scripts
   exist and degrade to the plain web build; there is no AppID, no achievement mapping in the partner
   dashboard and no depot upload.

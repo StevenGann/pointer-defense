@@ -1,13 +1,12 @@
 # Help review
 
-Status: audit complete, fixes not built. Owner: Guppy. Written 2026-11-21 against `main` at
-`c059ffa`.
+Status: audit complete, fixes shipped. Owner: Guppy. Written 2026-11-21.
 
 Scope: every page the Help viewer can print, checked against the code that decides the number or the
 behaviour; the missing topics for features shipped since Help was last written; and the CHM chrome,
 measured against the real Windows HTML Help viewer rather than against memory.
 
-Method: `HELP_PAGES` was rendered to plain text from the real modules (all 35 pages, tables
+Method: `HELP_PAGES` was rendered to plain text from the real modules (all 41 pages, tables
 included), and each claim was checked against the constant, function or branch it describes.
 The numbers that already travel as `{placeholders}` were spot-checked and are correct; the risk is
 in the sentences that spell a number out.
@@ -47,7 +46,7 @@ will tell us when they stop being true.
 | `help.boss-flyer-boss.2` | "three every 4 s ... six more" | `CARRIER_BROOD_*` |
 | `help.boss-saboteur-boss.2` | "2.5 tiles ... 3 s" | `WIRECUTTER_EMP_*` |
 | `help.boss-armoured-boss.2` | "half as well" | the Dreadnought slow-resist constant |
-| `help.tower-*.2` (seven keys) | "at tier 3" | `BRANCH_TIER` |
+| `help.tower-*.2` (nine keys) | "at tier 3" | `BRANCH_TIER` |
 | `help.mechanics-endless.1` | "the hundredth wave" | the final wave constant |
 
 Rule: the English sentence carries a `{placeholder}`, `src/content/help.ts` fills it from the
@@ -98,8 +97,9 @@ Reference for the button set: the `htmlhelp.h` window-type flags as used by a re
    parent, Right expands, Enter opens. `PageUp`/`PageDown` already exist on the page, not the tree.
 5. **No context menu on the navigation pane.** The real one has Open, Print, and Expand All. A
    two-item menu (Open, Print) is enough.
-6. **Status bar.** Keep the topic path; add the viewer's other idiom, the count of topics ("Topic 4 of
-   35"), and use the free panel for the locked-page reason that is currently only a tooltip.
+6. **Status bar.** Keep the topic path; add the viewer's other idiom, the count of topics
+   ("Topic 4 of {total}", the total computed from the live page list rather than hard-coded), and use
+   the free panel for the locked-page reason that is currently only a tooltip.
 7. **Search tab.** A real viewer lists topics matching *all* words, case-insensitively, and says "No
    topics found" rather than showing an empty box. Check ours against that; fix whichever half is
    wrong.

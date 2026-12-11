@@ -1,6 +1,6 @@
 # Losing a run banks its Restore Points
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `73a3998`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 
 Today a defeat records the run in history (`recordRun(state, 'defeat')`) and banks nothing. The only
 way to turn a lost run's salvage into Restore Points is Restart Windows, which also throws the run

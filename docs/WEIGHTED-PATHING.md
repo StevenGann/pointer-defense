@@ -1,6 +1,6 @@
 # Weighted pathing: enemies stop hugging towers and walls
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `60f9a1c`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 Today the field in `src/core/pathfield.ts` is a plain breadth-first distance field: every walkable
 tile costs the same, so the shortest route clips the inside of every corner and runs one tile from

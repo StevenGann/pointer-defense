@@ -36,9 +36,11 @@ Branch strength today is `1 + 0.5 × (tier − 3)`, which at tier 20 would be 9.
 multiplicative branch into nonsense (and every interval branch into a negative or zero-length
 interval). Cap it:
 
-- `branchStrength(tier) = min(1 + 0.5 × (tier − 3), 4)` — reached at tier 9, held after.
+- `branchStrength(tier) = min(1 + 0.5 × (tier − 3), cap)`, where `cap` is `4` for most branches
+  (reached at tier 9) and `2.5` for a rate branch (`intervalMul < 1`, reached at tier 6).
 - An `intervalMul < 1` branch keeps `intervalMul ^ min(tier − 2, 4)`: the "fires faster" ladder
-  plateaus at four steps, and further tiers earn their power through the damage ladder.
+  plateaus at four steps, and further tiers earn their power through the damage ladder. A rate branch's
+  depth stops at `2.5` because that is where its rate plateaued.
 - Backstops, because a negative or zero stat is a broken tower: `damage = max(1, damage)` and
   `fireInterval = max(1, fireInterval)` after all multipliers.
 

@@ -1,6 +1,6 @@
 # Frost becomes a radial pulse
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `68036be`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 Today the Frost picks one enemy in range and applies its slow to that enemy. It becomes an area
 tower: on each of its fire intervals it pulses its whole radius and everything inside feels it.

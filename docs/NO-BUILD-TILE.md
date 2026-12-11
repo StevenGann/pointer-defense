@@ -1,6 +1,6 @@
 # The No-Build tile
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `94cf196`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 A third tile kind: floor you can walk over and cannot build on. It exists so a map can shape the maze
 without shaping the walk — a lane that is open ground but denied to towers. The No-Build *wave

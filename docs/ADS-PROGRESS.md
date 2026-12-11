@@ -1,6 +1,6 @@
 # Ad progress bar
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `15403a0`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 A desktop ad lives for eight seconds and then vanishes with nothing on it saying so. The System Tray's
 System Update pop-up already answers this with a thin bar along the bottom of its body

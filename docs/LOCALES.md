@@ -12,8 +12,10 @@ Target locales, in shipping order:
 | `uk` | Ukrainian | Cyrillic | LTR |
 | `he` | Hebrew | Hebrew | **RTL** |
 
-English is the source locale and the fallback. A locale file is `src/i18n/<code>.ts` and must satisfy the
-same `Catalogue` type, so a missing key is a build error rather than a blank label.
+English is the source locale and the fallback. A locale is a directory `src/i18n/<code>/` whose
+`index.ts` assembles a catalogue split across `menu.ts`, `hud.ts`, `help.ts` and the other surfaces;
+the result must satisfy the same `Catalogue` type, so a missing key is a build error rather than a
+blank label.
 
 ## What each locale costs beyond translation
 
@@ -67,8 +69,9 @@ megabytes and the platform already ships one.
 2. Translate the new keys into the six locales in the same commit, or leave them out of those files and
    let `npm run i18n:missing` list them — never ship an English string in a non-English catalogue by
    accident.
-3. Review: the first draft of every translation is machine-drafted and marked `draft: true` in the
-   locale file; a locale with any draft key is listed in the settings dialog as a preview.
+3. Review: the first draft of every translation is machine-drafted and marked `draft: true` — the
+   flag lives in `src/i18n/locales.ts` (`LocaleMeta.draft`), one per locale rather than per key; a
+   locale whose flag is set is listed in the settings dialog as a preview.
 
 ## Roadmap: four more languages
 

@@ -1,6 +1,6 @@
 # Mortar recoil
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `ac2b113`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 A Cannon that has taken the Mortar branch (`cannon` + branch `A`) should kick when it fires. The
 turret shakes on its own — not the camera, not the board, not the enemy hit reaction.
@@ -39,7 +39,7 @@ event shape changes, no save field is written: recoil is not part of a run.
 ## 4. Interaction with the rest
 
 - **The camera does not move.** `shakeImpulseFor` is untouched; a Cannon shot never adds an impulse.
-- **Quality:** drawn at `full` and `balanced`; skipped at `lean`, where per-tower decoration already
+- **Quality:** drawn at `full` and `no-shadows`; skipped at `lean`, where per-tower decoration already
   drops. The governor stays presentation-only — the sim never reads it.
 - **Selling mid-recoil** removes the tower and with it the map entry; the pooled sprite is cleared by
   the existing `clearTowerSprites` path.

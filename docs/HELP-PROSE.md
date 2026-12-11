@@ -1,6 +1,6 @@
 # Localising the Help prose
 
-The Help pages are 32 documents of Markdown generated in `src/content/help.ts`. Every number in them
+The Help pages are 41 documents of Markdown generated in `src/content/help.ts`. Every number in them
 is computed from the live simulation, which is the reason they stay correct when balance moves — and
 the reason they cannot simply be pasted into a translation file.
 

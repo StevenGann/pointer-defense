@@ -1,6 +1,6 @@
 # Global Upgrades list does not scroll its rows
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `2da1653`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 The Global Upgrades dialog scrolls its stripes but not its contents. `computeUpgradesLayout` builds
 each row's hit rect and icon as

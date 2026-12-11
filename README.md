@@ -13,8 +13,8 @@ You have 20 integrity; every enemy that leaks off the right edge costs some. At 
 
 You are not just building — you are also shooting. Click enemies to deal damage directly. Every kill
 pays salvage, the currency for towers, upgrades and pointer upgrades, and a kill pays more when you
-land the finishing blow yourself (1.5x). Aim for an enemy's **weak spot**, the small notch on its
-leading edge, for double damage and a growing combo multiplier.
+land the finishing blow yourself (1.5x). Aim for an enemy's **weak spot** — the leading edge of its
+heading — for double damage and a growing combo multiplier.
 
 Between waves, spend your salvage. Desktop ads appear during waves and offer free salvage, a
 free tower, or a buff — but they expire if you ignore them. Clearing waves builds lifetime salvage;
@@ -27,7 +27,7 @@ into every future run.
 | --- | --- |
 | Mouse | Click to place towers and shoot enemies; right-click cancels a selection |
 | Auto checkbox | Start the next wave 1.5 s after the board clears (holds while a tower repairs) |
-| `1`–`9` | Select the nine tower kinds, in palette order (also works during a wave) |
+| `1`–`9` | Select a tower kind, in palette order (also works during a wave) |
 | `Esc` | Clear the current selection and close any open menu; from a run it returns to the main menu |
 | `Enter` | On the main menu: Continue the saved run (primary when one exists), else Play |
 | `P`, `E`, `D`, `L` | On the main menu: Play, open the Editor, start the Daily, or Load code |
@@ -38,9 +38,9 @@ into every future run.
 | `Space` | Cycle the simulation speed |
 
 Towers unlock as the run progresses, so the palette starts small. Gun and Wall are available from the
-start; Cannon unlocks at wave 4, Frost at 6, Beacon at 8, Laser at 11, Taser at 14, Repair at 18 and
-Cursor at 24. A locked tower stays visible in the palette, greyed out, and its tooltip (or a keypress
-on its number) tells you which wave it arrives in.
+start; Cannon unlocks at wave 4, AA at 5, Frost at 6, Beacon at 8, Laser at 11, Taser at 14, Repair at
+18 and Cursor at 24. A locked tower stays visible in the palette, greyed out, and its tooltip (or a
+keypress on its number) tells you which wave it arrives in.
 
 The map editor keeps your work: it auto-saves the drawing as a draft that survives a reload, and its
 **Save** / **Open…** toolbar buttons keep a small local library of up to 50 maps to reuse and re-edit.

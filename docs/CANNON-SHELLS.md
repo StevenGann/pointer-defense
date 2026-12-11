@@ -1,11 +1,11 @@
 # Cannon shells
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `4bf096f`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 The Cannon is the last tower that deals damage with nothing on screen: it picks a target, calls
 `fireSplash` at fire time, and a burst of damage simply appears. The AA's Flak branch already does the
 honest version — a shell leaves the muzzle, leads the target, flies, and bursts where it lands
-(`fireFlakShell` / `burstShell`, `src/core/state.ts:3802-3912`). The Cannon should use the same
+(`fireFlakShell` / `burstShell`, `src/core/state.ts:4227` / `4353`). The Cannon should use the same
 machinery rather than a second one.
 
 This is a real projectile, not a cosmetic trail: damage lands when the shell lands. A shell that
@@ -13,9 +13,10 @@ applies damage instantly and then animates would show enemies dying before the s
 
 ## 1. Firing
 
-- `CANNON_SHELL_SPEED = 14` tiles per second, added to `src/core/projectiles.ts` beside `SHELL_SPEED`.
-  At the Cannon's 3.0-tile range the flight is about 0.21 s (13 ticks); at the Mortar's longer range
-  it is proportionally longer, which is the point of a slow, heavy gun.
+- `CANNON_SHELL_SPEED = 8` tiles per second, added to `src/core/projectiles.ts` beside `SHELL_SPEED`
+  (first shipped at 14, later retuned to 8 — see `docs/TOWER-REVIEW.md`). At the Cannon's 3.0-tile
+  range the flight is about 0.38 s (23 ticks); at the Mortar's longer range it is proportionally
+  longer, which is the point of a slow, heavy gun.
 - `fireCannonShell` mirrors `fireFlakShell`: start at the tower centre, compute `flightTicks` from the
   distance, lead the target by its velocity over that flight, and push a `shell` projectile carrying
   the Cannon's damage and the firing tower's id.

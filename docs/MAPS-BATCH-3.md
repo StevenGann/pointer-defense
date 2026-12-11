@@ -1,6 +1,6 @@
 # Stock maps, batch 3
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `e7134d2`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 Seven new maps, ten to seventeen. Every geometry below was measured against the shipped
 `validateLevel`, the real `buildField`, and `canPlace` on a real run state — the numbers are what the
@@ -10,21 +10,22 @@ game produced, not what the sketch intended.
 
 | id | name | buildable | route | tiles next to the route | walls |
 |---|---|--:|--:|--:|--:|
-| `comb` | The Comb | 168 | 70 | 72 | 72 |
-| `shelves` | The Shelves | 155 | 73 | 46 | 85 |
-| `pinwheel` | The Pinwheel | 198 | 30 | 94 | 47 (42 unique) |
-| `twin-halls` | Twin Halls | 206 | 28 | 126 | 34 |
-| `ziggurat` | The Ziggurat | 174 | 30 | 29 | 66 |
-| `gauntlet` | The Gauntlet | 196 | 30 | 87 | 44 |
-| `quarry` | The Quarry | 128 | 30 | 87 | 112 |
+| `comb` | The Comb | 168 | 71 | 72 | 72 |
+| `shelves` | The Shelves | 155 | 74 | 46 | 85 |
+| `pinwheel` | The Pinwheel | 198 | 31 | 94 | 47 (42 unique) |
+| `twin-halls` | Twin Halls | 206 | 29 | 126 | 34 |
+| `ziggurat` | The Ziggurat | 174 | 31 | 29 | 66 |
+| `gauntlet` | The Gauntlet | 196 | 31 | 87 | 44 |
+| `quarry` | The Quarry | 128 | 31 | 87 | 112 |
 
-Two long serpentines (70 and 73 tiles), four in the high twenties or thirty, and one dense brawl map.
+Two long serpentines (71 and 74 tiles), four in the high twenties or thirty, and one dense brawl map.
 Buildable tiles run from 128 to 206, all seven pass `validateLevel`, and every one has a proven
 `canPlace` — the map is playable, not merely legal.
 
-The `route` column is the drawn route length under weighted pathing (docs/WEIGHTED-PATHING.md): the
-Pinwheel's route grew from 28 to 30 edges when the field began pushing creeps one tile off the inside
-of its L-blocks.
+The `route` column is the drawn route length under weighted pathing (docs/WEIGHTED-PATHING.md),
+counted in tiles (the same figure `scripts/maps-check.mjs` reports and the HUD shows): the Pinwheel's
+route grew from 29 to 31 tiles when the field began pushing creeps one tile off the inside of its
+L-blocks.
 
 None uses authored routes and none uses toggles: these are terrain maps, and the player's own walls
 do the mazing on top.

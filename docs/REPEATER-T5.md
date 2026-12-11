@@ -25,7 +25,7 @@ branch promises ("fires twice as fast") and leaves the existing tiers untouched:
 | 5 | 0.125 | 0.0625 s | 16 |
 
 Multipliers at or above 1 keep the existing linear rule, so Cannon's Mortar (1.33) and AA's Flak
-(0.9/0.55) behave exactly as they do now.
+(1.2) behave exactly as they do now.
 
 ## Guards
 

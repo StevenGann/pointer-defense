@@ -37,7 +37,8 @@ spent on gun. Gun's dominance below is not a bot that never tried anything else.
 | taser | 15 | 2.6% |
 | beacon | 14 | 2.4% |
 
-Walls are built by the maze plan and are not counted in `towerMix`.
+Walls are built by the maze plan and are counted in `towerMix` — the simulator tallies every placed
+tower, walls included (`src/sim/run.ts`).
 
 ## Cross-cutting findings
 
@@ -135,8 +136,8 @@ does not collapse against armoured waves (50.5 at tier 20, against the gun's 19.
 is the price. Cheapest opening tower per salvage (107 per 1,000 at tier 1).
 
 - **Chain (A):** 3 targets at 60%, nothing to single-target DPS. Fine as a clump answer.
-- **Shielded (B):** ×2.5 at tier 3 rising to ×7 at tier 15+, and **nothing at all against anything
-  else**. Against a wave without shielded enemies it is a wasted branch.
+- **Shielded (B):** ×2.5 at tier 3 rising to ×7 at tier 9 (branch depth caps at strength 4), plus
+  **+25% against everything else**. It stays the shielded counter but is never a dead pick.
 
 **Verdict:** strong identity, one bad branch. Proposal: **Taser B gets +25% against all targets on
 top of its shielded multiplier.** It stays the shielded counter but is never a dead pick.
@@ -158,12 +159,14 @@ between "stop them" and "kill them".
 ### Laser — 3.2%, and the best late tower
 
 Role: piercing line damage. Nominal 196 per 1,000 at tier 1, and still 7.0 at tier 20 with Focus —
-the only tower whose late-game value beats gun per salvage. Pierce 8 means one shot can cross a
-whole lane.
+the only tower whose late-game value beats gun per salvage. The beam is an uncapped line, so one shot
+can cross a whole lane.
 
-- **Focus (A):** ×1.5 damage and pierce 8. 187.8 DPS at tier 20, 170.3 against the Dreadnought.
-- **Split (B):** 3 beams at ×0.6. Better nominal early (30.9 vs 25.8 at tier 3) but armour destroys
-  it: at tier 5 it deals 3.8 DPS to armour 8 against Focus's 24.4. Small hits, flat reduction.
+- **Focus (A):** ×1.5 damage on the same uncapped beam line. 187.8 DPS at tier 20, 170.3 against the
+  Dreadnought.
+- **Split (B):** 3 beams at ×⅓ each (`beamDamage: 1/3`). Better nominal early (30.9 vs 25.8 at tier 3)
+  but armour destroys it: at tier 5 it deals 3.8 DPS to armour 8 against Focus's 24.4. Small hits,
+  flat reduction — the armour-pierce fix (proposal 5) addresses exactly this.
 
 **Verdict:** Focus is the correct late pick and Split is a trap past tier 5. Proposal: **leave Split
 as the early-game option but give its beams armour pierce of 4**, so it degrades gracefully instead
@@ -173,7 +176,7 @@ of falling off a cliff.
 
 Role: the flyer answer. Cheap (40), ×2 against flyers, useless against ground.
 
-- **Flak (A):** splash 1.2 tiles, but damage drops (4.4 at tier 3 against base 6.4) — the interval
+- **Flak (A):** splash 1.6 tiles, but damage drops (4.4 at tier 3 against base 6.4) — the interval
   penalty is larger than the damage add.
 - **Missile (B):** four homing missiles, no stat change, slightly lower single-target DPS.
 
@@ -224,11 +227,11 @@ Ordered by confidence. Each is a single constant or term.
 | 1 | Frost A: slowFactor 0.4 → 0.2, slowTicks 2.5 s → 4.0 s | **Applied** |
 | 2 | Beacon: aura +3%/tier (0.6 → 1.17 at T20) | **Applied** |
 | 3 | Repair: T2 3 HP/s, T3 4 HP/s, radius 5.0 / 5.5 | **Applied** |
-| 4 | Taser B: +25% vs all, ×7 vs shielded retained | Low risk, fixes a dead branch |
-| 5 | Laser B: beams get armour pierce 4 | Low risk, removes a cliff |
-| 6 | AA Flak: interval multiplier 1.64 → 1.2 | Low risk, restores DPS |
-| 7 | Gun A (Marksman): ignores armour | Medium — changes gun's identity |
-| 8 | Cannon: damage ladder ×1.12/tier | Medium — needs a mix re-run |
+| 4 | Taser B: +25% vs all, ×7 vs shielded retained | **Applied** — `alwaysDamageMul: 1.25` |
+| 5 | Laser B: beams get armour pierce 4 | **Applied** — `armourPierce: 4` |
+| 6 | AA Flak: interval multiplier 1.64 → 1.2 | **Applied** — `intervalMul: 1.2` |
+| 7 | Gun A (Marksman): ignores armour | **Applied** — `ignoresArmour: true` |
+| 8 | Cannon: damage ladder ×1.12/tier | **Applied** — `DAMAGE_LADDER_BY_KIND.cannon = 1.12` |
 | 9 | Global: armour floor `max(dmg × 0.15, dmg − armour)` | High impact — full re-baseline |
 | 10 | Global: damage ladder 1.09 → 1.12, or cost ladder 1.18 → 1.15 | Structural, decide later |
 

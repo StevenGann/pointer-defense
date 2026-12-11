@@ -1,7 +1,6 @@
 # Four more stock maps
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21. Drafted against the maps shipped in
-`src/core/levels.ts` at `4b42644`.
+Status: shipped. Owner: Guppy. Written 2026-11-21. Drafted against the maps shipped in `src/core/levels.ts`.
 
 The gallery now has a card for every entry in `LEVELS`, and six maps is thin for a selection screen:
 four of the six are corridor-shaped, and none of them is a chokepoint, an enclosure, or a map with more

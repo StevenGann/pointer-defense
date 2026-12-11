@@ -1,6 +1,6 @@
 # Tower licences — prestige unlocks
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21. Queue position 2.
+Status: shipped. Owner: Guppy. Written 2026-11-21. Queue position 2.
 
 Towers unlock with the wave, inside a run: Gun and Wall from the start, Cannon at wave 4, AA at 5,
 Frost at 6, Beacon at 8, Laser at 11, Taser at 14, Repair at 18, Cursor at 24. A player who wants a
@@ -81,7 +81,6 @@ The live check is one line in `src/core/state.ts`:
 ```ts
 export function towerUnlocked(s: RunState, kind: TowerKind): boolean {
   return (
-    s.treeEffects.unlockAllTowers ||
     s.treeEffects.unlockedTowers.includes(kind) ||
     isTowerUnlocked(kind, s.wave)
   );

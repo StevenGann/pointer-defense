@@ -1,12 +1,12 @@
 # Restore dialog: text from one tab survives on another
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `68036be`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 Reproduced in a real browser against the deployed build.
 
 ## 1. The leak
 
 `drawRestoreTab` writes three dedicated `Text` objects — `payoutText`, `restartText`,
-`progressText` (`src/view/restore.ts:347-349`, assigned at 471-484). Nothing ever blanks them when
+`progressText` (`src/view/restore.ts:385-387`, assigned at 397-402). Nothing ever blanks them when
 another tab is drawn, so on the **Specs** tab the Restore Point copy is still on screen:
 
 - "Windows could not run in 0" drawn across the list's column header row
@@ -25,8 +25,9 @@ The Specs list itself is behind them and reads as garbage. The same three string
 
 ## 3. Two smaller faults found in the same view
 
-- **The steppers never draw at zero.** `row.stepper` is `null` unless the row can go up *or* down
-  (`src/view/restore.ts:186`), so a fresh profile shows a bare number with no way to change it: the
+- **The steppers never draw at zero.** `row.stepper` was `null` unless the row could go up *or* down
+  (`src/view/restore.ts:224` now builds one for every row), so a fresh profile showed a bare number
+  with no way to change it: the
   Specs tab looks like a read-only list. Build the stepper for every row and draw the minus/plus as
   disabled (`PAL.shadow` arrows, sunken off-face) when that direction is unavailable.
 - **The level number is half a character off.** `levelText.anchor.set(0.5, 0.5)` is applied, the

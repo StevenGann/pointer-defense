@@ -1,6 +1,6 @@
 # A UI scale setting, so text and cursors are readable on large screens
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `3e52a63`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 Reported: "Text is way too small on high resolution screens. We need a setting to change text scale."
 and, immediately after, "Cursors are also too small on large monitors."
 

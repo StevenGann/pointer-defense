@@ -1,6 +1,6 @@
 # Ground pathing tie-break
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `51ac996`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 Supersedes §5's recommendation in `docs/PATHING-REVIEW.md`, which picked tile parity alone.
 
 `stepToward` keeps the first neighbour that ties for the shortest step, and the scan order is up, left,

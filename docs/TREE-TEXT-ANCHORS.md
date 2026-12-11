@@ -1,6 +1,6 @@
 # Tree tab: two rows are indented like tier headers
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `73a3998`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 Reported from a screenshot: "System Properties is still a little wonky."
 
 ## What is on screen

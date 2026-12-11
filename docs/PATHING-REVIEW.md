@@ -5,6 +5,11 @@ Analysis of the free-pathing distance field in `src/core/pathfield.ts` and its c
 against the unmodified source (`node scripts/_bias-measure.mjs`, `node scripts/_bias-variants.mjs`);
 those files are not committed.
 
+> **Superseded.** This review predates `docs/WEIGHTED-PATHING.md` and `docs/PATHING-TIEBREAK.md`. The
+> ground field is now a weighted Dijkstra (not BFS), and `stepToward` breaks ties by momentum then tile
+> parity, not by the first-neighbour `DIRS` order described in §1 and §2 below — which are the
+> pre-change field and the rationale for the fix that shipped (Fix 2 + Fix 3 combined).
+
 Board geometry: `COLS = 20`, `ROWS = 12`, row-major, tile `(col,row)` centre at `(col+0.5,row+0.5)`
 (`src/core/grid.ts:10-11,20-23,41-43`).
 
@@ -252,10 +257,10 @@ tied directions rather than the whole `DIRS` array (the naive version measures 5
 ## 6. What must be re-baselined if Fix 3 lands
 
 - **The non-flyer regression hash.** `scripts/smoke.mjs:534-554` hashes a 2400-tick open-field
-  fixture and asserts `ef768fdff0d07c96d27a99421dee2f0675f03271`. That fixture's ground field has
+  fixture and asserts `380abc42d01f9ae7bba100e1f90b7b8ba741909e`. That fixture's ground field has
   **10 downhill ties**, so any tie-break change alters enemy positions and therefore the hash. Must be
   recomputed and re-committed.
-- **The no-route levels wave hash.** `scripts/smoke.mjs:658-682` asserts `83ea51ae` for
+- **The no-route levels wave hash.** `scripts/smoke.mjs:658-682` asserts `5612bcc6` for
   corridor/dumbbell/open-field/turnstile. Those four fields have **21 / 5 / 7 / 6** downhill ties, so
   the hash must be re-baselined.
 - **Saved runs mid-flight.** `src/core/runsave.ts` serialises each enemy's committed

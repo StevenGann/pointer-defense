@@ -1,13 +1,13 @@
 # Losing returns to the main menu
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `7d973a9`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 The Game Over dialog has one button, it reads **Restart**, and it calls `ctx.restart()`, which runs
 `state = createRunState(profile)` — a fresh run on the default level. So losing the Trident puts you on
 the Corridor, having never chosen it. The app already has the right exit: `exitRun()`
-(`src/main.ts:1130`), which returns to the main menu (or to the editor for a Test run), refreshes the
+(`src/main.ts:1321`), which returns to the main menu (or to the editor for a Test run), refreshes the
 menu's Continue state, and closes the run modals. It is safe from a loss: `maybeSaveRun` refuses to
-save a halted run (`main.ts:656`), so no dead save is left behind.
+save a halted run (`main.ts:759`), so no dead save is left behind.
 
 ## 1. The button
 

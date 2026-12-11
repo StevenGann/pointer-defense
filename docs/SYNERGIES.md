@@ -1,6 +1,6 @@
 # Tower Synergies
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-20.
+Status: shipped. Owner: Guppy. Written 2026-11-20.
 
 Two towers of the right kinds standing next to each other should do something together, and the
 board should say so without a tooltip: a translucent line joins the pair, coloured by what the pair
@@ -67,8 +67,8 @@ it deals.
 
 The payoff is already in the two branches, and it is a matter of coverage rather than arithmetic.
 
-- **Flak covers ground.** A Flak shell flies to the target's predicted position and bursts there
-  with 1.2 tiles of splash, full damage to flyers and half to ground. It is the only AA shot that
+- **Flak covers an area.** A Flak shell flies to the target's predicted position and bursts there
+  with 1.6 tiles of splash, damaging flyers only. It is the only AA shot that
   can hit more than the thing it was aimed at.
 - **Missiles cover distance.** A salvo launches four homing missiles that live for 2 s, accelerate
   to 9 tiles/s, and retarget the nearest flyer within 6 tiles *of the missile*, not of the tower.
@@ -88,7 +88,7 @@ delay the missile half of the pair can least afford. The hold rules are written 
 in mind.
 
 Why holding instead of a shared clock: a shared clock hands every member the fastest member's rate,
-so a Flak tower beside a plain AA would fire 3.5× as often as it is allowed to — not a synergy, a
+so a Flak tower beside a plain AA would fire 1.8× as often as it is allowed to — not a synergy, a
 stealth buff to the branch that deliberately trades rate for punch. Holding costs a follower at most
 one leader cycle and never grants anyone a faster weapon. It also means a synergy **never rewrites a
 cooldown**, so it cannot be used to pull a shot forward by rebuilding a tower.
@@ -105,7 +105,7 @@ Tuning constants, all in `src/core/synergy.ts`:
 - `AA_HOLD_CAP = 66` ticks — the backstop: longest a follower may hold, ever
 
 Reference numbers today: plain AA is 2.6 damage, 33-tick interval (0.55 s), 3.4 range, 40 salvage,
-×2 against flyers — 5.2 per shot, about 9.4 DPS. At tier 20, Flak (branch A) is 117 ticks at 14.8
+×2 against flyers — 5.2 per shot, about 9.4 DPS. At tier 20, Flak (branch A) is 59 ticks at 14.8
 damage and Missile (branch B) is 33 ticks at 11.8.
 
 ## 4. Simulation contract
@@ -258,8 +258,8 @@ This synergy does not raise DPS, and it should not be sold as if it does. Two pl
 alignment once — after that they share a 33-tick clock and lose nothing — so the pair is exactly as
 strong as two unpaired towers that happen to be in step.
 
-The case with a real cost is a Flak follower: 117 ticks against a 33-tick leader, so it can wait up
-to 33 ticks per cycle, which is up to 28% of that tower's rate. The missile half of the pair is not
+The case with a real cost is a Flak follower: 59 ticks against a 33-tick leader, so it can wait up
+to 33 ticks per cycle, which is up to 56% of that tower's rate. The missile half of the pair is not
 exposed to this: a Missile AA is 33 ticks, so it leads any Flak beside it and ties with a plain AA,
 where the north/west rule decides — its reach is only ever delayed when it is the south/east tower of
 an equal-rate pair, which is the cheapest possible wait. That is the price of the rhythm and

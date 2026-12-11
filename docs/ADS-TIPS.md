@@ -1,6 +1,6 @@
 # Ad tips
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-20. Queue position 2.
+Status: shipped. Owner: Guppy. Written 2026-11-20. Queue position 2.
 
 The desktop ads are the closest thing this game has to a quiet moment: a fake Windows dialog appears
 over the board, the player has eight seconds to close it and collect a small bonus. Right now the
@@ -26,7 +26,7 @@ Put a real, true tip under the offer. Same dialog, same clock, no new UI.
 
 ### 2.1 The dialog grows one block
 
-The ad becomes **220×92**: title bar 22, the existing reward line, a 1 px separator, then the tip in
+The ad becomes **220×98**: title bar 22, the existing reward line, a 1 px separator, then the tip in
 11 px at up to three wrapped lines. The extra block is always present, so the dialog does not resize
 per kind and the placement logic keeps one rect.
 
@@ -90,7 +90,7 @@ tip that cannot be verified does not ship.
 
 ## 4. What proves it works
 
-1. Layout: the ad is 220×92, the reward line does not move, and the close box still hits.
+1. Layout: the ad is 220×98, the reward line does not move, and the close box still hits.
 2. Fit: `en`, `es`, `fr`, `ru`, `uk`, `zh-Hans` and `he` each wrap their tips inside three lines at
    11 px, measured with `textWidth`, for every pool entry.
 3. Blue Screen draws the block empty and remains the only kind without a tip.

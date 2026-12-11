@@ -1,6 +1,6 @@
 # Cursors go home at the start of a wave
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `c17e175`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 `wanderCursor` refuses a step that `cursorStepOk` rejects — it flips the angle and leaves the cursor
 where it is. Next tick it draws a new angle from its own seeded stream and tries again. In the corner

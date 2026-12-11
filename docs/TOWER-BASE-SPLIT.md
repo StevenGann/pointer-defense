@@ -1,6 +1,6 @@
 # Shots between the tower base and its barrel
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `e712adc`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 Reported: "shooting lines should be below turrets but above tower bases."
 
 ## Why it reads wrong now

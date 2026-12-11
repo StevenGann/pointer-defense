@@ -1,10 +1,10 @@
 # Simulation — a tuning instrument
 
-Status: spec, not built. Owner: Guppy. Written 2026-12-07.
+Status: shipped. Owner: Guppy. Written 2026-12-07.
 
-Pointer Defense already has a headless harness: `scripts/balance.mjs`, 1,556 lines, importing
-`src/core` directly and playing a whole run with no rendering. It is a *regression floor* — one
-scripted, competent-not-expert player on three authored maps, printing numbers so a change can be
+Pointer Defense already has a headless harness: `scripts/balance.mjs`, importing `src/core` directly
+and playing a whole run with no rendering. It is a *regression floor* — one scripted,
+competent-not-expert player across all seventeen authored maps, printing numbers so a change can be
 compared against the last one.
 
 This document describes a different instrument: a batch simulator that runs thousands of seeded runs
@@ -38,13 +38,11 @@ Three pieces, each runnable alone:
    report with inline SVG: survival curve, death-wave histogram, leak timing by enemy kind, and a
    per-policy box plot of waves reached.
 
-A fourth script, `scripts/tune.mjs`, drives the optimizer over the same runner (see Tuning).
-
 ## Maps
 
-The three authored levels (`LEVELS`) stay the reference set, and every comparison runs them first so
-the simulator and the harness never disagree about the default case. Beyond them, maps are generated
-from a seed:
+The seventeen authored levels (`LEVELS`) stay the reference set, and every comparison runs them first
+so the simulator and the harness never disagree about the default case. Beyond them, maps are
+generated from a seed:
 
 - Grid is the existing `COLS × ROWS`. Spawn and exit are placed on different edges, at least four
   tiles apart along the perimeter.
@@ -59,10 +57,10 @@ from a seed:
   - the spawn tile or the exit tile has exactly one walkable neighbour (a chokepoint nobody can
     build around).
 
-The corpus is **fixed and named**: 256 maps, seeds 1–256, generated once and committed as a seed
-list (`src/sim/maps.json`). Balance comparisons run the same 256 maps before and after a change. A
-random map per run would confound the measurement: you could never tell whether a shift came from the
-change or from the maps.
+The corpus is **fixed and named**: 256 maps, seeds 1–256, generated deterministically on the fly by
+`generateCorpus` (`src/sim/maps.ts`) rather than committed to disk. Balance comparisons run the same
+256 maps before and after a change. A random map per run would confound the measurement: you could
+never tell whether a shift came from the change or from the maps.
 
 ## Policies
 
@@ -130,7 +128,7 @@ each simulated wave costs about **0.09 s**, so a run that reaches the hundred-wa
 eleven minutes on twenty workers — and the 3,840-run sweep about 10.5 CPU-hours, roughly half an hour
 at that width. The runner prints runs per minute so the estimate stays honest as the game grows.
 
-`--maps authored` runs only the three real levels; `--maps 1-16` runs a subset.
+`--maps authored` runs all seventeen real levels; `--maps 1-16` runs a subset.
 
 ## Tuning
 

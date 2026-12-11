@@ -1,6 +1,6 @@
 # Tooltips on the Restore tree
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-22 against `main` at `a802242`.
+Status: shipped. Owner: Guppy. Written 2026-11-22.
 Reported: "Prestige upgrades need tool tips explaining what they do."
 
 ## What exists

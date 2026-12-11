@@ -21,7 +21,7 @@ loved. Only the top band changes, and it stops being a band: the multiplier ramp
 | 25 | 3x | 3x | 21 | 21 |
 | 50 | 3x | 3x | 33 | 33 |
 | 60 | 4x | 2.71x | 40 | ~27 |
-| 75 | 4x | 2.29x | 49 | ~33 |
+| 75 | 4x | 2.29x | 48 | 28 |
 | 85 | 4x | 2x | 56 | 28 |
 | 100 | 4x | 2x | 56 | 28 |
 

@@ -1,6 +1,6 @@
 # Detail pane: branch on its own line, no tier cap
 
-Status: spec, not built. Owner: Guppy. Written 2026-11-21 against `main` at `d49fcef`.
+Status: shipped. Owner: Guppy. Written 2026-11-21.
 
 Two defects in the selected-tower pane on the right (`src/view/hud.ts`, `TowerDetailLayout`):
 
