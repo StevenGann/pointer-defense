@@ -137,6 +137,7 @@ import {
   type Tower,
   type TowerKind,
 } from './towers.ts';
+import { recordNow, type LogInput } from './gamelog.ts';
 import {
   canAfford,
   createEconomy,
@@ -1136,6 +1137,32 @@ export function selectPlacedTower(s: RunState, tower: Tower): void {
   s.selected = null;
 }
 
+/**
+ * Write one gameplay-log entry with the run context attached. A debugging aid: it never touches the
+ * simulation (no RNG, no state), and it is a no-op until main.ts attaches a recorder.
+ */
+function logAction(s: RunState, input: Omit<LogInput, 'tick' | 'clock' | 'wave' | 'phase' | 'salvage' | 'integrity' | 'enemies' | 'towers' | 'stats'> & { tower?: Tower }): void {
+  const { tower, ...rest } = input;
+  recordNow({
+    tick: s.tick,
+    clock: s.clock,
+    wave: s.wave,
+    phase: s.phase,
+    salvage: Math.round(s.economy.salvage),
+    integrity: s.integrity,
+    enemies: s.enemies.length,
+    towers: s.towers.length,
+    ...rest,
+    ...(tower ? { kind: tower.kind, col: tower.col, row: tower.row, tier: tower.tier, branch: tower.branch, stats: logStats(tower) } : {}),
+  });
+}
+
+/** The live combat numbers of a tower, for the log. */
+function logStats(tower: Tower) {
+  const st = effectiveStats(tower);
+  return { range: st.range, damage: st.damage, interval: st.fireInterval, splash: st.splash };
+}
+
 export function placeTower(s: RunState, kind: TowerKind, col: number, row: number): boolean {
   if (!canPlace(s, kind, col, row)) return false;
   const cost = towerCost(s, kind);
@@ -1166,6 +1193,7 @@ export function placeTower(s: RunState, kind: TowerKind, col: number, row: numbe
   rebuildField(s);
   recomputeAuras(s.towers, s.clock);
   s.placedFirstTower = true;
+  logAction(s, { type: 'build', tower, cost });
   return true;
 }
 
@@ -1348,6 +1376,7 @@ export function upgradeTower(s: RunState, col: number, row: number): boolean {
   s.synergyRev++;
   refreshTowerHp(t);
   recomputeAuras(s.towers, s.clock);
+  logAction(s, { type: 'upgrade', tower: t, cost });
   return true;
 }
 
@@ -1435,6 +1464,7 @@ export function chooseBranch(s: RunState, col: number, row: number, branch: Bran
   refreshTowerHp(t);
   rebuildField(s); // a Mesh branch starts blocking flyers
   recomputeAuras(s.towers, s.clock);
+  logAction(s, { type: 'branch', tower: t, cost });
   return true;
 }
 
@@ -1458,6 +1488,7 @@ export function sellTower(s: RunState, col: number, row: number): boolean {
   if (s.selectedTowerId === t.id) s.selectedTowerId = null;
   rebuildField(s);
   recomputeAuras(s.towers, s.clock);
+  logAction(s, { type: 'sell', tower: t, cost: -refund });
   return true;
 }
 
@@ -1632,6 +1663,7 @@ export function startWave(s: RunState): boolean {
     t.cursorY = home.y;
   }
   s.events.push({ type: 'waveStarted', wave: s.wave });
+  logAction(s, { type: 'wave-start', note: s.modifiers.join(',') });
   const unlocked = TOWER_KINDS.filter((k) => isTowerUnlocked(k, s.wave) && !isTowerUnlocked(k, s.wave - 1));
   if (unlocked.length > 0) s.events.push({ type: 'towerUnlocked', kinds: unlocked });
   if (early) {
@@ -2569,6 +2601,7 @@ function wreckTower(s: RunState, e: Enemy, tower: Tower): void {
   rebuildField(s);
   recomputeAuras(s.towers, s.clock);
   s.events.push({ type: 'towerWrecked', x: tower.col + 0.5, y: tower.row + 0.5, towerId: tower.id });
+  logAction(s, { type: 'destroyed', tower, note: 'wrecked' });
 }
 
 /** Clamp a world coordinate to the board's interior, so a scatter never drives a flyer off-screen. */
@@ -2909,6 +2942,7 @@ function destroyWall(s: RunState, wall: Tower): void {
   rebuildField(s);
   recomputeAuras(s.towers, s.clock);
   s.events.push({ type: 'wallDestroyed', x: wall.col + 0.5, y: wall.row + 0.5 });
+  logAction(s, { type: 'destroyed', tower: wall, note: 'wall' });
 }
 
 /**
@@ -2931,6 +2965,7 @@ function damageTower(s: RunState, tower: Tower, amount: number): void {
     tower.hp = 0;
     recomputeAuras(s.towers, s.clock); // an offline beacon/repair stops buffing/healing immediately
     s.events.push({ type: 'towerOffline', x: tower.col + 0.5, y: tower.row + 0.5, towerId: tower.id });
+    logAction(s, { type: 'offline', tower, damage: dealt });
     s.towerOfflineThisWave = true;
     if (s.salvageHitZeroThisWave) s.shadowBroke = true;
   }
@@ -3008,6 +3043,7 @@ function leak(s: RunState, e: Enemy): void {
   }
   if (s.integrity < s.integrityLowWater) s.integrityLowWater = s.integrity;
   s.events.push({ type: 'leak', x: e.x, y: e.y });
+  logAction(s, { type: 'leak', note: e.kind, damage: ENEMY_STATS[e.kind].integrity });
   if (s.pointer.targetId === e.id) s.pointer.targetId = null;
   if (s.integrity === 0) {
     s.phase = 'halted';
@@ -4663,6 +4699,7 @@ function clearDue(s: RunState): void {
     earn(s.economy, bonus);
     if (hasUpgrade(s, 'compound-interest')) earn(s.economy, Math.floor(s.economy.salvage * COMPOUND_INTEREST_RATE));
     s.events.push({ type: 'waveCleared', wave: run.wave, bonus });
+    logAction(s, { type: 'wave-clear', bonus });
     const waveLeaks = s.leaksByWave.get(run.wave) ?? 0;
     if (waveLeaks === 0) {
       s.clearedFlawlessWave = true;

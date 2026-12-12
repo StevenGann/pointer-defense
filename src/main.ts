@@ -78,6 +78,7 @@ import { encodeLevel, decodeCode } from './core/codec.ts';
 import { nextQuality, qualityFrameMs, qualityPin, type QualityLevel } from './core/quality.ts';
 import { installDiagnosticsIfRequested } from './debug/diagnostics.ts';
 import { createPerfHud } from './debug/perfHud.ts';
+import { createRecorder, logFilename, parseLog, serializeLog, setActiveRecorder, toCsv, type Recorder } from './core/gamelog.ts';
 import {
   clearEditor,
   createEditor,
@@ -228,10 +229,103 @@ let layout: Layout = computeLayout(app.screen.width / effectiveScale(), app.scre
 // A run-in-progress save (docs/RUN-SAVE.md). `?nosave` disables saving entirely, for the tests and
 // for debugging, and then no save is read either so a stale Continue never appears.
 const nosave = new URLSearchParams(window.location.search).has('nosave');
+window.addEventListener('pagehide', () => flushGameLog(true));
 /** The restored run shown by the menu's Continue button, or null when there is nothing to resume. */
 let continueState: RunState | null = nosave ? null : loadRunSave(profile);
 const SAVE_INTERVAL_TICKS = 120; // one write per two seconds of run time
 let lastRunSaveClock = -1;
+
+// The gameplay log (docs/DEBUG-LOG.md). It records what the player built, upgraded, sold and lost,
+// so a real run can be read after the fact. It survives a reload through localStorage and is written
+// through the core, so a cost in the log is the cost that was actually charged.
+const GAMELOG_KEY = 'pd-gamelog-v1';
+const GAMELOG_FLUSH_MS = 3000;
+let gamelogDirtyAt = 0;
+function readLogStore(): string | null {
+  try {
+    return localStorage.getItem(GAMELOG_KEY);
+  } catch {
+    return null;
+  }
+}
+const recorder: Recorder = createRecorder(Date.now(), parseLog(readLogStore()) ?? undefined);
+setActiveRecorder(recorder);
+
+/** Persist the log, at most once per flush interval. Compact: the pretty form is for the download. */
+function flushGameLog(force = false): void {
+  if (!recorder.dirty) return;
+  const now = Date.now();
+  if (!force && now - gamelogDirtyAt < GAMELOG_FLUSH_MS) return;
+  gamelogDirtyAt = now;
+  recorder.drain();
+  try {
+    localStorage.setItem(GAMELOG_KEY, serializeLog(recorder.log, false));
+  } catch {
+    // A full quota must never take the game down; the in-memory log is still exportable.
+  }
+}
+
+/** Begin a log run record for a freshly created run. */
+function beginLogRun(s: RunState, origin: string): void {
+  recorder.beginRun(
+    {
+      levelId: s.levelId,
+      waveLimit: s.waveLimit,
+      dailyDate: s.daily?.date ?? null,
+      dailySeed: s.daily?.seed ?? null,
+      version: pkg.version,
+      origin,
+    },
+    Date.now(),
+    {
+      tick: s.tick,
+      clock: s.clock,
+      wave: s.wave,
+      phase: s.phase,
+      salvage: Math.round(s.economy.salvage),
+      integrity: s.integrity,
+      enemies: s.enemies.length,
+      towers: s.towers.length,
+    },
+  );
+}
+
+/**
+ * Save `text` as a file the player can keep.
+ *
+ * In the desktop build the preload bridge opens a save dialog and writes the file, so the player
+ * knows where it went; anywhere else (the web build, the editor in a browser) a blob download is the
+ * only option and is handled by the browser.
+ */
+async function saveTextFile(name: string, text: string, mime: string): Promise<void> {
+  const bridge = (window as unknown as { desktopBridge?: { saveText(n: string, t: string): Promise<string | null> } }).desktopBridge;
+  if (bridge !== undefined) {
+    let written: string | null = null;
+    try {
+      written = await bridge.saveText(name, text);
+    } catch {
+      written = null;
+    }
+    hud.showNotice(written === null ? t('menu.cheats.logSaveCancelled') : t('menu.cheats.logSavedTo', { path: written }), secondsToTicks(6));
+    return;
+  }
+  downloadText(name, text, mime);
+  hud.showNotice(t('menu.cheats.logSaved', { count: recorder.log.entries.length }), secondsToTicks(3));
+}
+
+/** The blob-download path: a file in the browser's default download directory. */
+function downloadText(name: string, text: string, mime: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Revoking immediately can cancel the download in some browsers; a minute is cheap insurance.
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 
 const shake = new CameraShake();
 shake.setEnabled(profile.shakeOn);
@@ -836,6 +930,7 @@ function doRestartWindows(): void {
   saveProfile(profile);
   clearRunSave();
   state = createRunState(profile);
+  beginLogRun(state, 'reboot');
   resetRunNotified();
   resetRunVisuals();
   resetSaveTrackers();
@@ -850,6 +945,7 @@ function doRestartWindows(): void {
 
 function doNewRun(): void {
   state = createRunState(profile);
+  beginLogRun(state, 'play');
   resetRunNotified();
   resetRunVisuals();
   resetSaveTrackers();
@@ -948,6 +1044,10 @@ function buildMenu(name: MenuName): OpenMenu {
         },
         { id: 'separator', label: '', separator: true },
         { id: 'debug-hud', label: t('menu.cheats.debugHud'), checked: profile.debugHud },
+        { id: 'separator', label: '', separator: true },
+        { id: 'export-log', label: t('menu.cheats.exportLog') },
+        { id: 'export-log-csv', label: t('menu.cheats.exportLogCsv') },
+        { id: 'clear-log', label: t('menu.cheats.clearLog') },
       ],
       submenuParentId: null,
     };
@@ -1069,6 +1169,24 @@ function menuAction(id: string): void {
       perfHud.setVisible(profile.debugHud);
       saveProfile(profile);
       break;
+    case 'export-log': {
+      void saveTextFile(logFilename(Date.now()), serializeLog(recorder.log), 'application/json');
+      break;
+    }
+    case 'export-log-csv': {
+      void saveTextFile(logFilename(Date.now(), 'csv'), toCsv(recorder.log), 'text/csv');
+      break;
+    }
+    case 'clear-log':
+      recorder.log.entries.length = 0;
+      recorder.log.runs.length = 0;
+      try {
+        localStorage.removeItem(GAMELOG_KEY);
+      } catch {
+        // Nothing to do: the in-memory log is cleared either way.
+      }
+      hud.showNotice(t('menu.cheats.logCleared'), secondsToTicks(2));
+      break;
     case 'god-mode':
       toggleGodMode(state);
       break;
@@ -1152,6 +1270,7 @@ function achievementMove(dx: number, dy: number): void {
 
 function startRun(level: Level, origin: 'play' | 'load' | 'editor'): void {
   state = createRunState(profile, level);
+  beginLogRun(state, origin);
   resetRunNotified();
   resetRunVisuals();
   resetSaveTrackers();
@@ -1301,6 +1420,7 @@ function startDaily(): void {
   if (!dailyAvailable(profile.daily, date)) return;
   const { seed, level } = dailyFor(date, profile);
   state = createRunState(profile, level, { waveLimit: DAILY_WAVES, daily: { date, seed }, seed });
+  beginLogRun(state, 'daily');
   resetRunNotified();
   resetRunVisuals();
   resetSaveTrackers();
@@ -1321,6 +1441,7 @@ function startContinue(): void {
   if (continueState === null) return;
   state = continueState;
   continueState = null;
+  beginLogRun(state, 'continue');
   resetRunNotified();
   resetRunVisuals();
   resetSaveTrackers();
@@ -2761,6 +2882,7 @@ app.ticker.add((ticker) => {
 
   cursor.position.set(mouse.hover.x, mouse.hover.y);
   perfHud.frame(performance.now() - jsStart, simMs, ticker.deltaMS);
+  flushGameLog();
 });
 
 /** True when the pointer is over the help window, which sits above the board and HUD. */

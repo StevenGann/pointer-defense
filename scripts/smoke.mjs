@@ -62,6 +62,7 @@ import { FLYER_OFF_KIND_DAMAGE,
   rebuildField,
   wreckMarkedTowerIds,
 } from '../src/core/state.ts';
+import { createRecorder, serializeLog, toCsv, parseLog, logFilename, CSV_COLUMNS, GAMELOG_LIMIT } from '../src/core/gamelog.ts';
 import { TOWER_STATS, TOWER_KINDS, TOWER_UNLOCK_WAVE, towerUnlockWave, isTowerUnlocked, effectiveStats, upgradeCost, createTower, sellValue, wallMaxHp, wallBlocksFlyers, isGateLocked, isToggleGate, isRepairing, isOffline, isEmpDisabled, isDown, hasBranches, recomputeAuras, repairCost, repairDurationTicks, TOGGLE_LOCK_TICKS, CURSOR_REPAIR_THRESHOLD, cursorRadius, cursorClickRate, cursorClickIntervalTicks, cursorClickDamageFactor, isFullyUpgraded, repairHealingCount, repairHealTargets, isMinesweeper, isMortar, MINE_INTERVAL_TICKS, MINE_ARM_TICKS, MINE_EXPIRE_TICKS, MINE_LIVE_CAP, MINE_DAMAGE, MINE_BLAST_RADIUS, CURSOR_CLICK_DAMAGE_FACTOR, repairHealRate, repairRadius, MAX_TIER, TIERS, kindMaxTier, COMBAT_KINDS, BRANCH_TIER, LASER_CHARGE_TICKS } from '../src/core/towers.ts';
 import { killReward, waveClearBonus } from '../src/core/economy.ts';
 import { AA_HOLD_CAP, AA_HOLD_WINDOW, AA_MIN_CLUSTER, buildSynergyLayout, leads, spotterGrant, SPOTTER_CAP, SYNERGIES, SYNERGY_HALO_CELLS, SYNERGY_HALO_AA_CELLS, synergyHaloCells, CHILL_SLOW_FACTOR, CHILL_SLOW_TICKS, SHATTER_BURST_DELAY_TICKS, SHATTER_BURST_SPLASH, SHATTER_BURST_DAMAGE_MULT, BUTTRESS_GROUP_CAP, isBulwark } from '../src/core/synergy.ts';
@@ -17032,6 +17033,43 @@ function rosterRun(mapId, clearedWaves, wave = clearedWaves) {
     threw = true;
   }
   check(threw, 'android: a manifest whose first activity is not .MainActivity is refused, not guessed');
+}
+
+
+// --- The gameplay log: the recorder, its cap, and the two export formats ------------------------
+{
+  const ctx = { tick: 0, clock: 0, wave: 0, phase: 'build', salvage: 100, integrity: 20, enemies: 0, towers: 0 };
+  const rec = createRecorder(1_000);
+  rec.beginRun({ levelId: 'corridor', waveLimit: 100, dailyDate: null, dailySeed: null, version: 'test', origin: 'play' }, 1_000, ctx);
+  check(rec.log.entries.length === 1 && rec.log.entries[0].type === 'run-start', 'the log opens with a run-start entry');
+  check(rec.log.entries[0].run === 1, 'the first run is numbered 1');
+
+  rec.record({ ...ctx, type: 'build', kind: 'cannon', col: 3, row: 4, tier: 1, branch: null, cost: 90, stats: { range: 3, damage: 5, interval: 96, splash: 1 } }, 2_500);
+  const built = rec.log.entries[1];
+  check(built.rt === 1500 && built.t === 2500, `a record carries wall time and run-relative time (${built.rt})`);
+  check(built.kind === 'cannon' && built.col === 3 && built.cost === 90, 'a build entry keeps its kind, tile and cost');
+
+  // A second run numbers its entries 2, so two runs in one log never collide.
+  rec.beginRun({ levelId: 'dumbbell', waveLimit: 100, dailyDate: null, dailySeed: null, version: 'test', origin: 'daily' }, 10_000, ctx);
+  check(rec.log.entries[rec.log.entries.length - 1].run === 2, 'a second run starts its own numbering');
+
+  // The cap drops the oldest entries rather than refusing new ones.
+  for (let i = 0; i < GAMELOG_LIMIT + 25; i++) rec.record({ ...ctx, type: 'leak' }, 20_000 + i);
+  check(rec.log.entries.length === GAMELOG_LIMIT, `the log caps at ${GAMELOG_LIMIT} entries (${rec.log.entries.length})`);
+  check(rec.log.entries[rec.log.entries.length - 1].t === 20_000 + GAMELOG_LIMIT + 24, 'the cap keeps the newest entries');
+
+  const json = serializeLog(rec.log);
+  const back = parseLog(json);
+  check(back !== null && back.entries.length === rec.log.entries.length, 'a serialized log parses back');
+  check(parseLog('not json') === null && parseLog(null) === null, 'a bad log parses to null, never throws');
+  check(parseLog(JSON.stringify({ v: 999, runs: [], entries: [] })) === null, 'an unknown log version is refused');
+
+  const csv = toCsv(rec.log);
+  const header = csv.split('\n')[0];
+  check(header === CSV_COLUMNS.join(','), 'the CSV header matches the declared columns');
+  check(header.includes('stats.range') && header.includes('bonus'), 'the CSV flattens tower stats into columns');
+  check(csv.split('\n').length === rec.log.entries.length + 2, 'the CSV has one row per entry plus the header');
+  check(logFilename(0, 'csv').endsWith('.csv') && logFilename(0).endsWith('.json'), 'the export filename carries the format');
 }
 
 console.log(failures === 0 ? '\nPASS' : `\nFAIL (${failures})`);

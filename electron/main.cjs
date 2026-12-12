@@ -8,7 +8,7 @@
 
 'use strict';
 
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -60,6 +60,39 @@ function initSteam() {
 }
 
 /** Forward an achievement unlock from the renderer to the Steam client, if one is live. */
+/**
+ * Save a text file the player asked for (Cheats -> Export game log). A blob download would work, but
+ * in a packaged app it lands in whichever folder the OS defaults to and the player has to find it;
+ * a save dialog puts the file where they say and hands back the path to confirm in a notice.
+ *
+ * Only a path the user picks in the dialog is ever written, and the suggested name is reduced to a
+ * basename so a name from the page cannot walk the filesystem.
+ */
+ipcMain.handle('desktop:save-text', async (event, name, text) => {
+  if (typeof name !== 'string' || typeof text !== 'string') return null;
+  try {
+    const safeName = path.basename(name).replace(/[^\w.-]+/g, '-');
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Save game log',
+      defaultPath: path.join(app.getPath('documents'), safeName),
+      filters: [
+        { name: 'JSON', extensions: ['json'] },
+        { name: 'CSV', extensions: ['csv'] },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    });
+    if (canceled || !filePath) return null;
+    fs.writeFileSync(filePath, text, 'utf8');
+    return filePath;
+  } catch (err) {
+    // A dialog that cannot open (no display) or a path that cannot be written must not take the
+    // game down: the caller falls back to telling the player the export failed.
+    console.log(`[log] save failed: ${err.message}`);
+    return null;
+  }
+});
+
 ipcMain.on('steam:activate-achievement', (_event, id) => {
   if (steam === null) return;
   if (typeof id !== 'string' || id.length === 0) return;

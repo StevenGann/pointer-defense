@@ -9,6 +9,13 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
+// The game asks for a save dialog and gets back the path it wrote, or null if the player cancelled.
+contextBridge.exposeInMainWorld('desktopBridge', {
+  saveText(name, text) {
+    return ipcRenderer.invoke('desktop:save-text', name, text);
+  },
+});
+
 contextBridge.exposeInMainWorld('steamBridge', {
   activateAchievement(id) {
     if (typeof id === 'string' && id.length > 0) {
