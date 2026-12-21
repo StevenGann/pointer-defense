@@ -243,6 +243,7 @@ export function lunaDisabledText(): number {
 
 /** The selection fill: Luna's accent blue, or the classic title navy elsewhere (docs/THEMES-3.md). */
 export function selColor(): number {
+  if (CHROME === 'box') return PAL.accent;
   if (CHROME === 'aero') return 0x2a90ff; // 7.css selected row (docs/THEMES-5.md)
   return CHROME === 'luna' ? PAL.accent : PAL.title;
 }

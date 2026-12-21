@@ -60,6 +60,10 @@ function darken8(color: number): number {
 
 /** The fill colour for a thumbnail cell: the floor colour, darkened 8 % for a no-build tile. */
 export function thumbBase(cell: ThumbCell): string {
+  if (SKIN.id === 'dos') {
+    if (cell === 'wall') return css(PAL.light);
+    if (cell === 'route' || cell === 'no-build') return css(PAL.dark);
+  }
   switch (cell) {
     case 'wall':
       return css(PAL.dark);
@@ -112,7 +116,7 @@ function rasterizeThumb(level: Level): Texture {
         ctx.fillStyle = thumbBase(cell);
         ctx.fillRect(c * THUMB_CELL, r * THUMB_CELL, THUMB_CELL, THUMB_CELL);
         if (cell === 'spawn' || cell === 'exit') {
-          ctx.fillStyle = css(cell === 'spawn' ? PAL.title : PAL.danger);
+          ctx.fillStyle = css(cell === 'spawn' ? (SKIN.id === 'dos' ? PAL.ok : PAL.title) : PAL.danger);
           ctx.fillRect(c * THUMB_CELL + 1, r * THUMB_CELL + 1, THUMB_CELL - 2, THUMB_CELL - 2);
         }
       }

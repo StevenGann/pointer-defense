@@ -71,18 +71,9 @@ export function classicBevel(g: Graphics, r: Rect, raised: boolean, face: number
   vline(g, x1 - 0.5, y0, y1, br[0]);
 }
 
-/** DOS: a fill plus a single 1 px line all the way round — light raised, dark sunken (docs/THEMES-2.md). */
-export function boxFrame(g: Graphics, r: Rect, raised: boolean, face: number): void {
-  g.rect(r.x, r.y, r.w, r.h).fill(face);
-  g.rect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1).stroke({ width: 1, color: raised ? PAL.light : PAL.dark });
-}
-
-/**
- * True when the active skin draws every control itself: the two painted styles and System 7. The
- * bevel and box styles still draw tabs, lists, check boxes and status bars from the code below.
- */
+/** Classic Windows alone uses the original bevel primitives. */
 function skinDrawn(): boolean {
-  return paintedChrome() || CHROME === 'rule';
+  return CHROME !== 'bevel';
 }
 
 /**
@@ -108,7 +99,7 @@ export function frame(g: Graphics, r: Rect, kind: FrameKind, face: number = PAL.
     return;
   }
   const raised = kind === 'raised';
-  if (CHROME === 'box') boxFrame(g, r, raised, face);
+  if (CHROME === 'box') SKIN.surface(g, r, raised ? 'raised' : 'sunken', raised && face === PAL.highlight ? 'hot' : 'normal');
   else classicBevel(g, r, raised, face);
 }
 
@@ -123,7 +114,7 @@ export function bevel(g: Graphics, r: Rect, raised: boolean, face: number = PAL.
     SKIN.surface(g, r, raised ? 'raised' : 'sunken');
     return;
   }
-  if (CHROME === 'box') boxFrame(g, r, raised, face);
+  if (CHROME === 'box') SKIN.surface(g, r, raised ? 'raised' : 'sunken', raised && face === PAL.highlight ? 'hot' : 'normal');
   else classicBevel(g, r, raised, face);
 }
 
@@ -295,35 +286,15 @@ export function computeWindowChromeGeom(rect: Rect): WindowChromeGeom {
   };
 }
 
-/** DOS title bar: no fill; a single PAL.light rule across the bottom of the bar (docs/THEMES-2.md). */
 export function drawBoxTitleBar(g: Graphics, title: Rect): void {
-  hline(g, title.x, title.x + title.w, title.y + title.h - 0.5, PAL.light);
+  SKIN.caption(g, title, '', true);
 }
 
-/** DOS control glyphs: `_`, `□`, `×` drawn with lines (docs/THEMES-2.md). */
-export function drawBoxControls(g: Graphics, title: Rect): void {
+export function drawBoxControls(g: Graphics, title: Rect, hover?: 'min' | 'max' | 'close' | 'help' | null, opts: WindowChromeOpts = {}): void {
   const c = computeTitleControls(title);
-  const boxes: [Rect | null, 'min' | 'max' | 'close'][] = [
-    [c.minimize, 'min'],
-    [c.maximize, 'max'],
-    [c.close, 'close'],
-  ];
-  for (const [r, kind] of boxes) {
-    if (!r) continue;
-    drawBoxGlyph(g, r, kind);
-  }
-}
-
-function drawBoxGlyph(g: Graphics, r: Rect, kind: 'min' | 'max' | 'close'): void {
-  const cx = r.x + Math.floor(r.w / 2);
-  const cy = r.y + Math.floor(r.h / 2);
-  if (kind === 'min') {
-    hline(g, cx - 2, cx + 3, cy + 0.5, PAL.text);
-  } else if (kind === 'max') {
-    g.rect(cx - 2, cy - 2, 5, 5).stroke({ width: 1, color: PAL.text });
-  } else {
-    g.moveTo(cx - 2, cy - 2).lineTo(cx + 2, cy + 2).stroke({ width: 1, color: PAL.text });
-    g.moveTo(cx + 2, cy - 2).lineTo(cx - 2, cy + 2).stroke({ width: 1, color: PAL.text });
+  const boxes = [[c.minimize, 'min', opts.minimize], [c.maximize, 'max', opts.maximize], [c.close, 'close', opts.close]] as const;
+  for (const [r, kind, enabled] of boxes) {
+    if (r) SKIN.captionButton(g, r, kind, enabled === false ? 'disabled' : hover === kind ? 'hot' : 'normal');
   }
 }
 
@@ -350,11 +321,11 @@ function drawBevelWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts):
 }
 
 /** DOS: a box frame, no title fill, the title on a light rule, three line glyphs (docs/THEMES-2.md). */
-function drawBoxWindowChrome(g: Graphics, rect: Rect): WindowChromeGeom {
-  boxFrame(g, rect, true, PAL.face);
+function drawBoxWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts): WindowChromeGeom {
+  SKIN.frame(g, rect, true);
   const geom = computeWindowChromeGeom(rect);
-  hline(g, geom.titleBar.x, geom.titleBar.x + geom.titleBar.w, geom.titleBar.y + geom.titleBar.h - 0.5, PAL.light);
-  drawBoxControls(g, geom.titleBar);
+  drawBoxTitleBar(g, geom.titleBar);
+  drawBoxControls(g, geom.titleBar, null, opts);
   return geom;
 }
 
@@ -363,7 +334,7 @@ function drawBoxWindowChrome(g: Graphics, rect: Rect): WindowChromeGeom {
  * is the caller's job (a `Graphics` cannot draw text); `titleX` / `titleY` give its anchor.
  */
 export function drawWindowChrome(g: Graphics, rect: Rect, opts: WindowChromeOpts = {}): WindowChromeGeom {
-  if (CHROME === 'box') return drawBoxWindowChrome(g, rect);
+  if (CHROME === 'box') return drawBoxWindowChrome(g, rect, opts);
   if (CHROME === 'rule') return drawSystem7WindowChrome(g, rect, opts);
   if (CHROME === 'luna') return drawLunaWindowChrome(g, rect, opts);
   if (CHROME === 'aero') return drawAeroWindowChrome(g, rect, opts);
@@ -450,7 +421,7 @@ export function drawScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbS
     drawAeroScrollbar(g, rect, thumbFrac, thumbStart, hovered);
     return;
   }
-  if (CHROME === 'box') drawBoxScrollbar(g, rect, thumbFrac, thumbStart);
+  if (CHROME === 'box') drawBoxScrollbar(g, rect, thumbFrac, thumbStart, hovered);
   else if (CHROME === 'rule') drawSystem7Scrollbar(g, rect, thumbFrac, thumbStart);
   else drawBevelScrollbar(g, rect, thumbFrac, thumbStart, hovered);
 }
@@ -468,11 +439,10 @@ function drawBevelScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbSta
   }
 }
 
-/** DOS: a 1 px PAL.light track and a solid PAL.light thumb, no bevel and no shadow (docs/THEMES-2.md). */
-function drawBoxScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number): void {
-  g.rect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1).stroke({ width: 1, color: PAL.light });
+function drawBoxScrollbar(g: Graphics, rect: Rect, thumbFrac: number, thumbStart: number, hovered: boolean): void {
+  SKIN.scrollTrack(g, rect);
   const thumb = computeScrollThumb(rect, 0, thumbFrac, 1, thumbStart, 1);
-  g.rect(thumb.x, thumb.y, thumb.w, thumb.h).fill(PAL.light);
+  SKIN.scrollThumb(g, thumb, hovered ? 'hot' : 'normal');
 }
 
 /** A checkbox for the active chrome style, shared by the HUD and Restore (docs/THEMES-2.md). */
@@ -493,11 +463,6 @@ export function drawCheckbox(g: Graphics, r: Rect, opts: { check?: boolean; fill
     return;
   }
 
-  if (CHROME === 'box') {
-    g.rect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1).stroke({ width: 1, color: PAL.light });
-    if (check || filled) g.rect(box.x + 3, box.y + 3, box.w - 6, box.h - 6).fill(PAL.highlight);
-    return;
-  }
   bevel(g, box, false, PAL.highlight);
   if (filled) {
     g.rect(box.x, box.y, box.w, box.h).fill(PAL.accent);

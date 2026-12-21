@@ -1,3 +1,4 @@
+import { dosTile } from './skins/dos.ts';
 import { AlphaFilter, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { artNameForBranch, artNameForTowerBase, artNameForTowerTurret, artSpriteSize, enemyArtNames, frameTexture, frameTextureFor, getArtFrames, getArtTexture, hasArt } from './art.ts';
 import { lifetimeFrame } from './anim.ts';
@@ -1104,6 +1105,10 @@ export class BoardView {
         if (!kind) continue;
         const px = board.x + col * cell;
         const py = board.y + row * cell;
+        if (SKIN.id === 'dos') {
+          dosTile(g, px, py, cell, kind);
+          continue;
+        }
         const name = kind === 'blocked' ? 'obstacle' : 'tile';
         const tex = getArtTexture(name, cell);
         if (tex !== null) {
@@ -1118,6 +1123,7 @@ export class BoardView {
         }
       }
     }
+    if (SKIN.id === 'dos') return;
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < COLS; col++) {
         if (tileAt(grid, col, row) !== 'no-build') continue;
@@ -1133,6 +1139,7 @@ export class BoardView {
   ): void {
     const g = this.path;
     g.clear();
+    const dos = SKIN.id === 'dos';
     routes.forEach((route, routeIndex) => {
       const offset = routeOffset(routeIndex, routes.length, cell);
       const segments: RouteSegment[] = [];
@@ -1145,14 +1152,14 @@ export class BoardView {
         const by = board.y + (b.row + 0.5) * cell;
         const segment = offsetSegment(ax, ay, bx, by, offset);
         segments.push(segment);
-        dashedLine(g, segment.a.x, segment.a.y, segment.b.x, segment.b.y, 4, 4, 3, PAL.light);
+        dashedLine(g, segment.a.x, segment.a.y, segment.b.x, segment.b.y, 4, dos ? 6 : 4, dos ? 2 : 3, dos ? PAL.dark : PAL.light);
       }
 
       for (let i = 1; i < segments.length; i++) {
         const from = segments[i - 1].b;
         const to = segments[i].a;
         if (from.x === to.x && from.y === to.y) continue;
-        g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ width: 3, color: PAL.light });
+        g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ width: dos ? 2 : 3, color: dos ? PAL.dark : PAL.light });
       }
     });
   }

@@ -201,7 +201,7 @@ export interface MenuNewsLayout {
 const ZERO_RECT: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
 /** Wrap one bullet at the panel width with a hanging indent on continuation lines. */
-function wrapNewsText(text: string, maxWidth: number): string[] {
+function wrapNewsText(text: string, maxWidth: number, bold = false): string[] {
   const words = text.split(/\s+/).filter((w) => w.length > 0);
   if (words.length === 0) return [''];
   const lines: string[] = [];
@@ -209,7 +209,7 @@ function wrapNewsText(text: string, maxWidth: number): string[] {
   for (const w of words) {
     const candidate = cur === '' ? w : cur + ' ' + w;
     const limit = lines.length === 0 ? maxWidth : maxWidth - NEWS_HANG;
-    if (cur !== '' && Math.ceil(textWidth(candidate, FONT_SIZE.small)) > limit) {
+    if (cur !== '' && Math.ceil(textWidth(candidate, FONT_SIZE.small, { bold })) > limit) {
       lines.push(cur);
       cur = w;
     } else {
@@ -226,13 +226,18 @@ function newsLines(body: Rect): { lines: MenuNewsLine[]; height: number } {
   for (let i = 0; i < NEWS_ENTRIES.length; i++) {
     const entry = NEWS_ENTRIES[i];
     if (i > 0) y += NEWS_ENTRY_GAP;
-    lines.push({ text: entry.date + ' \u2014 ' + entry.title, bold: true, x: body.x, y });
-    y += NEWS_LINE_H;
+    const title = entry.date + ' \u2014 ' + entry.title;
+    const width = CHROME === 'box' ? body.w - NEWS_SCROLL_W - 4 : body.w;
+    const headings = CHROME === 'box' ? wrapNewsText(title, width, true) : [title];
+    for (const heading of headings) {
+      lines.push({ text: heading, bold: true, x: body.x, y });
+      y += NEWS_LINE_H;
+    }
     for (const item of entry.items) {
       // The bullet costs its own advance, so the wrap width leaves room for it rather than letting
       // the first line run under the scrollbar.
       const bulletW = Math.ceil(textWidth('\u2022 ', FONT_SIZE.small));
-      const wrapped = wrapNewsText(item, body.w - bulletW);
+      const wrapped = wrapNewsText(item, width - bulletW);
       for (let k = 0; k < wrapped.length; k++) {
         lines.push({
           text: k === 0 ? '\u2022 ' + wrapped[k] : wrapped[k],
@@ -582,7 +587,8 @@ export class MenuScreenView {
 
     // --- Backdrop: the desktop teal with the board's dotted grid.
     g.rect(c.x, c.y, c.w, c.h).fill(PAL.desktop);
-    g.rect(c.x, c.y, c.w, c.h).fill({ color: PAL.highlight, alpha: 0.12 });
+    const dos = CHROME === 'box';
+    if (!dos) g.rect(c.x, c.y, c.w, c.h).fill({ color: PAL.highlight, alpha: 0.12 });
     for (let gx = c.x; gx < c.x + c.w; gx += MENU_TILE) {
       for (let gy = c.y; gy < c.y + c.h; gy += MENU_TILE) {
         g.rect(gx, gy, 1, 1).fill(PAL.highlight);
@@ -601,7 +607,7 @@ export class MenuScreenView {
       const b = pts[i + 1];
       dottedLine(g, offX + a.x, offY + a.y, offX + b.x, offY + b.y, PAL.highlight);
     }
-    for (const p of pts) {
+    for (const p of dos ? [] : pts) {
       const px = offX + p.x;
       const py = offY + p.y;
       g.rect(px - MENU_TILE / 2, py - MENU_TILE / 2, MENU_TILE, MENU_TILE).fill({ color: PAL.highlight, alpha: alpha });
@@ -682,13 +688,13 @@ export class MenuScreenView {
       this.titleBarText.anchor.x = isRtl() ? 1 : 0;
       this.titleBarText.position.set(isRtl() ? win.titleBar.x + win.titleBar.w - 3 : chromeGeom.titleX, chromeGeom.titleY);
     }
-    this.title.text = t('shell.menu.wordmark');
-    this.title.position.set(win.client.x + 30, win.wordmark.y + win.wordmark.h / 2);
+    this.title.text = (dos ? '> ' : '') + t('shell.menu.wordmark');
+    this.title.position.set(win.client.x + (dos ? 8 : 30), win.wordmark.y + win.wordmark.h / 2);
     // pointer-arrow glyph to the left of the wordmark
-    g.poly([win.client.x + 8, win.wordmark.y + 4, win.client.x + 8, win.wordmark.y + 26, win.client.x + 14, win.wordmark.y + 21, win.client.x + 18, win.wordmark.y + 29, win.client.x + 22, win.wordmark.y + 26, win.client.x + 20, win.wordmark.y + 20, win.client.x + 27, win.wordmark.y + 20]).fill(PAL.accent);
+    if (!dos) g.poly([win.client.x + 8, win.wordmark.y + 4, win.client.x + 8, win.wordmark.y + 26, win.client.x + 14, win.wordmark.y + 21, win.client.x + 18, win.wordmark.y + 29, win.client.x + 22, win.wordmark.y + 26, win.client.x + 20, win.wordmark.y + 20, win.client.x + 27, win.wordmark.y + 20]).fill(PAL.accent);
 
     // 2 px navy rule with a 1 px highlight beneath.
-    g.rect(win.rule.x, win.rule.y, win.rule.w, 2).fill(PAL.accent);
+    g.rect(win.rule.x, win.rule.y, win.rule.w, dos ? 1 : 2).fill(dos ? PAL.light : PAL.accent);
     g.rect(win.rule.x, win.rule.y + 2, win.rule.w, 1).fill(PAL.highlight);
 
     // Menubar words: laid out from the right edge in RTL, so File is the far-right word (docs/RTL.md).
@@ -732,7 +738,7 @@ export class MenuScreenView {
       } else {
         const hovered = hover === b.id;
         SKIN.push(g, b.rect, hovered ? 'hot' : 'normal');
-        if (hovered) {
+        if (hovered && !dos) {
           g.rect(b.rect.x, b.rect.y, b.rect.w, 1).fill(PAL.highlight);
           g.rect(b.rect.x, b.rect.y + b.rect.h - 1, b.rect.w, 1).fill(PAL.slight);
         }
@@ -742,9 +748,13 @@ export class MenuScreenView {
         SKIN.focusRing(g, b.rect);
       }
       const glyphColor = hover === b.id && !b.disabled ? PAL.accent : PAL.text;
-      drawButtonGlyph(g, b.id, b.rect.x + 16, b.rect.y + Math.floor(b.rect.h / 2), glyphColor);
-      t.text = b.label;
-      t.position.set(b.rect.x + 40, b.rect.y + Math.floor(b.rect.h / 2));
+      if (!dos) drawButtonGlyph(g, b.id, b.rect.x + 16, b.rect.y + Math.floor(b.rect.h / 2), glyphColor);
+      t.text = dos ? ((hover === b.id || focused) && !b.disabled ? '> ' : '  ') + b.label : b.label;
+      if (dos) {
+        t.style.fill = b.disabled ? PAL.shadow : hover === b.id ? PAL.accent : focused ? PAL.amber : PAL.text;
+        s.style.fill = b.disabled ? PAL.shadow : PAL.light;
+      }
+      t.position.set(b.rect.x + (dos ? 10 : 40), b.rect.y + Math.floor(b.rect.h / 2));
       s.text = b.shortcut;
       s.position.set(b.rect.x + b.rect.w - 12, b.rect.y + Math.floor(b.rect.h / 2));
     }

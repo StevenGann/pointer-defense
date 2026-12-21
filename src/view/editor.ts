@@ -1,3 +1,4 @@
+import { dosTile } from './skins/dos.ts';
 import { Container, Graphics, Text } from 'pixi.js';
 import { SKIN, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { mirrorIfRtl } from './direction.ts';
@@ -317,6 +318,10 @@ function drawToolbarButton(g: Graphics, r: Rect, enabled: boolean, hovered: bool
 }
 
 function drawEditorTile(g: Graphics, tile: 'floor' | 'wall' | 'shutter' | 'no-build', px: number, py: number, cell: number): void {
+  if (SKIN.id === 'dos' && tile !== 'shutter') {
+    dosTile(g, px, py, cell, tile === 'wall' ? 'blocked' : tile === 'floor' ? 'buildable' : 'no-build');
+    return;
+  }
   if (tile === 'wall') {
     g.rect(px, py, cell, cell).fill(0xa0a0a0);
     edgeRect(g, px, py, cell, 0x707070);

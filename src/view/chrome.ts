@@ -1,3 +1,4 @@
+import { dosColors, dosSkin } from './skins/dos.ts';
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
 import type { Renderer } from 'pixi.js';
 import { COLS, ROWS } from '../core/grid.ts';
@@ -182,30 +183,10 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
   },
   dos: {
     id: 'dos',
-    colors: {
-      desktop: 0x000000,
-      face: 0x000000,
-      light: 0x00aa00,
-      slight: 0x00aa00,
-      highlight: 0x00ff00,
-      shadow: 0x005500,
-      dark: 0x00aa00,
-      text: 0x00ff00,
-      textDim: 0x008800,
-      title: 0x000000,
-      titleInverse: 0x00ff00,
-      accent: 0x00ff00,
-      tooltipFace: 0x000000,
-      ok: 0x00ff00,
-      warn: 0xaaaa00,
-      danger: 0xff5555,
-      amber: 0xffb000,
-      purple: 0xaa00aa,
-      cursor: 0x00ff00,
-    },
-    font: "'Courier New', 'DejaVu Sans Mono', monospace",
+    colors: dosColors,
+    font: "Consolas, 'Liberation Mono', 'Courier New', monospace",
     chrome: 'box',
-    metrics: { titleH: 20, menuH: 20, statusH: 20, controlBoxW: 10, controlBoxH: 10, tabH: 18, listScrollW: 12, listHeaderH: 18, windowMargin: 8 },
+    metrics: { titleH: 20, menuH: 20, statusH: 20, controlBoxW: 17, controlBoxH: 11, tabH: 18, listScrollW: 12, listHeaderH: 18, windowMargin: 8 },
   },
   macos7: {
     id: 'macos7',
@@ -342,8 +323,7 @@ import {
 } from './skins/system7.ts';
 
 /**
- * The active skin (docs/THEMES-4.md). Swapped in place by `setTheme`; the DOS theme keeps the 95 skin
- * until its own renderer lands, and dispatches through `CHROME` in the meantime.
+ * The active skin (docs/THEMES-4.md). Swapped in place by `setTheme`.
  */
 export let SKIN: Skin = bevel95Skin;
 /** The active skin's window inset, read by `computeLayout` so the caption, menu and client stack. */
@@ -393,7 +373,7 @@ export function setTheme(id: ThemeId): void {
   CAPTION_FONT = THEMES[id].captionFont ?? THEMES[id].font;
   CAPTION = THEMES[id].caption ?? null;
   CAPTION_SHADOW = THEMES[id].captionShadow ?? null;
-  SKIN = id === 'winxp' ? lunaSkin : id === 'win7' ? aero7Skin : id === 'macos7' ? system7Skin : bevel95Skin;
+  SKIN = id === 'winxp' ? lunaSkin : id === 'win7' ? aero7Skin : id === 'macos7' ? system7Skin : id === 'dos' ? dosSkin : bevel95Skin;
   WINDOW_INSET = SKIN.inset;
   rebuildLunaAtlas();
   if (id === 'macos7') loadSystem7Font();
@@ -983,6 +963,7 @@ export class ChromeView {
       drawControlButtons(g, this.controlGlyphs, aero ? computeWindowChromeGeom(l.window).titleBar : caption, hoverTitle);
     } else {
       if (rule) drawSystem7Window(g, l.window, 1);
+      else if (CHROME === 'box') SKIN.frame(g, l.window, true);
       else frame(g, l.window, 'raised', PAL.face);
 
       // Title bar.
@@ -992,7 +973,7 @@ export class ChromeView {
         this.titleText.style.fill = PAL.text;
         this.titleText.anchor.set(0, 0);
         this.titleText.position.set(l.title.x + 2, l.title.y + 2);
-        drawBoxControls(g, l.title);
+        drawBoxControls(g, l.title, hoverTitle);
       } else if (rule) {
         // Six lines across the bar, the title centred on a white plate, a box at each end.
         drawSystem7TitleBar(g, l.title);

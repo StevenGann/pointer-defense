@@ -164,6 +164,7 @@ import {
 import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
+import { VGA } from '../src/view/skins/dos.ts';
 import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin, aero7Skin, paintedChrome, drawWindowChrome, selColor, computeScrollThumb, SCROLL_THUMB_MIN, scrollbarHitAt, scrollFromThumbY } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView, MERGE_TICKS, REFRESH_TICKS, mergesInto } from '../src/view/numbers.ts';
@@ -16229,6 +16230,12 @@ const pageText = (id) => pageById(id).body.join('\n');
 
   // 3. computeLayout(1280, 720) gives the DOS body a different height from the Windows 95 body.
   setTheme('dos');
+  check(new Set(VGA).size === 16 && Object.values(THEMES.dos.colors).every(c => VGA.includes(c)),
+    'DOS uses only the sixteen IBM text colours');
+  check(SKIN.id === 'dos' && CHROME === 'box' && PAL.face === 0 && PAL.desktop === 0,
+    'DOS uses a dedicated black terminal skin');
+  check(SKIN.textColor('inverse') !== PAL.light && PAL.text !== PAL.face && PAL.danger !== PAL.ok,
+    'DOS keeps selection text, body text and status colours distinct');
   const dosBody = computeLayout(1280, 720).client.h;
   setTheme('win95');
   const win95Body = computeLayout(1280, 720).client.h;
