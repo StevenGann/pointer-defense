@@ -1,3 +1,4 @@
+import { viewRoutes } from './routes.ts';
 import { towerName, enemyName, pointerName, modifierName } from '../i18n/names.ts';
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { SKIN, applySkinCaptionStyle, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, lunaDisabledText, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
@@ -6,7 +7,7 @@ import { canAfford, POINTER_KILL_BONUS } from '../core/economy.ts';
 import { formatNumber } from '../core/format.ts';
 import { BUFF_NAMES, buffSecondsLeft, hasUpgrade, revealedUpgrades, upgradeBuff } from '../core/upgrades.ts';
 import { clickDamage, comboMultiplier, critChance, overclockCeiling, pointerUpgradeState } from '../core/pointer.ts';
-import { autoWaveStatus, canCycleLevel, currentPath, cursorMaintenanceStatus, isFinalWave, nextWaveSurge, noBuildActive, NO_BUILD_MESSAGE, overclockCap, pointerDamageMult, selectedTower, STARTING_INTEGRITY, synergyLayout, synergyRange, towerCost, towerUnlocked, type RunState } from '../core/state.ts';
+import { autoWaveStatus, canCycleLevel, maxSpeed, cursorMaintenanceStatus, isFinalWave, nextWaveSurge, noBuildActive, NO_BUILD_MESSAGE, overclockCap, pointerDamageMult, selectedTower, STARTING_INTEGRITY, synergyLayout, synergyRange, towerCost, towerUnlocked, type RunState } from '../core/state.ts';
 import type { EnemyKind } from '../core/enemies.ts';
 import { AA_MIN_CLUSTER } from '../core/synergy.ts';
 
@@ -35,7 +36,7 @@ import {
 import { earlyCallBonus, typeBossKindForWave, waveDef, waveModifiers } from '../core/waves.ts';
 import type { QualityLevel } from '../core/quality.ts';
 import { branchName, fmtClickDamage, targetModeDisplay } from './tooltipText.ts';
-import { t } from '../i18n/index.ts';
+import { currentLocaleName, t } from '../i18n/index.ts';
 import { isRtl, textX } from './direction.ts';
 
 /**
@@ -48,6 +49,8 @@ export type HudAction =
   | TowerKind
   | 'pointer'
   | 'override'
+  | 'pause'
+  | 'speed'
   | 'auto'
   | 'wave'
   | 'map'
@@ -183,6 +186,8 @@ interface HudLayout {
   towers: ReadonlyArray<{ kind: TowerKind; rect: Rect }>;
   wave: Rect;
   autoWave: Rect;
+  pause: Rect | null;
+  speed: Rect | null;
   map: MapRow | null;
 }
 
@@ -257,6 +262,14 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
   cy += 26 + 4;
 
   const tower = selectedTower(s);
+  // Leave room for map cycling, wave control and Auto even on the shortest theme.
+  const waveH = l.touch ? 44 : 32;
+  const autoH = l.touch ? 44 : 22;
+  const footer = 28 + waveH + autoH + 12;
+  const available = l.leftPanel.h - pad * 2 - 84 - footer;
+  const buttonH = l.touch
+    ? tower ? 38 : Math.max(24, Math.min(48, Math.floor(available / TOWER_KINDS.length) - 6))
+    : 24;
 
   let route: Rect | null = null;
   if (!tower) {
@@ -269,8 +282,8 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
 
   if (!tower) {
     towers = TOWER_KINDS.map((kind) => {
-      const rect: Rect = { x, y: cy, w, h: 24 };
-      cy += 24 + 6;
+      const rect: Rect = { x, y: cy, w, h: buttonH };
+      cy += buttonH + 6;
       return { kind, rect };
     });
   } else {
@@ -314,14 +327,14 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
     if (synced) cy += 18;
 
     // Walls and the repair tower never target, so they have no target-mode row.
-    const target: Rect | null = tower.kind === 'wall' || tower.kind === 'repair' ? null : { x: innerX, y: cy, w: innerW, h: 24 };
-    if (target) cy += 24 + 4;
+    const target: Rect | null = tower.kind === 'wall' || tower.kind === 'repair' ? null : { x: innerX, y: cy, w: innerW, h: buttonH };
+    if (target) cy += buttonH + 4;
 
     const cost = upgradeCost(tower);
     let upgrade: Rect | null = null;
     if (cost !== null && (tower.tier !== 2 || !hasBranches(tower.kind))) {
-      upgrade = { x: innerX, y: cy, w: innerW, h: 24 };
-      cy += 24 + 4;
+      upgrade = { x: innerX, y: cy, w: innerW, h: buttonH };
+      cy += buttonH + 4;
     }
 
     const branches: BranchButton[] = [];
@@ -335,28 +348,28 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
           branches.push({
             branch,
             label: branchButtonLabel(tower.kind, branch, innerW),
-            rect: { x: innerX, y: cy, w: innerW, h: 24 },
+            rect: { x: innerX, y: cy, w: innerW, h: buttonH },
           });
-          cy += 24 + 4;
+          cy += buttonH + 4;
         }
       } else {
         const bw = Math.floor((innerW - gap * (list.length - 1)) / list.length);
         list.forEach((branch, i) => {
           const x = innerX + i * (bw + gap);
           const w = i === list.length - 1 ? innerX + innerW - x : bw;
-          branches.push({ branch, label: branchName(tower.kind, branch), rect: { x, y: cy, w, h: 24 } });
+          branches.push({ branch, label: branchName(tower.kind, branch), rect: { x, y: cy, w, h: buttonH } });
         });
-        cy += 24 + 4;
+        cy += buttonH + 4;
       }
     }
 
     // A tower with hit points gains a Repair button above Sell. The action is refused at full health
     // and while a repair runs, but the row always exists so its disabled reason shows.
-    const repair: Rect | null = tower.maxHp > 0 ? { x: innerX, y: cy, w: innerW, h: 24 } : null;
-    if (repair) cy += 24 + 4;
+    const repair: Rect | null = tower.maxHp > 0 ? { x: innerX, y: cy, w: innerW, h: buttonH } : null;
+    if (repair) cy += buttonH + 4;
 
-    const sell: Rect = { x: innerX, y: cy, w: innerW, h: 24 };
-    cy += 24;
+    const sell: Rect = { x: innerX, y: cy, w: innerW, h: buttonH };
+    cy += buttonH;
     const box: Rect = { x, y: boxTop, w, h: cy - boxTop + 6 };
     detail = { box, name, close, branch, stats, route: routeRow, synced, target, upgrade, branches, repair, sell };
     cy = box.y + box.h + 6;
@@ -371,12 +384,14 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
     cy += 22 + 6;
   }
 
-  const wave: Rect = { x, y: cy, w, h: 32 };
-  cy += 32 + 6;
-  const autoWave: Rect = { x: x + 4, y: cy, w: w - 8, h: 22 };
-  cy += 22 + 6;
+  const wave: Rect = { x, y: cy, w, h: waveH };
+  cy += waveH + 6;
+  const size = Math.floor(w * 0.26);
+  const speed = l.touch ? { x: x + w - size, y: cy, w: size, h: autoH } : null;
+  const pause = speed ? { ...speed, x: speed.x - size - 4 } : null;
+  const autoWave: Rect = { x: x + 4, y: cy, w: pause ? pause.x - x - 8 : w - 8, h: autoH };
 
-  return { integrity, salvage, route, detail, towers, wave, autoWave, map };
+  return { integrity, salvage, route, detail, towers, wave, autoWave, pause, speed, map };
 }
 
 const SECTION_TITLE_H = 18;
@@ -531,7 +546,7 @@ function computePointerSection(s: RunState, x: number, y: number, w: number): Po
  * so the tooltip does not report a tower button that is not on screen.
  */
 export function paletteTowerAt(l: Layout, s: RunState, px: number, py: number): TowerKind | null {
-  if (selectedTower(s)) return null;
+  if (!pointInRect(l.leftPanel, px, py) || selectedTower(s)) return null;
   const h = computeHud(l, s);
   for (const t of h.towers) {
     if (pointInRect(t.rect, px, py)) return t.kind;
@@ -550,16 +565,22 @@ export interface HudControlHit {
  * the clickable set.
  */
 export function hudControlAt(l: Layout, s: RunState, px: number, py: number): HudControlHit | null {
+  // Board motion is the common case. Don't lay out either panel for it.
+  if (pointInRect(l.rightPanel, px, py)) {
+    const right = computeRightPanel(l, s);
+    if (pointInRect(right.pointer.upgrade, px, py)) {
+      return { action: 'pointer', enabled: right.pointer.upgradeEnabled };
+    }
+    if (right.pointer.override && pointInRect(right.pointer.override, px, py)) {
+      return { action: 'override', enabled: true };
+    }
+    if (pointInRect(right.globalUpgrades.upgrades, px, py)) return { action: 'upgrades', enabled: true };
+    if (right.globalUpgrades.buff && pointInRect(right.globalUpgrades.buff, px, py)) return null;
+    if (pointInRect(right.globalUpgrades.rect, px, py)) return { action: 'restore', enabled: true };
+    return null;
+  }
+  if (!pointInRect(l.leftPanel, px, py)) return null;
   const h = computeHud(l, s);
-  const right = computeRightPanel(l, s);
-
-  if (pointInRect(right.pointer.upgrade, px, py)) {
-    return { action: 'pointer', enabled: right.pointer.upgradeEnabled };
-  }
-  if (right.pointer.override && pointInRect(right.pointer.override, px, py)) {
-    return { action: 'override', enabled: true };
-  }
-
   const frozen = noBuildActive(s);
   const tower = selectedTower(s);
   if (h.detail && tower) {
@@ -594,13 +615,11 @@ export function hudControlAt(l: Layout, s: RunState, px: number, py: number): Hu
   if (h.map && pointInRect(h.map.next, px, py)) return { action: 'map', enabled: true };
 
   if (s.phase === 'build' || s.phase === 'wave') {
+    if (h.pause && pointInRect(h.pause, px, py)) return { action: 'pause', enabled: true };
+    if (h.speed && pointInRect(h.speed, px, py)) return { action: 'speed', enabled: maxSpeed(s) > 1 };
     if (pointInRect(h.wave, px, py)) return { action: 'wave', enabled: !isFinalWave(s) };
     if (pointInRect(h.autoWave, px, py)) return { action: 'auto', enabled: true };
   }
-
-  if (pointInRect(right.globalUpgrades.upgrades, px, py)) return { action: 'upgrades', enabled: true };
-  if (right.globalUpgrades.buff && pointInRect(right.globalUpgrades.buff, px, py)) return null;
-  if (pointInRect(right.globalUpgrades.rect, px, py)) return { action: 'restore', enabled: true };
 
   return null;
 }
@@ -715,6 +734,9 @@ function makeText(text: string, bold = false): Text {
 export class HudView {
   readonly root = new Container();
   private readonly g = new Graphics();
+  private readonly palette = new Graphics();
+  private paletteKey = '';
+  private readonly paletteCosts = new Array<number>(TOWER_KINDS.length);
   private readonly modalG = new Graphics();
   private readonly checks = new Container();
   readonly checkSprites: Sprite[] = [];
@@ -722,6 +744,7 @@ export class HudView {
 
   private readonly statusHint = makeText('');
   private readonly statusWave = makeText('');
+  private readonly touchSpeed = makeText('', true);
   private readonly statusSpeed = makeText('');
   private readonly statusPerf: Text = makeText('');
   private readonly statusPaused = makeText('', true);
@@ -768,13 +791,14 @@ export class HudView {
   constructor() {
     this.statusPerf.anchor.set(1, 0.5);
     this.towerButtons = TOWER_KINDS.map(() => makeText(''));
-    this.root.addChild(this.g, this.checks);
+    this.root.addChild(this.g, this.palette, this.checks);
     this.surgeIcon.anchor.set(0.5, 0.5);
     this.surgeIcon.visible = false;
     this.root.addChild(this.surgeIcon);
     for (const t of [
       this.statusHint,
       this.statusWave,
+      this.touchSpeed,
       this.statusSpeed,
       this.statusPerf,
       this.statusPaused,
@@ -941,7 +965,7 @@ export class HudView {
     this.drawTowerControls(s, h, hoverHud);
 
     if (h.route) {
-      this.route.text = t('hud.route', { count: currentPath(s).length });
+      this.route.text = t('hud.route', { count: viewRoutes(s)[0].length });
       const rp = textX(h.route, 'start');
       this.route.anchor.x = rp.anchor;
       this.route.position.set(rp.x, h.route.y + Math.floor(h.route.h / 2));
@@ -971,7 +995,22 @@ export class HudView {
       this.mapNext.text = '';
     }
 
+    this.touchSpeed.visible = false;
     if (s.phase === 'build' || s.phase === 'wave') {
+      if (h.pause && h.speed) {
+        drawButton(g, h.pause, true, hoverHud === 'pause');
+        const cx = h.pause.x + Math.floor(h.pause.w / 2);
+        const cy = h.pause.y + Math.floor(h.pause.h / 2);
+        if (s.paused) g.poly([cx - 6, cy - 9, cx + 9, cy, cx - 6, cy + 9]).fill(PAL.text);
+        else g.rect(cx - 7, cy - 8, 5, 16).rect(cx + 2, cy - 8, 5, 16).fill(PAL.text);
+        const canSpeed = maxSpeed(s) > 1;
+        drawButton(g, h.speed, canSpeed, hoverHud === 'speed');
+        this.touchSpeed.visible = true;
+        this.touchSpeed.text = speedStatusText(s.speed);
+        this.touchSpeed.style.fill = canSpeed ? PAL.text : lunaDisabledText();
+        this.touchSpeed.anchor.set(0.5);
+        this.touchSpeed.position.set(h.speed.x + h.speed.w / 2, h.speed.y + h.speed.h / 2);
+      }
       const enabled = !isFinalWave(s);
       drawButton(g, h.wave, enabled, hoverHud === 'wave');
       this.waveButton.text =
@@ -1015,7 +1054,9 @@ export class HudView {
     const frozen = noBuildActive(s);
     const tower = selectedTower(s);
 
+    this.palette.visible = !h.detail;
     if (h.detail && tower) {
+      this.paletteKey = '';
       const d = h.detail;
       for (const text of this.towerButtons) text.visible = false;
 
@@ -1083,7 +1124,7 @@ export class HudView {
       this.towerStats.anchor.x = ts.anchor;
       this.towerStats.position.set(ts.x, d.stats.y + Math.floor(d.stats.h / 2));
 
-      this.towerRoute.text = t('hud.route', { count: currentPath(s).length });
+      this.towerRoute.text = t('hud.route', { count: viewRoutes(s)[0].length });
       const tr = textX(d.route, 'start');
       this.towerRoute.anchor.x = tr.anchor;
       this.towerRoute.position.set(tr.x, d.route.y + Math.floor(d.route.h / 2));
@@ -1182,6 +1223,24 @@ export class HudView {
       return;
     }
 
+    // The palette's bevels and labels usually survive many frames unchanged.
+    // Key affordability, not the constantly changing balance.
+    let enabledMask = 0;
+    let pricesChanged = false;
+    for (let i = 0; i < h.towers.length; i++) {
+      const kind = h.towers[i].kind;
+      const cost = towerCost(s, kind);
+      if (this.paletteCosts[i] !== cost) pricesChanged = true;
+      this.paletteCosts[i] = cost;
+      if (!frozen && towerUnlocked(s, kind) && canAfford(s.economy, cost)) enabledMask |= 1 << i;
+    }
+    const first = h.towers[0].rect;
+    const pulsing = s.onboarding && !s.placedFirstTower && s.tick % 120 < 24;
+    const key = [SKIN.id, currentLocaleName(), first.x, first.y, first.w, first.h,
+      enabledMask, s.selected, hoverHud, pulsing].join('|');
+    if (!pricesChanged && this.paletteKey === key) return;
+    this.paletteKey = key;
+    this.palette.clear();
     this.towerName.text = '';
     this.towerBranch.text = '';
     this.towerStats.text = '';
@@ -1210,17 +1269,16 @@ export class HudView {
     for (let i = 0; i < h.towers.length; i++) {
       this.towerButtons[i].visible = true;
       const { kind, rect } = h.towers[i];
-      const enabled = !frozen && towerUnlocked(s, kind) && canAfford(s.economy, towerCost(s, kind));
+      const enabled = (enabledMask & (1 << i)) !== 0;
       const armed = s.selected === kind;
       // Onboarding: on a fresh profile the Gun button pulses every 2 s until the first placement.
-      const pulse =
-        kind === 'gun' && s.onboarding && !s.placedFirstTower && enabled && s.tick % 120 < 24;
-      drawButton(g, rect, enabled, hoverHud === kind, armed);
-      if (pulse) {
-        g.rect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2).stroke({ width: 2, color: SKIN.textColor('accent') });
+      drawButton(this.palette, rect, enabled, hoverHud === kind, armed);
+      if (kind === 'gun' && pulsing && enabled) {
+        this.palette.rect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2).stroke({ width: 2, color: SKIN.textColor('accent') });
       }
       const btn = this.towerButtons[i];
-      btn.text = t('hud.towerButton', { name: towerName(kind), cost: formatNumber(towerCost(s, kind)) });
+      btn.scale.set(rect.w > 180 ? 1.2 : 1);
+      btn.text = t('hud.towerButton', { name: towerName(kind), cost: formatNumber(this.paletteCosts[i]) });
       btn.style.fill = enabled ? (armed ? SKIN.textColor('accent') : PAL.text) : lunaDisabledText();
       const bp = textX(rect, 'start');
       btn.anchor.x = bp.anchor;

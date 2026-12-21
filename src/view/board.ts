@@ -1,3 +1,4 @@
+import { viewRoutes } from './routes.ts';
 import { fields, FieldTiles, fieldBorder, fieldMarks } from './skins/playfield.ts';
 import { AlphaFilter, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { artNameForBranch, artNameForTowerBase, artNameForTowerTurret, artSpriteSize, enemyArtNames, frameTexture, frameTextureFor, getArtFrames, getArtTexture, hasArt } from './art.ts';
@@ -383,7 +384,9 @@ export class BoardView {
   private readonly flatShadows: boolean;
 
   private staticKey = '';
-  private pathKey = '';
+  private lastRoutes: ReturnType<typeof viewRoutes> | null = null;
+  private lastGrid: RunState['grid'] | null = null;
+  private readonly enemyLayers = enemyDrawOrder([]);
 
   /** Tower id -> the sim tick it last fired, for a Mortar's turret recoil (docs/MORTAR-RECOIL.md). */
   private readonly recoilTicks = new Map<number, number>();
@@ -704,17 +707,18 @@ export class BoardView {
     const cell = board.cell;
 
     const layerKey = SKIN.id + '|' + staticLayerKey(state, board);
-    if (layerKey !== this.staticKey) {
+    if (layerKey !== this.staticKey || this.lastGrid !== state.grid) {
+      this.lastGrid = state.grid;
       this.staticKey = layerKey;
-      this.pathKey = '';
+      this.lastRoutes = null;
       this.drawStatic(state.grid, board, cell);
     }
 
     if (!PERF_HIDDEN.has('route')) {
-      const rkey = routeKey(state);
-      if (rkey !== this.pathKey) {
-        this.pathKey = rkey;
-        this.drawRoute(currentRoutes(state), board, cell);
+      const routes = viewRoutes(state);
+      if (routes !== this.lastRoutes) {
+        this.lastRoutes = routes;
+        this.drawRoute(routes, board, cell);
       }
     }
 
@@ -935,7 +939,7 @@ export class BoardView {
     }
 
     // Pop-up windows draw beneath every other enemy (the shield is blind to towers, not the player).
-    const layers = PERF_HIDDEN.has('enemies') ? { popups: [], others: [] } : enemyDrawOrder(state.enemies);
+    const layers = PERF_HIDDEN.has('enemies') ? { popups: [], others: [] } : enemyDrawOrder(state.enemies, this.enemyLayers);
     const overClose = (e: Enemy): boolean => hover.onBoard && popupCloseHit(e, board, hover.x, hover.y);
     let pi = 0;
     for (const e of layers.popups) {
@@ -958,6 +962,12 @@ export class BoardView {
       this.popupTexts[pi].message.text = '';
     }
 
+    // Evict between frames only. A cache miss midway through a mixed wave
+    // must never destroy textures already assigned to earlier sprites.
+    if (healthArcAtlases.size >= HEALTH_ARC_ATLAS_CAP) {
+      for (const frames of healthArcAtlases.values()) frames[0].source.destroy();
+      healthArcAtlases.clear();
+    }
     let spriteIndex = 0;
     let shadowIndex = 0;
     let arcIndex = 0;
@@ -999,8 +1009,6 @@ export class BoardView {
         sh.height = body.height;
         sh.rotation = body.rotation;
         sh.position.set(body.position.x + off.x, body.position.y + off.y);
-        sh.tint = SHADOW_TINT;
-        sh.alpha = this.flatShadows ? 1 : SHADOW_ALPHA;
       }
     }
     // No shadows this frame (lean quality, or an empty board): skip the layer and its filter pass.
@@ -2671,11 +2679,6 @@ function healthArcTextures(radiusKey: number): Texture[] | null {
       source: base.source,
       frame: new Rectangle((k % HEALTH_ARC_COLS) * cellPx * ss, Math.floor(k / HEALTH_ARC_COLS) * cellPx * ss, cellPx * ss, cellPx * ss),
     }));
-  }
-  // A window resize changes every radius; drop the old atlases instead of keeping them all.
-  if (healthArcAtlases.size >= HEALTH_ARC_ATLAS_CAP) {
-    for (const frames of healthArcAtlases.values()) frames[0].source.destroy();
-    healthArcAtlases.clear();
   }
   healthArcAtlases.set(radiusKey, out);
   return out;

@@ -96,7 +96,7 @@ export interface MouseContext {
   menu: () => OpenMenu | null;
   dialog: () => DialogModel | null;
   screen: () => Screen;
-  uiScale: () => number;
+  localPoint: (e: PointerEvent) => { x: number; y: number };
   restartWindows: () => void;
   startEndless: () => void;
   newRun: () => void;
@@ -200,18 +200,15 @@ export class MouseController {
     this.canvas.addEventListener('pointermove', this.onMove);
     this.canvas.addEventListener('pointerdown', this.onDown);
     this.canvas.addEventListener('pointerup', this.onUp);
+    this.canvas.addEventListener('pointercancel', this.release);
+    this.canvas.addEventListener('lostpointercapture', this.release);
+    window.addEventListener('blur', this.release);
     this.canvas.addEventListener('contextmenu', this.onContext);
     window.addEventListener('keydown', this.onKey);
   }
 
-  private localPoint(e: PointerEvent): { x: number; y: number } {
-    const rect = this.canvas.getBoundingClientRect();
-    const s = this.ctx.uiScale();
-    return { x: (e.clientX - rect.left) / s, y: (e.clientY - rect.top) / s };
-  }
-
   private onMove = (e: PointerEvent): void => {
-    const { x, y } = this.localPoint(e);
+    const { x, y } = this.ctx.localPoint(e);
     const s = this.ctx.state();
     const l = this.ctx.layout();
     const w = pixelToWorld(l, x, y);
@@ -265,11 +262,12 @@ export class MouseController {
   };
 
   private onDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') this.onMove(e);
     if (this.ctx.screen() !== 'run') return;
 
     const s = this.ctx.state();
     const l = this.ctx.layout();
-    const { x, y } = this.localPoint(e);
+    const { x, y } = this.ctx.localPoint(e);
 
     // The context-help box in the run window's title bar toggles the mode.
     const helpBox = computeTitleControls(l.title).help;
@@ -371,13 +369,16 @@ export class MouseController {
       return;
     }
 
-    const hud = hudButtonAt(l, s, x, y);
-    if (hud) {
-      this.dispatch(hud, s);
+    const control = hudControlAt(l, s, x, y);
+    if (control?.enabled) {
+      this.dispatch(control.action, s);
       return;
     }
-    const control = hudControlAt(l, s, x, y);
-    if (control && !control.enabled) {
+    if (control) {
+      if (s.selected === control.action) {
+        cancelSelection(s);
+        return;
+      }
       if (noBuildActive(s) && NO_BUILD_HUD_ACTIONS.has(control.action)) {
         this.ctx.notice(NO_BUILD_MESSAGE);
         return;
@@ -387,6 +388,7 @@ export class MouseController {
         this.ctx.notice(t('shell.unlockAtWave', { name: towerName(kind), wave: towerUnlockWave(kind) }));
         return;
       }
+      return; // A disabled button must not start firing behind the HUD.
     }
 
     const w = pixelToWorld(l, x, y);
@@ -456,6 +458,12 @@ export class MouseController {
       case 'override':
         toggleManualOverride(s);
         break;
+      case 'pause':
+        togglePause(s);
+        break;
+      case 'speed':
+        toggleSpeed(s);
+        break;
       case 'auto':
         this.ctx.toggleAutoWave();
         break;
@@ -505,10 +513,12 @@ export class MouseController {
   }
 
   private onUp = (e: PointerEvent): void => {
-    if (this.ctx.screen() !== 'run') return;
-    if (this.ctx.helpOpen()) this.ctx.helpPointerUp();
+    if (e.button === 0) this.release();
+  };
+
+  release = (): void => {
+    this.ctx.helpPointerUp();
     this.ctx.scrollThumbUp();
-    if (e.button !== 0) return;
     pointerUp(this.ctx.state());
   };
 

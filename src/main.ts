@@ -1,5 +1,6 @@
 // Must be first: it installs the locale before any data module evaluates a `t()` call.
 import './i18n/boot.ts';
+import { viewRoutes } from './view/routes.ts';
 import { themeLabel, towerName } from './i18n/names.ts';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
 import './style.css';
@@ -8,7 +9,6 @@ import {
   cancelSelection,
   createRunState,
   creditDefeat,
-  currentPath,
   cursorMaintenanceStatus,
   enemyAt,
   enterEndless,
@@ -33,7 +33,7 @@ import { advanceKonami, cheatsEnabled, KONAMI_SEQUENCE, setCheatsUnlocked, SPAWN
 import { type Level } from './core/levels.ts';
 import { ROSTER, unlockedCount } from './core/roster.ts';
 import { dailyAvailable, dailyDate, dailyFor, dailyMenuLabel, DAILY_WAVES } from './core/daily.ts';
-import { addSeenEnemies, checkProfileAchievements, effectiveUiScale, loadProfile, prefersReducedMotion, saveProfile, SPEC_KINDS, type Profile, type RunOutcome, type SpecKind, type UiScale } from './core/save.ts';
+import { addSeenEnemies, checkProfileAchievements, effectiveUiScale, MIN_LOGICAL_W, MIN_LOGICAL_H, loadProfile, prefersReducedMotion, saveProfile, SPEC_KINDS, type Profile, type RunOutcome, type SpecKind, type UiScale } from './core/save.ts';
 import { clearRunSave, loadRunSave, saveRun } from './core/runsave.ts';
 import { appendDailyRun, appendRun, bestByMap, buildRunRecord, runTotals } from './core/runs.ts';
 import { readRememberedMap, rememberMap } from './core/mapSave.ts';
@@ -70,7 +70,7 @@ import { EffectsView } from './view/effects.ts';
 import { BossBarView } from './view/bossBars.ts';
 import { sfx, type SoundName } from './audio/sfx.ts';
 import { CameraShake, shakeImpulseFor } from './view/shake.ts';
-import { backingStorePixelSize, cssViewportSize, liveDevicePixelRatio } from './view/screen.ts';
+import { backingStorePixelSize, canvasOffset, cssViewportSize, liveDevicePixelRatio, renderRatio } from './view/screen.ts';
 import { getArtTexture, onArtInvalidate, preloadArt, setArtDpr } from './view/art.ts';
 import { repairHealingCount, TOWER_KINDS, isMortar, MINE_BLAST_RADIUS, type Branch, type TowerKind } from './core/towers.ts';
 import { isBossVariant, type EnemyKind } from './core/enemies.ts';
@@ -118,42 +118,44 @@ import { HELP_PAGES, pageUnlocked, pageById, type HelpPage } from './content/hel
 import { EditorView, computeEditorLayout, editorBoardHit, editorExitAt, editorPaletteAt, editorToggleNudgeAt, editorToolbarAt, type EditorAction, type ToggleNudge } from './view/editor.ts';
 import { MapLibraryView, NameDialogView, computeMapLibrary, computeNameDialog, DLG_ROW_H, mapLibraryHitAt, nameDialogButtonAt, type MapLibraryHit, type MapLibraryMode } from './view/mapLibrary.ts';
 import { clearThumbCache, MapsScreenView } from './view/mapsScreen.ts';
-import { clampMapScroll, computeMapGrid, mapCardAt, mapFocusForId, mapGalleryKey, mapLevelAt, scrollForFocus, MAP_GRID_COLS } from './view/mapSelect.ts';
+import { mapGridMetrics, clampMapScroll, computeMapGrid, mapCardAt, mapFocusForId, mapGalleryKey, mapLevelAt, scrollForFocus, MAP_GRID_COLS } from './view/mapSelect.ts';
 import { t, currentLocaleName } from './i18n/index.ts';
 import { TICK_HZ, secondsToTicks } from './core/time.ts';
 import { switchLocale } from './i18n/activate.ts';
 import { LOCALES } from './i18n/locales.ts';
 import pkg from '../package.json';
 
+const host = document.getElementById('app')!;
+const initial = cssViewportSize();
 const app = new Application();
 await app.init({
   background: PAL.desktop,
-  resizeTo: window,
+  width: initial.width,
+  height: initial.height,
+  // Native canvas listeners handle all input.
+  eventMode: 'none',
   // Every vector edge in the game is drawn through Graphics: rounded push buttons, the Luna caption's
   // 2 px corners, the close X's diagonals, the checkbox tick, the scroll arrows. With MSAA off all of
   // them are stair-stepped at native size, which is why the Luna caption never converged on XP's
   // antialiased bitmap art (docs/THEMES-3.md, 'Caption buttons, measured').
   antialias: true,
-  resolution: window.devicePixelRatio || 1,
+  resolution: renderRatio(initial.width, initial.height, liveDevicePixelRatio()),
   autoDensity: true,
 });
 setSkinRenderer(app.renderer);
 
-document.getElementById('app')!.appendChild(app.canvas);
+host.appendChild(app.canvas);
 // Pixi writes `style.cursor` itself when it wires up events, so the rule has to be important; the
 // same rule is in index.html for the first frame, before this module runs.
 app.canvas.style.setProperty('cursor', 'none', 'important');
 
 // --- Device pixel ratio ----------------------------------------------------------------------
-// The backing store is created at the ratio in force at boot, but devicePixelRatio changes when the
-// window moves to a display with another scale factor, when the OS scale changes, and when the
-// browser zooms. Pixi's `resizeTo` only reacts to a window resize and never re-reads the ratio, so
-// a ratio change leaves the canvas raster at the old density while the CSS size follows the new one
-// — the upscale that blurs text and lines. Re-apply the live ratio whenever it drifts.
+// Keep the renderer, DOM overlays and input transform in sync.
 function applyResolution(): void {
-  const dpr = liveDevicePixelRatio();
-  setArtDpr(dpr);
   const size = cssViewportSize();
+  host.classList.toggle('rotated', size.rotated);
+  const dpr = renderRatio(size.width, size.height, liveDevicePixelRatio());
+  setArtDpr(dpr);
   const target = backingStorePixelSize(size.width, size.height, dpr);
   const current = backingStorePixelSize(app.screen.width, app.screen.height, app.renderer.resolution);
   if (target.width === current.width && target.height === current.height && dpr === app.renderer.resolution) {
@@ -224,8 +226,9 @@ setCheatsUnlocked(profile.cheatsUnlocked);
 let state: RunState = createRunState(profile);
 
 /** The applied scale, floored so the interface never lays out below its design size (docs/UI-SCALE-FLOOR.md). */
-function effectiveScale(): UiScale {
-  return effectiveUiScale(profile.uiScale, app.screen.width, app.screen.height);
+function effectiveScale(): number {
+  const { width, height } = app.screen;
+  return Math.min(effectiveUiScale(profile.uiScale, width, height), width / MIN_LOGICAL_W, height / MIN_LOGICAL_H);
 }
 
 /**
@@ -243,7 +246,11 @@ function applyOverlayRect(input: HTMLInputElement, r: Rect, fontSize: number, pa
   input.style.padding = '0 ' + padX * s + 'px';
 }
 
-let layout: Layout = computeLayout(app.screen.width / effectiveScale(), app.screen.height / effectiveScale());
+function screenLayout(scale: number): Layout {
+  return computeLayout(app.screen.width / scale, app.screen.height / scale, navigator.maxTouchPoints > 0);
+}
+
+let layout = screenLayout(effectiveScale());
 
 const SAVE_INTERVAL_TICKS = 120; // one write per two seconds of run time
 let lastRunSaveClock = -1;
@@ -497,6 +504,7 @@ let konamiCursor = 0;
 let mapsFocus: number = mapFocusForId(readRememberedMap());
 let mapsScroll = 0;
 let mapsThumbDrag = false;
+let swipe: { x: number; y: number; row: number; moved: boolean } | null = null;
 /** The scrollbar whose thumb is being dragged, or null when no drag is active (docs/THEMES-3.md). */
 type ScrollThumbTarget = 'records' | 'help' | 'achievements' | 'upgrades' | 'library' | 'news';
 let scrollThumb: ScrollThumbTarget | null = null;
@@ -977,11 +985,11 @@ function applyUiScale(scale: UiScale): void {
   profile.uiScale = scale;
   saveProfile(profile);
   const applied = effectiveScale();
-  layout = computeLayout(app.screen.width / applied, app.screen.height / applied);
+  layout = screenLayout(applied);
   root.scale.set(applied);
   syncViewport();
   helpSession.reclamp(layout);
-  hud.showNotice(textSizeValueLabel(applied));
+  hud.showNotice(textSizeValueLabel(effectiveUiScale(scale, app.screen.width, app.screen.height)));
 }
 
 /** Rebuild every Pixi view so no Text/Graphics keeps a colour baked at construction (docs/THEMES.md). */
@@ -1014,7 +1022,7 @@ function syncScreenTheme(): void {
   if (SKIN.id === id) return;
   setTheme(id);                                    // palette, font, metrics first
   const applied = effectiveScale();
-  layout = computeLayout(app.screen.width / applied, app.screen.height / applied); // then geometry
+  layout = screenLayout(applied); // then geometry
   root.scale.set(applied);
   syncViewport();
   helpSession.reclamp(layout);
@@ -1782,13 +1790,32 @@ function doEditorNew(): void {
   showEditorNotice(t('shell.editor.newMap'));
 }
 
+// One contact owns a gesture across both the shell and the run controller. Capture
+// mouse drags too, so releasing outside the canvas cannot leave a held action.
+let activePointer: number | null = null;
+let touchActive = navigator.maxTouchPoints > 0 && window.matchMedia?.('(pointer' + ':' + ' coarse)').matches === true;
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+  app.canvas.addEventListener(type, (e) => {
+    const ending = type !== 'pointerdown' && type !== 'pointermove';
+    if (!e.isPrimary || ((ending || activePointer !== null) && activePointer !== e.pointerId)) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (type === 'pointerdown' || type === 'pointermove') touchActive = e.pointerType === 'touch';
+    if (type === 'pointerdown') {
+      activePointer = e.pointerId;
+      app.canvas.setPointerCapture(e.pointerId);
+    } else if (ending) activePointer = null;
+  }, true);
+}
+
 const mouse = new MouseController(app, {
   layout: () => layout,
   state: () => state,
   menu: () => menu,
   dialog: () => dialog,
   screen: () => screen,
-  uiScale: () => effectiveScale(),
+  localPoint: canvasPoint,
   restartWindows: doRestartWindows,
   startEndless: () => {
     enterEndless(state);
@@ -2042,7 +2069,6 @@ function startStroke(e: PointerEvent, tile: { col: number; row: number }): void 
   if (refusal) return showEditorNotice(refusal);
   if (e.button === 2 || !['start', 'exit', 'shutter'].includes(editor.tool)) {
     painting = e.pointerId;
-    app.canvas.setPointerCapture(e.pointerId);
   }
   scheduleDraftSave();
   if (e.button === 0) grantAchievement('editor-first');
@@ -2051,7 +2077,8 @@ let splitterDrag = false;
 
 function canvasPoint(e: PointerEvent): { x: number; y: number } {
   const rect = app.canvas.getBoundingClientRect();
-  return devicePointToLogical(e.clientX - rect.left, e.clientY - rect.top, effectiveScale());
+  const offset = canvasOffset(e.clientX - rect.left, e.clientY - rect.top, rect.width, host.classList.contains('rotated'));
+  return devicePointToLogical(offset.x, offset.y, effectiveScale());
 }
 
 function handleEditorAction(action: EditorAction): void {
@@ -2115,7 +2142,7 @@ loadInput.style.boxSizing = 'border-box';
 loadInput.style.font = '13px ' + FONT;
 loadInput.style.display = 'none';
 loadInput.style.zIndex = '10';
-document.body.appendChild(loadInput);
+host.appendChild(loadInput);
 loadInput.addEventListener('input', () => {
   loadText = loadInput.value;
   loadStatus = '';
@@ -2149,7 +2176,7 @@ nameInput.style.boxSizing = 'border-box';
 nameInput.style.font = '13px ' + FONT;
 nameInput.style.display = 'none';
 nameInput.style.zIndex = '10';
-document.body.appendChild(nameInput);
+host.appendChild(nameInput);
 nameInput.addEventListener('keydown', (e) => {
   if (e.isComposing) return;
   e.stopPropagation();
@@ -2178,7 +2205,7 @@ searchInput.style.boxSizing = 'border-box';
 searchInput.style.font = '11px ' + FONT;
 searchInput.style.display = 'none';
 searchInput.style.zIndex = '10';
-document.body.appendChild(searchInput);
+host.appendChild(searchInput);
 searchInput.addEventListener('input', () => {
   helpSession.searchText = searchInput.value;
 });
@@ -2221,6 +2248,16 @@ app.canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (screen === 'maps') {
+    if (swipe) {
+      const dy = swipe.y - y;
+      swipe.moved ||= Math.hypot(x - swipe.x, dy) * effectiveScale() > 8;
+      if (swipe.moved) {
+        const grid = mapGridMetrics(layout.client, ROSTER.length, swipe.row);
+        mapsScroll = clampMapScroll(swipe.row + Math.round(dy / (grid.rowStep * 0.5)), grid.scrollMax);
+        mapsHover = null;
+      }
+      return;
+    }
     if (mapsThumbDrag) {
       mapsScroll = mapsScrollForThumbY(y);
       return;
@@ -2263,6 +2300,10 @@ app.canvas.addEventListener('pointerdown', (e) => {
         mapsScroll = clampMapScroll(mapsScroll + dir * (grid.rowsVisible - 1), grid.scrollMax);
         return;
       }
+    }
+    if (e.pointerType === 'touch' && pointInRect(grid.view, x, y)) {
+      swipe = { x, y, row: grid.firstRow, moved: false };
+      return;
     }
     const idx = mapCardAt(layout.client, x, y, ROSTER.length, mapsScroll);
     if (idx !== null) {
@@ -2403,19 +2444,40 @@ app.canvas.addEventListener('pointerdown', (e) => {
   }
 });
 
-window.addEventListener('blur', finishStroke);
+function endGesture(): void {
+  activePointer = null;
+  swipe = null;
+  mapsThumbDrag = false;
+  scrollThumb = null;
+  if (painting !== null) finishStroke();
+  if (touchActive) {
+    mouse.hover.hud = null;
+    mouse.hover.onBoard = false;
+    mouse.hover.menuItem = -1;
+    mouse.hover.titleControl = null;
+    editorPointer = null;
+    menuHover = null;
+    mapsHover = null;
+  }
+}
+
+window.addEventListener('blur', endGesture);
 for (const event of ['pointercancel', 'lostpointercapture', 'pointerup'] as const) {
   app.canvas.addEventListener(event, (e) => {
-    if (painting === e.pointerId) finishStroke();
+    const tap = swipe;
+    endGesture();
+    if (event === 'pointerup' && screen === 'maps' && tap && !tap.moved) {
+      const { x, y } = canvasPoint(e);
+      if (Math.hypot(x - tap.x, y - tap.y) * effectiveScale() > 8) return;
+      const idx = mapCardAt(layout.client, tap.x, tap.y, ROSTER.length, mapsScroll);
+      if (idx !== null && idx < unlockedCount(profile.runs)) {
+        mapsFocus = idx;
+        startSelectedMap();
+      }
+    }
   });
 }
 app.canvas.addEventListener('pointerleave', () => { editorPointer = null; });
-app.canvas.addEventListener('pointerup', (e) => {
-  if (e.button === 0) {
-    mapsThumbDrag = false;
-    scrollThumb = null;
-  }
-});
 
 app.canvas.addEventListener('wheel', (e) => {
   const { x, y } = canvasPoint(e as unknown as PointerEvent);
@@ -2928,7 +2990,7 @@ app.ticker.add((ticker) => {
       continueLabel: label,
       daily: dailyMenu(),
       time: menuTime,
-      route: currentPath(state),
+      route: viewRoutes(state)[0],
       bestWave: profile.bestWave,
       runs: totals.runs,
       achievements: profile.achievements.length,
@@ -2968,6 +3030,8 @@ app.ticker.add((ticker) => {
   }
 
   cursor.position.set(mouse.hover.x, mouse.hover.y);
+  cursorFallback.position.copyFrom(cursor.position);
+  cursor.renderable = cursorFallback.renderable = !touchActive;
   perfHud.frame(performance.now() - jsStart, simMs, ticker.deltaMS);
   flushGameLog();
 });
@@ -3034,6 +3098,7 @@ function hudTooltipLines(action: HudAction, s: RunState): TooltipLine[] {
 function updateTooltip(): void {
   const h = mouse.hover;
   const suppressed =
+    (touchActive && activePointer === null) ||
     state.selected !== null || // placing a tower
     menu !== null || // dropdown open
     dialog !== null || // modal open
@@ -3132,7 +3197,11 @@ function updateTooltip(): void {
 }
 
 app.renderer.on('resize', () => {
-  layout = computeLayout(app.screen.width / effectiveScale(), app.screen.height / effectiveScale());
+  endGesture();
+  mouse.release();
+  const scale = effectiveScale();
+  root.scale.set(scale);
+  layout = screenLayout(scale);
   syncViewport();
   helpSession.reclamp(layout);
   // shadow-resize: play in an 800×600 window.
@@ -3149,6 +3218,8 @@ window.addEventListener('pagehide', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
+    endGesture();
+    mouse.release();
     maybeSaveRun(true);
     scheduleDraftSave(true);
   }

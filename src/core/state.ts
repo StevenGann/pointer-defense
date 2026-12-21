@@ -266,7 +266,8 @@ export function pointerDamageMult(s: RunState): number {
 export function towerCost(s: RunState, kind: TowerKind): number {
   const base = Math.round(TOWER_STATS[kind].cost * s.treeEffects.costMultiplier);
   if (kind === 'wall' || !hasUpgrade(s, 'bulk-requisition')) return base;
-  const copies = s.towers.filter((t) => t.kind === kind).length;
+  let copies = 0;
+  for (const tower of s.towers) if (tower.kind === kind) copies++;
   return Math.floor(base * (1 - Math.min(BULK_DISCOUNT_CAP, BULK_DISCOUNT_PER_COPY * copies)));
 }
 

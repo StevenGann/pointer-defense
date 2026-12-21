@@ -53,19 +53,21 @@ export function popupCloseHit(e: Enemy, board: PopupBoard, px: number, py: numbe
 /**
  * Where an enemy sits in the draw order. Bosses draw over regular enemies so a boss is never hidden
  * behind the crowd escorting it, and flyers draw over everything because they are above the board — a
- * flyer boss is a flyer first and a boss second. Ties keep spawn order (the sort is stable), so the
- * crowd still reads front-to-back.
+ * flyer boss is a flyer first and a boss second. Ties keep spawn order.
  */
-function drawRank(e: Enemy): number {
-  if (isFlyerKind(e.kind)) return 2;
-  return isBossKind(e.kind) ? 1 : 0;
-}
-
-/** Pop-up windows draw beneath every other enemy, so anything standing over them stays visible. */
-export function enemyDrawOrder(enemies: readonly Enemy[]): { popups: Enemy[]; others: Enemy[] } {
-  const popups: Enemy[] = [];
-  const others: Enemy[] = [];
-  for (const e of enemies) (e.kind === 'popup' ? popups : others).push(e);
-  others.sort((a, b) => drawRank(a) - drawRank(b));
-  return { popups, others };
+export function enemyDrawOrder(enemies: readonly Enemy[], out = {
+  popups: [] as Enemy[], others: [] as Enemy[], bosses: [] as Enemy[], flyers: [] as Enemy[],
+}) {
+  const { popups, others, bosses, flyers } = out;
+  popups.length = others.length = bosses.length = flyers.length = 0;
+  // Stable linear partition, with reusable storage for crowded waves.
+  for (const e of enemies) {
+    if (e.kind === 'popup') popups.push(e);
+    else if (isFlyerKind(e.kind)) flyers.push(e);
+    else if (isBossKind(e.kind)) bosses.push(e);
+    else others.push(e);
+  }
+  for (const e of bosses) others.push(e);
+  for (const e of flyers) others.push(e);
+  return out;
 }

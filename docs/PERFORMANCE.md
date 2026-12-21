@@ -26,7 +26,7 @@ export function nextQuality(current: QualityLevel, frameMs: number, samples: num
 
 - Frame time is sampled as an exponential moving average over 30 frames (one frame is noise).
 - Above **22 ms** for that window, step down one level: `full → no-shadows → lean`.
-- Below **14 ms** for 120 frames, step back up one level. The asymmetry (fast down, slow up) stops
+- Below **17.5 ms** for 120 frames, step back up one level. The asymmetry (fast down, slow up) stops
   it oscillating at the boundary.
 - `no-shadows` skips the shadow sprite for every enemy except bosses and the Carrier.
 - `lean` additionally skips tower auras, wrenches and the frame-motion of the tip marquee.
@@ -36,9 +36,12 @@ export function nextQuality(current: QualityLevel, frameMs: number, samples: num
 
 ## 2. Stop redrawing static layers
 
-- **Route layer**: the route is rebuilt every frame with thick strokes over the whole board. Key it by
-  `routeKey(state)` (the tile lists plus cell size) and redraw only when the key changes — on tower
-  placement, sale, toggle, or a map change.
+- The board, HUD and main menu share `viewRoutes(state)`. Each field rebuild replaces the
+  distance fields and invalidates the paths. The board also redraws when its geometry or grid changes.
+- The build palette retains its button graphics until prices, affordability, selection, layout,
+  language, theme, hover or the onboarding pulse changes.
+- High-density canvases use quarter steps above 1x when native resolution would exceed 2560 × 1440
+  pixels in total. Native 1x displays retain their full resolution. This limits multisampling cost.
 - **Health bars**: a bar is drawn only for an enemy that has taken damage (`hp < maxHp`), for a shield
   or a boss. Full-health enemies get nothing, which is most of the board in the first seconds of a
   wave.
@@ -99,7 +102,7 @@ Reading it:
 
 ## Tests
 
-1. The governor steps down above 22 ms after 30 samples, steps up below 14 ms after 120, and never
+1. The governor steps down above 22 ms after 30 samples, steps up below 17.5 ms after 120, and never
    oscillates on an alternating 21/15 ms sequence.
 2. A pinned level (`?quality=full`) never changes.
 3. The route key changes on a tower placement and does not change across ticks with no building.

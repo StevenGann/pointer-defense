@@ -204,10 +204,16 @@ export function artNameForEnemy(kind: EnemyKind): string | null {
  * to its base type's, so deleting a boss file degrades to the old shared art instead of dropping the
  * body to the procedural shape.
  */
+const enemyNames = new Map<EnemyKind, readonly string[]>();
+
 export function enemyArtNames(kind: EnemyKind): readonly string[] {
+  const cached = enemyNames.get(kind);
+  if (cached) return cached;
   const own = artNameForEnemy(kind);
   const base = artNameForEnemy(baseEnemyKind(kind));
-  return own !== null && base !== null && own !== base ? [own, base] : own !== null ? [own] : [];
+  const names = own !== null && base !== null && own !== base ? [own, base] : own !== null ? [own] : [];
+  enemyNames.set(kind, names);
+  return names;
 }
 
 /** The plinth asset for a tower kind (`<kind>-base`), or null when the kind ships no plinth (the Wall). */

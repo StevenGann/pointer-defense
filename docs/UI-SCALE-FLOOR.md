@@ -20,7 +20,10 @@ not.
    scale, but the applied scale is
    `effectiveUiScale(requested, screenW, screenH)` = the largest value in `UI_SCALES` that is
    `<= requested` **and** leaves at least the floor in both axes; `1` when even that cannot fit.
-   Pure and exported, so it is tested without a window.
+   This determines the Text Size selection. Below the floor, the stage also fits the viewport
+   using the smaller of screen width / 1280 and screen height / 720. This preserves the requested
+   setting. Portrait touch screens rotate the canvas and HTML fields together, and pointer input
+   applies the inverse rotation before dividing by the stage scale.
 2. Everything that reads the scale — `computeLayout`, `root.scale`, `devicePointToLogical`,
    `syncViewport`, the screen-size checks — uses the **effective** scale. The profile keeps the
    requested value so the setting survives a move to a bigger monitor.

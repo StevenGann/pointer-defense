@@ -5,7 +5,7 @@
  *
  * Frame time is smoothed with a 30-frame exponential moving average. When that average climbs above
  * 22 ms the level steps down one step (`full -> no-shadows -> lean`); it only steps back up once the
- * average has stayed below 14 ms for 120 consecutive frames. The asymmetry (fast down, slow up)
+ * average has stayed below 17.5 ms for 120 consecutive frames. The asymmetry (fast down, slow up)
  * keeps a borderline machine from oscillating between two levels, and the 30-frame warm-up after
  * every change means one slow frame is noise, not a reason to degrade.
  */
@@ -17,7 +17,8 @@ const LEVELS: readonly QualityLevel[] = ['full', 'no-shadows', 'lean'];
 
 const EMA_WINDOW = 30;
 const STEP_DOWN_MS = 22;
-const STEP_UP_MS = 14;
+// A healthy vsynced 60 Hz screen delivers 16.67 ms and can never sustain 14 ms.
+const STEP_UP_MS = 17.5;
 const STEP_UP_FRAMES = 120;
 
 /** The smoothed frame time used by the thresholds and the `?fps=1` readout. */

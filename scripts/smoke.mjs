@@ -189,7 +189,8 @@ import {
   livingBosses,
   visibleBossBars,
 } from '../src/view/bossBars.ts';
-import { backingStorePixelSize } from '../src/view/screen.ts';
+import { viewRoutes } from '../src/view/routes.ts';
+import { backingStorePixelSize, canvasOffset, gameViewport, renderRatio } from '../src/view/screen.ts';
 import { HELP_PAGES, pageUnlocked, lockedReason, pageById } from '../src/content/help.ts';
 import { computeHelpLayout, clampHelpPosition, defaultHelpPosition, helpRows, treeRowLabel, helpHitAt, pageBodyHeight, computeHelpScroll, HelpSession, helpIndexList, helpSearchResults, helpTopicPath, helpTopicCount, helpPrintDocument, helpOptionsMenu, helpOptionsHitAt, helpContextMenuLayout, helpContextHitAt, HELP_W, HELP_H, HELP_LINE_H, HELP_HEADING_H, HELP_SCROLL_LINES, helpArtLayout } from '../src/view/help.ts';
 import { parseHelpMarkdown, layoutHelpBlocks, helpMeasure, ITEM_GAP } from '../src/view/helpMarkdown.ts';
@@ -13407,7 +13408,7 @@ function dailyState(date) {
 }
 
 // --- Frame budget (docs/PERFORMANCE.md): the governor, pinned levels, cached layers, caps -------
-// 1. The governor steps down above 22 ms after 30 samples, up below 14 ms after 120, and never
+// 1. The governor steps down above 22 ms after 30 samples, up below 17.5 ms after 120, and never
 //    oscillates on an alternating 21/15 ms stream.
 {
   let q = 'full';
@@ -13416,6 +13417,10 @@ function dailyState(date) {
 
   for (let i = 0; i < 250; i++) q = nextQuality(q, 5, 30 + i);
   check(q === 'full', `governor steps back up below 14 ms after 120 frames (${q})`);
+
+  let recovery = 'lean';
+  for (let i = 0; i < 360; i++) recovery = nextQuality(recovery, 1000 / 60, i);
+  check(recovery === 'full', 'governor can recover at a steady 60 Hz');
 
   let prev = q;
   let oscillated = false;
@@ -13455,11 +13460,14 @@ function dailyState(date) {
 {
   const s = stateOnLevel('open-field');
   const before = routeKey(s);
+  const paths = viewRoutes(s);
   for (let i = 0; i < 120; i++) tick(s);
+  check(paths === viewRoutes(s), 'view routes reused between field changes');
   check(routeKey(s) === before, 'route key is stable across ticks with no building');
 
   s.economy.salvage = 10000;
   check(placeTower(s, 'gun', 3, 5), 'place a gun on the route');
+  check(paths !== viewRoutes(s), 'view routes invalidated on placement');
   check(routeKey(s) !== before, 'route key changes on a tower placement');
 }
 
@@ -16137,6 +16145,36 @@ const pageText = (id) => pageById(id).body.join('\n');
 
   // 49b. A device point maps to logical by dividing by the scale, so a click at 2x lands where the
   // same logical point does at 1x (and therefore in the same panel).
+  for (const theme of THEME_ORDER) {
+    setTheme(theme);
+    const deck = computeLayout(1280, 800, true);
+    const run = createRunState();
+    const hud = computeHud(deck, run);
+    check(hud.towers[0].rect.h >= 36 && hud.autoWave.y + hud.autoWave.h <= deck.leftPanel.y + deck.leftPanel.h, 'Deck touch palette fits ' + theme);
+    check(hudButtonAt(deck, run, hud.pause.x + 10, hud.pause.y + 10) === 'pause', 'touch pause hit ' + theme);
+  }
+  setTheme('win95');
+  const small = computeLayout(1558, 720, true);
+  const run = createRunState();
+  const panel = new HudView();
+  panel.draw(run, small, null);
+  let clears = 0;
+  const clear = panel.palette.clear.bind(panel.palette);
+  panel.palette.clear = () => { clears++; return clear(); };
+  panel.draw(run, small, null);
+  check(clears === 0, 'unchanged tower palette retains its graphics');
+  run.economy.salvage = 0;
+  panel.draw(run, small, null);
+  check(clears === 1, 'changing affordability redraws the palette');
+  panel.draw(run, small, 'gun');
+  check(clears === 2, 'hover redraws the palette');
+  const phone = gameViewport(390, 844, true);
+  check(phone.rotated && phone.width === 844 && phone.height === 390, 'portrait touch uses landscape coordinates');
+  const point = canvasOffset(90, 620, 390, true);
+  check(point.x === 620 && point.y === 300, 'touch coordinates invert portrait rotation');
+  check(!gameViewport(390, 844, false).rotated && !gameViewport(1280, 800, true).rotated, 'desktop and Deck stay upright');
+  check(renderRatio(1280, 800, 1) === 1 && renderRatio(844, 390, 3) === 3, 'native density within budget');
+  check(renderRatio(1920, 1080, 2) === 1.25, 'high density MSAA pixel budget');
   const mapped = devicePointToLogical(1000, 600, 2);
   check(mapped.x === 500 && mapped.y === 300, 'ui scale: device (1000,600) maps to logical (500,300) at 2x');
   const at2 = devicePointToLogical(1000, 600, 2);

@@ -468,7 +468,8 @@ export class MenuScreenView {
   private readonly newsMask = new Graphics();
   private readonly newsTexts: Text[] = [];
   /** Cached route polyline and creep parameters, so a frame allocates nothing. */
-  private cachedRouteKey = '';
+  private cachedRoute?: readonly Tile[];
+  private cachedClient?: Rect;
   private routePts: { x: number; y: number }[] = [];
   private routeOriginX = 0;
   private routeOriginY = 0;
@@ -537,15 +538,9 @@ export class MenuScreenView {
   }
 
   private ensureRoute(route: readonly Tile[], client: Rect): void {
-    const key = route
-      .map((t) => {
-        const col = t.col;
-        const row = t.row;
-        return col + ',' + row;
-      })
-      .join(';');
-    if (key === this.cachedRouteKey) return;
-    this.cachedRouteKey = key;
+    if (route === this.cachedRoute && client === this.cachedClient) return;
+    this.cachedRoute = route;
+    this.cachedClient = client;
     this.routePts = routePoints(route.length > 0 ? route : [{ col: 0, row: 0 }, { col: 1, row: 0 }]);
     this.creepSpecs = menuCreepSpecs();
     this.creepPool.length = 0;

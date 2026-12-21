@@ -411,6 +411,7 @@ export interface StatusPanes {
 }
 
 export interface Layout {
+  touch?: boolean;
   window: Rect;
   title: Rect;
   menu: Rect;
@@ -425,7 +426,7 @@ export interface Layout {
   boardH: number;
 }
 
-export function computeLayout(vw: number, vh: number): Layout {
+export function computeLayout(vw: number, vh: number, touch = false): Layout {
   const inset = WINDOW_INSET;
   // System 7 keeps its menu bar at the top of the screen, not in the window (docs/THEMES-6.md). The
   // window starts below the bar and has no menu band of its own.
@@ -454,7 +455,8 @@ export function computeLayout(vw: number, vh: number): Layout {
   };
   const status: Rect = { x: win.x + inset, y: win.y + win.h - inset - STATUS_H, w: win.w - inset * 2, h: STATUS_H };
 
-  const PANEL_W = 168;
+  // Spend spare width on handheld controls without squeezing a narrow board.
+  const PANEL_W = touch ? Math.min(208, 168 + Math.max(0, Math.floor((vw - 1280) / 2))) : 168;
   const leftPanel: Rect = { x: client.x, y: client.y, w: PANEL_W, h: client.h };
   const boardCol: Rect = {
     x: client.x + PANEL_W + 2,
@@ -490,6 +492,7 @@ export function computeLayout(vw: number, vh: number): Layout {
     title,
     menu,
     client,
+    touch,
     leftPanel: buildPanel,
     boardCol,
     rightPanel: infoPanel,

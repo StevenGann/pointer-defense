@@ -1,7 +1,7 @@
 import { fields } from './skins/playfield.ts';
 import { Container, Graphics, Sprite, Text, Texture, TextureSource } from 'pixi.js';
 import { paintedChrome, dottedLine, drawScrollArrows, SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
-import { t } from '../i18n/index.ts';
+import { currentLocaleName, t } from '../i18n/index.ts';
 import { levelName } from '../i18n/names.ts';
 import { isRtl, textX } from './direction.ts';
 import { COLS, ROWS } from '../core/grid.ts';
@@ -143,6 +143,7 @@ export class MapsScreenView {
   private readonly cardXs: number[] = new Array<number>(ROSTER.length);
   private readonly cardYs: number[] = new Array<number>(ROSTER.length);
   private maskKey = '';
+  private lastDraw?: { layout: Layout; best: ReadonlyMap<string, number>; key: string };
 
   constructor() {
     this.titleText = makeText(t('shell.maps.title'), PAL.accent, true);
@@ -175,6 +176,11 @@ export class MapsScreenView {
   }
 
   draw(l: Layout, focus: number, hover: number | null, best: ReadonlyMap<string, number>, scroll: number, unlocked: number): void {
+    // History is a fresh snapshot each time the gallery opens.
+    const drawKey = [focus, hover, scroll, unlocked, currentLocaleName(), SKIN.id].join('|');
+    const last = this.lastDraw;
+    if (last && last.layout === l && last.best === best && last.key === drawKey) return;
+    this.lastDraw = { layout: l, best, key: drawKey };
     const g = this.cardGfx;
     g.clear();
     this.scrollGfx.clear();
@@ -215,6 +221,9 @@ export class MapsScreenView {
       const locked = i >= unlocked;
       const x = this.cardXs[i];
       const y = this.cardYs[i];
+      const visible = y < m.view.y + m.view.h && y + MAP_CARD_H > m.view.y;
+      this.thumbSprites[i].visible = this.nameTexts[i].visible = this.historyTexts[i].visible = visible;
+      if (!visible) continue;
       const rect: Rect = { x, y, w: MAP_CARD_W, h: MAP_CARD_H };
       const hovered = hover === i && !locked;
       const selected = i === focus && !locked;
