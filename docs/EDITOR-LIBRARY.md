@@ -3,6 +3,9 @@
 The editor keeps a working draft and a library of playable maps in local browser storage.
 An asterisk beside the name means the drawing has changes outside its saved library entry.
 
+The editor always uses Win95. Test runs and the main menu use the player's chosen theme.
+Returning from a test switches the editor back to Win95.
+
 ## Drawing and testing
 
 - Press **1–7** to select the corresponding tool. Drag to draw, or hold **Shift** as you

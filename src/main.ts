@@ -40,7 +40,7 @@ import { readRememberedMap, rememberMap } from './core/mapSave.ts';
 import { buyNode, effectsFor, treeNodeById } from './core/tree.ts';
 import { achievementName } from './core/achievements.ts';
 import { unlockAchievement } from './steam.ts';
-import { ChromeView, computeLayout, devicePointToLogical, FONT, onThemeFontReady, PAL, pointInRect, scrollArrowLen, scrollbarHitAt, scrollFromThumbY, setSkinRenderer, setTheme, type Layout, type MenuName, type Rect, type ThemeId } from './view/chrome.ts';
+import { ChromeView, computeLayout, devicePointToLogical, FONT, onThemeFontReady, PAL, pointInRect, scrollArrowLen, scrollbarHitAt, scrollFromThumbY, setSkinRenderer, setTheme, SKIN, type Layout, type MenuName, type Rect, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
 import { SurgeBannerView, surgeBannerPlan, surgeBannerVariant } from './view/surgeBanner.ts';
@@ -196,12 +196,28 @@ function palCss(color: number): string {
 }
 
 let profile: Profile = loadProfile();
+// A run-in-progress save (docs/RUN-SAVE.md). `?nosave` disables saving entirely, for the tests and
+// for debugging, and then no save is read either so a stale Continue never appears.
+const nosave = new URLSearchParams(window.location.search).has('nosave');
+window.addEventListener('pagehide', () => flushGameLog(true));
+/** The restored run shown by the menu's Continue button, or null when there is nothing to resume. */
+let continueState: RunState | null = nosave ? null : loadRunSave(profile);
+// A valid save lands on the menu so Continue is the primary action; otherwise boot follows the
+// remembered choice (Play resumes the normal flow straight into a run).
+let screen: Screen =
+  continueState !== null ? 'menu' : profile.lastChoice === 'editor' ? 'editor' : profile.lastChoice === 'load' ? 'menu' : 'maps';
+
+// Win95 belongs to the editor screen only. Never write this override into the profile.
+function screenTheme(): ThemeId {
+  return screen === 'editor' ? 'win95' : profile.theme;
+}
+
 // System 7 ships its own typeface. Text drawn before the file arrives used a fallback face, so the
 // views are rebuilt once it is ready (docs/THEMES-6.md).
 onThemeFontReady(() => {
-  if (profile.theme === 'macos7') rebuildChromeAndView();
+  if (SKIN.id === 'macos7') rebuildChromeAndView();
 });
-setTheme(profile.theme);
+setTheme(screenTheme());
 app.renderer.background.color = PAL.desktop;
 document.body.style.background = palCss(PAL.desktop);
 setCheatsUnlocked(profile.cheatsUnlocked);
@@ -229,12 +245,6 @@ function applyOverlayRect(input: HTMLInputElement, r: Rect, fontSize: number, pa
 
 let layout: Layout = computeLayout(app.screen.width / effectiveScale(), app.screen.height / effectiveScale());
 
-// A run-in-progress save (docs/RUN-SAVE.md). `?nosave` disables saving entirely, for the tests and
-// for debugging, and then no save is read either so a stale Continue never appears.
-const nosave = new URLSearchParams(window.location.search).has('nosave');
-window.addEventListener('pagehide', () => flushGameLog(true));
-/** The restored run shown by the menu's Continue button, or null when there is nothing to resume. */
-let continueState: RunState | null = nosave ? null : loadRunSave(profile);
 const SAVE_INTERVAL_TICKS = 120; // one write per two seconds of run time
 let lastRunSaveClock = -1;
 
@@ -478,10 +488,6 @@ function buyGlobalUpgrade(id: UpgradeId): void {
 // The app is one of three screens: the main menu, a live run, or the map editor. `runOrigin` says
 // where a run came from, so Esc (or File > Exit) returns a Test run to the editor — drawing intact —
 // and any other run to the menu.
-// A valid save lands on the menu so Continue is the primary action; otherwise boot follows the
-// remembered choice (Play resumes the normal flow straight into a run).
-let screen: Screen =
-  continueState !== null ? 'menu' : profile.lastChoice === 'editor' ? 'editor' : profile.lastChoice === 'load' ? 'menu' : 'maps';
 let runOrigin: 'play' | 'load' | 'editor' = 'play';
 // The rolling Konami cursor: how far into the sequence the player has typed (docs/KONAMI-CHEATS.md).
 let konamiCursor = 0;
@@ -999,6 +1005,13 @@ function applyTheme(id: ThemeId): void {
   if (profile.theme === id) return;
   profile.theme = id;
   saveProfile(profile);
+  syncScreenTheme();
+  hud.showNotice(themeLabel(id));
+}
+
+function syncScreenTheme(): void {
+  const id = screenTheme();
+  if (SKIN.id === id) return;
   setTheme(id);                                    // palette, font, metrics first
   const applied = effectiveScale();
   layout = computeLayout(app.screen.width / applied, app.screen.height / applied); // then geometry
@@ -1006,7 +1019,6 @@ function applyTheme(id: ThemeId): void {
   syncViewport();
   helpSession.reclamp(layout);
   rebuildChromeAndView();                          // then draw, with the new numbers
-  hud.showNotice(themeLabel(id));
 }
 
 function openMenu(name: MenuName | null): void {
@@ -1294,6 +1306,7 @@ function startRun(level: Level, origin: 'play' | 'load' | 'editor'): void {
   syncViewport();
   runOrigin = origin;
   screen = 'run';
+  syncScreenTheme();
   menu = null;
   dialog = null;
   closeRunModals();
@@ -1503,6 +1516,7 @@ function openEditorScreen(): void {
   loadInput.blur();
   recordsSession.hide();
   screen = 'editor';
+  syncScreenTheme();
 }
 
 function openLoadDialog(): void {
@@ -1560,6 +1574,7 @@ function exitEditor(): void {
   finishStroke();
   editorPointer = null;
   screen = 'menu';
+  syncScreenTheme();
 }
 
 /** Esc from a run: a Test run returns to the editor (drawing intact), anything else to the menu. */
@@ -1568,6 +1583,7 @@ function exitRun(): void {
   maybeSaveRun(true);
   if (runOrigin === 'editor') {
     screen = 'editor';
+    syncScreenTheme();
   } else {
     screen = 'menu';
     // The menu's Continue button reflects the save just written (or the absence of one).
@@ -1724,6 +1740,7 @@ function editorSave(asCopy = false): void {
   if (asCopy || (editor.libraryId === null && editor.name === '')) {
     saveNameOpen = true;
     nameInput.value = editor.name;
+    nameInput.style.color = palCss(PAL.text);
     nameInput.style.display = 'block';
     nameInput.focus();
     nameInput.select();
@@ -2125,7 +2142,6 @@ nameInput.style.border = 'none';
 nameInput.style.background = 'transparent';
 nameInput.dir = 'auto';
 nameInput.setAttribute('aria-label', t('dlg.mapLibrary.saveTitle'));
-nameInput.style.color = '#' + PAL.text.toString(16).padStart(6, '0');
 nameInput.style.caretColor = 'currentColor';
 nameInput.style.outline = 'none';
 nameInput.style.padding = '0 ' + '4px';
