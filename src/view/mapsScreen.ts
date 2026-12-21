@@ -1,3 +1,4 @@
+import { fields } from './skins/playfield.ts';
 import { Container, Graphics, Sprite, Text, Texture, TextureSource } from 'pixi.js';
 import { paintedChrome, dottedLine, drawScrollArrows, SKIN, FONT, FONT_SIZE, PAL, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
@@ -60,23 +61,14 @@ function darken8(color: number): number {
 
 /** The fill colour for a thumbnail cell: the floor colour, darkened 8 % for a no-build tile. */
 export function thumbBase(cell: ThumbCell): string {
-  if (SKIN.id === 'dos') {
-    if (cell === 'wall') return css(PAL.light);
-    if (cell === 'route' || cell === 'no-build') return css(PAL.dark);
-  }
+  const field = fields[SKIN.id];
   switch (cell) {
-    case 'wall':
-      return css(PAL.dark);
-    case 'route':
-      return css(PAL.shadow);
-    case 'no-build':
-      return css(darken8(PAL.face));
+    case 'wall': return css(field.wall);
+    case 'route': return css(field.ink);
+    case 'no-build': return css(SKIN.id === 'dos' ? field.ink : darken8(field.floor));
     case 'spawn':
-    case 'exit':
-      // The spawn and exit sit on the route; the marker colour is drawn over this mid tone.
-      return css(PAL.shadow);
-    default:
-      return css(PAL.face);
+    case 'exit': return css(PAL.shadow);
+    default: return css(field.floor);
   }
 }
 

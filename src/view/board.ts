@@ -1,4 +1,4 @@
-import { dosTile } from './skins/dos.ts';
+import { fields, FieldTiles, fieldBorder, fieldMarks } from './skins/playfield.ts';
 import { AlphaFilter, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import { artNameForBranch, artNameForTowerBase, artNameForTowerTurret, artSpriteSize, enemyArtNames, frameTexture, frameTextureFor, getArtFrames, getArtTexture, hasArt } from './art.ts';
 import { lifetimeFrame } from './anim.ts';
@@ -326,6 +326,7 @@ export interface BoardHover {
 
 export class BoardView {
   readonly root = new Container();
+  private readonly fieldTiles = new FieldTiles();
   private readonly tiles = new Graphics();
   private readonly path = new Graphics();
   readonly shots = new Container();
@@ -702,7 +703,7 @@ export class BoardView {
     const { board } = l;
     const cell = board.cell;
 
-    const layerKey = staticLayerKey(state, board);
+    const layerKey = SKIN.id + '|' + staticLayerKey(state, board);
     if (layerKey !== this.staticKey) {
       this.staticKey = layerKey;
       this.pathKey = '';
@@ -1105,12 +1106,7 @@ export class BoardView {
         if (!kind) continue;
         const px = board.x + col * cell;
         const py = board.y + row * cell;
-        if (SKIN.id === 'dos') {
-          dosTile(g, px, py, cell, kind);
-          continue;
-        }
-        const name = kind === 'blocked' ? 'obstacle' : 'tile';
-        const tex = getArtTexture(name, cell);
+        const tex = this.fieldTiles.texture(SKIN.id, kind, cell);
         if (tex !== null) {
           const s = new Sprite(tex);
           s.anchor.set(0.5, 0.5);
@@ -1118,18 +1114,11 @@ export class BoardView {
           s.width = cell;
           s.height = cell;
           this.tileSprites.addChild(s);
-        } else {
-          drawTile(g, kind, px, py, cell);
         }
+        fieldMarks(g, SKIN.id, kind, px, py, cell, tex !== null);
       }
     }
-    if (SKIN.id === 'dos') return;
-    for (let row = 0; row < ROWS; row++) {
-      for (let col = 0; col < COLS; col++) {
-        if (tileAt(grid, col, row) !== 'no-build') continue;
-        drawNoBuildHatch(g, board.x + col * cell, board.y + row * cell, cell);
-      }
-    }
+    fieldBorder(g, SKIN.id, board);
   }
 
   private drawRoute(
@@ -1139,7 +1128,7 @@ export class BoardView {
   ): void {
     const g = this.path;
     g.clear();
-    const dos = SKIN.id === 'dos';
+    const { ink, width, dash, gap } = fields[SKIN.id];
     routes.forEach((route, routeIndex) => {
       const offset = routeOffset(routeIndex, routes.length, cell);
       const segments: RouteSegment[] = [];
@@ -1152,39 +1141,16 @@ export class BoardView {
         const by = board.y + (b.row + 0.5) * cell;
         const segment = offsetSegment(ax, ay, bx, by, offset);
         segments.push(segment);
-        dashedLine(g, segment.a.x, segment.a.y, segment.b.x, segment.b.y, 4, dos ? 6 : 4, dos ? 2 : 3, dos ? PAL.dark : PAL.light);
+        dashedLine(g, segment.a.x, segment.a.y, segment.b.x, segment.b.y, dash, gap, width, ink);
       }
 
       for (let i = 1; i < segments.length; i++) {
         const from = segments[i - 1].b;
         const to = segments[i].a;
         if (from.x === to.x && from.y === to.y) continue;
-        g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ width: dos ? 2 : 3, color: dos ? PAL.dark : PAL.light });
+        g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ width, color: ink });
       }
     });
-  }
-}
-
-function drawTile(g: Graphics, kind: 'buildable' | 'blocked' | 'no-build', px: number, py: number, cell: number): void {
-  if (kind === 'blocked') {
-    g.rect(px, py, cell, cell).fill(0xa0a0a0);
-    edgeRect(g, px, py, cell, 0x707070);
-  } else {
-    g.rect(px, py, cell, cell).fill(PAL.face);
-    hline(g, px, px + cell, py + 0.5, PAL.highlight);
-    vline(g, px + 0.5, py, py + cell, PAL.highlight);
-    hline(g, px, px + cell, py + cell - 0.5, PAL.shadow);
-    vline(g, px + cell - 0.5, py, py + cell, PAL.shadow);
-  }
-}
-
-/**
- * The No-Build tile's translucent crosshatch: both diagonal families of a 1 px hatch, spacing 4 px,
- * inset 1 px, drawn in the tile pass beneath everything that moves (docs/NO-BUILD-TILE.md §2).
- */
-function drawNoBuildHatch(g: Graphics, px: number, py: number, cell: number): void {
-  for (const seg of hatchSegments(px + 1, py + 1, cell - 2, 4)) {
-    g.moveTo(seg.x1, seg.y1).lineTo(seg.x2, seg.y2).stroke({ width: 1, color: PAL.shadow, alpha: 0.14 });
   }
 }
 

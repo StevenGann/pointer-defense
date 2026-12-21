@@ -164,6 +164,7 @@ import {
 import { towerTooltipLines, upgradeTooltipLines, branchTooltipLines, tooltipText, targetModeDisplay, targetLockReason, pointerTooltipLines, fmtClickDamage, paletteTooltipLines, lockedPaletteLine, cursorTooltipLines, cursorUpgradeTooltipLines, cursorBranchTooltipLines, repairUpgradeTooltipLines, branchName } from '../src/view/tooltipText.ts';
 import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPHA, SHADOW_OFFSET, SHADOW_OFFSET_FLYER, SHADOW_OFFSET_FLYER_BOSS, SHADOW_OFFSET_FLYER_BOSS_SCALE, SHADOW_TINT, shadowOffsetFor, shadowVisibleFor, staticLayerKey, routeKey, enemyHealthBarVisible, shadowDrawnFor, ENEMY_COLOR, SHIELD_COLOR, TRACER_COLOR, TRANSITION_TICKS, CURSOR_ARROW_PX, cursorRingCentre, cursorLeashCentre, synergyEdgeEndpoints, synergyEdgeStyle, recoilOffset, RECOIL_DURATION_TICKS, RECOIL_PEAK_CELLS, SLOW_TINT } from '../src/view/board.ts';
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
+import { fields } from '../src/view/skins/playfield.ts';
 import { VGA } from '../src/view/skins/dos.ts';
 import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin, aero7Skin, paintedChrome, drawWindowChrome, selColor, computeScrollThumb, SCROLL_THUMB_MIN, scrollbarHitAt, scrollFromThumbY } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
@@ -6495,6 +6496,21 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   check(view.towerBaseSprites[0].visible, 'late-load: the gun base sprite appears after art loads');
   check(view.towerBaseSprites[0].texture === gunBase, 'late-load: the gun base is the loaded texture');
   check(view.tileSprites.children.length > 0, 'late-load: the static tile layer rebuilt as sprites');
+  // Keep one geometry and view while swapping skins. A cached 95 tile must never cover a new field.
+  for (const id of THEME_ORDER) {
+    setTheme(id);
+    view.draw(s, layout, 0, hover);
+    const style = fields[id];
+    check(style.ink !== style.floor && style.wall !== style.floor &&
+      thumbBase('route') === '#' + style.ink.toString(16).padStart(6, '0'),
+      id + ': route ink matches the gallery and stands out from the floor');
+    check(view.tileSprites.children.some(sprite => sprite.texture === tile) === (id === 'win95'),
+      id + ': only Windows 95 draws the classic tile SVG');
+    check(view.towerBaseSprites[0].texture === gunBase, id + ': field changes leave tower art alone');
+  }
+  setTheme('win95');
+  view.draw(s, layout, 0, hover);
+  check(view.tileSprites.children[0]?.texture === tile, 'switching back restores the original tile art');
   resetArt();
 }
 

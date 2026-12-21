@@ -1,11 +1,10 @@
-import { dosTile } from './skins/dos.ts';
+import { FieldTiles, fieldBorder, fieldMarks } from './skins/playfield.ts';
 import { Container, Graphics, Text } from 'pixi.js';
 import { SKIN, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { mirrorIfRtl } from './direction.ts';
 import { textWidth } from './metrics.ts';
 import { t } from '../i18n/index.ts';
 import { COLS, ROWS } from '../core/grid.ts';
-import { hatchSegments } from './wallAppearance.ts';
 import {
   EDITOR_TOOLS,
   editorToggleAt,
@@ -154,6 +153,7 @@ function makeText(text: string, fill: number, bold = false, size: number = FONT_
 }
 
 export class EditorView {
+  private readonly fieldTiles = new FieldTiles();
   readonly root = new Container();
   private readonly g = new Graphics();
   private readonly paletteTexts: Text[];
@@ -213,9 +213,17 @@ export class EditorView {
         const py = l.board.y + row * cell;
         const idx = row * COLS + col;
         const tile = model.tiles[idx];
-        drawEditorTile(g, tile, px, py, cell);
+        if (tile === 'shutter') {
+          drawEditorShutter(g, px, py, cell);
+          continue;
+        }
+        const kind = tile === 'wall' ? 'blocked' : tile === 'floor' ? 'buildable' : 'no-build';
+        const texture = this.fieldTiles.texture(SKIN.id, kind, cell);
+        if (texture) g.rect(px, py, cell, cell).fill({ texture, textureSpace: 'local' });
+        fieldMarks(g, SKIN.id, kind, px, py, cell, texture !== null);
       }
     }
+    fieldBorder(g, SKIN.id, l.board);
     // Start / exit markers.
     if (model.start) {
       this.startText.position.set(l.board.x + (model.start.col + 0.5) * cell, l.board.y + (model.start.row + 0.5) * cell);
@@ -317,43 +325,8 @@ function drawToolbarButton(g: Graphics, r: Rect, enabled: boolean, hovered: bool
   SKIN.push(g, r, !enabled ? 'disabled' : hovered ? 'hot' : 'normal');
 }
 
-function drawEditorTile(g: Graphics, tile: 'floor' | 'wall' | 'shutter' | 'no-build', px: number, py: number, cell: number): void {
-  if (SKIN.id === 'dos' && tile !== 'shutter') {
-    dosTile(g, px, py, cell, tile === 'wall' ? 'blocked' : tile === 'floor' ? 'buildable' : 'no-build');
-    return;
-  }
-  if (tile === 'wall') {
-    g.rect(px, py, cell, cell).fill(0xa0a0a0);
-    edgeRect(g, px, py, cell, 0x707070);
-  } else if (tile === 'shutter') {
-    g.rect(px, py, cell, cell).fill(0x807060);
-    edgeRect(g, px, py, cell, 0x403020);
-    g.moveTo(px + 2, py + cell - 2).lineTo(px + cell - 2, py + 2).stroke({ width: 1, color: 0x403020 });
-  } else {
-    g.rect(px, py, cell, cell).fill(PAL.face);
-    hline(g, px, px + cell, py + 0.5, PAL.highlight);
-    vline(g, px + 0.5, py, py + cell, PAL.highlight);
-    hline(g, px, px + cell, py + cell - 0.5, PAL.shadow);
-    vline(g, px + cell - 0.5, py, py + cell, PAL.shadow);
-    if (tile === 'no-build') {
-      for (const seg of hatchSegments(px + 1, py + 1, cell - 2, 4)) {
-        g.moveTo(seg.x1, seg.y1).lineTo(seg.x2, seg.y2).stroke({ width: 1, color: PAL.shadow, alpha: 0.14 });
-      }
-    }
-  }
-}
-
-function hline(g: Graphics, x0: number, x1: number, y: number, color: number): void {
-  g.moveTo(x0, y).lineTo(x1, y).stroke({ width: 1, color });
-}
-
-function vline(g: Graphics, x: number, y0: number, y1: number, color: number): void {
-  g.moveTo(x, y0).lineTo(x, y1).stroke({ width: 1, color });
-}
-
-function edgeRect(g: Graphics, x: number, y: number, s: number, color: number): void {
-  hline(g, x, x + s, y + 0.5, color);
-  hline(g, x, x + s, y + s - 0.5, color);
-  vline(g, x + 0.5, y, y + s, color);
-  vline(g, x + s - 0.5, y, y + s, color);
+function drawEditorShutter(g: Graphics, px: number, py: number, cell: number): void {
+  g.rect(px, py, cell, cell).fill(0x807060);
+  g.rect(px + 0.5, py + 0.5, cell - 1, cell - 1).stroke({ width: 1, color: 0x403020 });
+  g.moveTo(px + 2, py + cell - 2).lineTo(px + cell - 2, py + 2).stroke({ width: 1, color: 0x403020 });
 }
