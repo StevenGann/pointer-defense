@@ -158,9 +158,15 @@ export function fieldMarks(g: Graphics, id: ThemeId, kind: TileKind, x: number, 
     g.rect(x, y, s, 1).rect(x, y, 1, s).fill({ color: style.wall, alpha: 0.45 });
   }
   if (id === 'win95' && kind === 'blocked') {
-    // Recess the steel plate like a disabled control, with a dark leading edge.
-    g.rect(x, y, s, 1).rect(x, y, 1, s).fill(0x404040);
-    g.rect(x + 1, y + s - 1, s - 1, 1).rect(x + s - 1, y + 1, 1, s - 1).fill(0xffffff);
+    // Cover the SVG's sunken rim with the raised Win95 button bevel. Scale
+    // the highlight and shadow with the plate so the old rim cannot peek through.
+    const depth = Math.max(1, Math.round(s / 16));
+    for (let i = 0; i < depth; i++) {
+      const side = s - 2 * i;
+      const right = x + s - i - 1, bottom = y + s - i - 1;
+      g.rect(x + i, y + i, side, 1).rect(x + i, y + i, 1, side).fill(i === 0 ? 0xffffff : 0xdfdfdf);
+      g.rect(x + i + 1, bottom, side - 1, 1).rect(right, y + i + 1, 1, side - 1).fill(i === 0 ? 0x000000 : 0x808080);
+    }
   }
   if (kind === 'no-build' && (!textured || id === 'win95')) {
     for (const p of hatchSegments(x + 1, y + 1, s - 2, 5)) {
