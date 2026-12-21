@@ -818,6 +818,7 @@ export const uk: Catalogue = {
 
   'shell.continue': 'Хвиля {wave} — {map}',
   'shell.daily': 'Щоденно — {date}',
+  'shell.landscapeRequired': 'Гра доступна лише в альбомній орієнтації. Поверніть пристрій або розширте вікно.',
   'shell.maps.title': 'Вибір карти',
   'shell.maps.best': 'Найкраща хвиля: {n}',
   'shell.maps.best.none': 'Не зіграно',

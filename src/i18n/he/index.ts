@@ -822,6 +822,7 @@ export const he: Catalogue = {
   'shell.load.cancel': 'בטל',
   'shell.continue': 'גל {wave} — {map}',
   'shell.daily': 'יומי — {date}',
+  'shell.landscapeRequired': 'המשחק זמין רק במצב לרוחב. סובבו את המכשיר או הרחיבו את החלון.',
   'shell.maps.title': 'בחר מפה',
   'shell.maps.best': 'שיא: גל {n}',
   'shell.maps.best.none': 'טרם שוחק',

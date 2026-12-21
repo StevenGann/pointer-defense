@@ -806,6 +806,7 @@ export const zh: Catalogue = {
 
   'shell.continue': '第 {wave} 波 — {map}',
   'shell.daily': '每日 — {date}',
+  'shell.landscapeRequired': '仅支持横屏。请横置设备或加宽窗口。',
   'shell.maps.title': '选择地图',
   'shell.maps.best': '最佳：第 {n} 波',
   'shell.maps.best.none': '尚未游玩',

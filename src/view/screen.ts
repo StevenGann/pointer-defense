@@ -11,25 +11,19 @@ export function liveDevicePixelRatio(): number {
   return (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
 }
 
-/** Keep a landscape playfield on rotation-locked phones. */
-export function gameViewport(w: number, h: number, touch: boolean) {
-  const rotated = touch && h > w;
-  return { width: Math.max(1, rotated ? h : w), height: Math.max(1, rotated ? w : h), rotated };
+/** A square or portrait window cannot host the game, regardless of input device. */
+export function isLandscape(width: number, height: number): boolean {
+  return width > height && height > 0;
 }
 
 export function cssViewportSize() {
-  return gameViewport(window.innerWidth, window.innerHeight, navigator.maxTouchPoints > 0);
+  return { width: window.innerWidth, height: window.innerHeight };
 }
 
 /** Bound high-density MSAA work to a 1440p buffer without downsampling native 1x.
  * Quarter steps avoid invalidating all rasterized art on every pixel of a resize. */
 export function renderRatio(width: number, height: number, dpr: number): number {
   return Math.min(dpr, Math.max(1, Math.floor(4 * Math.sqrt(3686400 / (width * height))) / 4));
-}
-
-/** Invert the clockwise CSS rotation before applying the stage scale. */
-export function canvasOffset(x: number, y: number, width: number, rotated: boolean) {
-  return rotated ? { x: y, y: width - x } : { x, y };
 }
 
 /** The backing-store size a canvas must have to be crisp at `dpr` for a CSS size. */

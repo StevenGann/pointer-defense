@@ -26,6 +26,7 @@ export const shell = {
   'shell.news.title': 'News',
 
   // Map-selection gallery (docs/MAP-SELECT.md).
+  'shell.landscapeRequired': 'Landscape only. Turn your device sideways or widen the window.',
   'shell.maps.title': 'Select a map',
   'shell.maps.best': 'Best: wave {n}',
   'shell.maps.best.none': 'Not played',

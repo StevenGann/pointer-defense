@@ -69,6 +69,7 @@ jobs:
       - run: node scripts/android-orientation.mjs
 
       - run: npx cap sync android
+      - run: node scripts/android-orientation.mjs --check
 
       # --no-daemon: the runner is ephemeral and this is the only Gradle build, so a daemon
       # would only hold the workspace files open with nothing to reuse.

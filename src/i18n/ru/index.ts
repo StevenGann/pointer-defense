@@ -591,6 +591,7 @@ export const ru = {
 
   'shell.continue': 'Волна {wave} — {map}',
   'shell.daily': 'Ежедневный — {date}',
+  'shell.landscapeRequired': 'Игра доступна только в альбомной ориентации. Поверните устройство или расширьте окно.',
   'shell.maps.title': 'Выбор карты',
   'shell.maps.best': 'Лучшая волна: {n}',
   'shell.maps.best.none': 'Не сыграно',

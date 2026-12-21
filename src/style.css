@@ -9,11 +9,17 @@ body {
   -webkit-font-smoothing: none;
 }
 
-#app.rotated {
-  transform-origin: top left;
-  transform: translateX(100vw) rotate(90deg);
-  width: 100vh;
-  height: 100vw;
+#landscape-required:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #008080;
+  color: white;
+  padding: 2rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  text-align: center;
 }
 
 #app {

@@ -190,7 +190,7 @@ import {
   visibleBossBars,
 } from '../src/view/bossBars.ts';
 import { viewRoutes } from '../src/view/routes.ts';
-import { backingStorePixelSize, canvasOffset, gameViewport, renderRatio } from '../src/view/screen.ts';
+import { backingStorePixelSize, isLandscape, renderRatio } from '../src/view/screen.ts';
 import { HELP_PAGES, pageUnlocked, lockedReason, pageById } from '../src/content/help.ts';
 import { computeHelpLayout, clampHelpPosition, defaultHelpPosition, helpRows, treeRowLabel, helpHitAt, pageBodyHeight, computeHelpScroll, HelpSession, helpIndexList, helpSearchResults, helpTopicPath, helpTopicCount, helpPrintDocument, helpOptionsMenu, helpOptionsHitAt, helpContextMenuLayout, helpContextHitAt, HELP_W, HELP_H, HELP_LINE_H, HELP_HEADING_H, HELP_SCROLL_LINES, helpArtLayout } from '../src/view/help.ts';
 import { parseHelpMarkdown, layoutHelpBlocks, helpMeasure, ITEM_GAP } from '../src/view/helpMarkdown.ts';
@@ -16168,11 +16168,9 @@ const pageText = (id) => pageById(id).body.join('\n');
   check(clears === 1, 'changing affordability redraws the palette');
   panel.draw(run, small, 'gun');
   check(clears === 2, 'hover redraws the palette');
-  const phone = gameViewport(390, 844, true);
-  check(phone.rotated && phone.width === 844 && phone.height === 390, 'portrait touch uses landscape coordinates');
-  const point = canvasOffset(90, 620, 390, true);
-  check(point.x === 620 && point.y === 300, 'touch coordinates invert portrait rotation');
-  check(!gameViewport(390, 844, false).rotated && !gameViewport(1280, 800, true).rotated, 'desktop and Deck stay upright');
+  check(!isLandscape(390, 844) && !isLandscape(800, 800), 'portrait and square windows block play');
+  check(!isLandscape(800, 0), 'minimized window cannot run the game');
+  check(isLandscape(844, 390) && isLandscape(1280, 800), 'landscape phones and Deck allow play');
   check(renderRatio(1280, 800, 1) === 1 && renderRatio(844, 390, 3) === 3, 'native density within budget');
   check(renderRatio(1920, 1080, 2) === 1.25, 'high density MSAA pixel budget');
   const mapped = devicePointToLogical(1000, 600, 2);

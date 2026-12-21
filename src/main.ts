@@ -70,7 +70,7 @@ import { EffectsView } from './view/effects.ts';
 import { BossBarView } from './view/bossBars.ts';
 import { sfx, type SoundName } from './audio/sfx.ts';
 import { CameraShake, shakeImpulseFor } from './view/shake.ts';
-import { backingStorePixelSize, canvasOffset, cssViewportSize, liveDevicePixelRatio, renderRatio } from './view/screen.ts';
+import { backingStorePixelSize, isLandscape, cssViewportSize, liveDevicePixelRatio, renderRatio } from './view/screen.ts';
 import { getArtTexture, onArtInvalidate, preloadArt, setArtDpr } from './view/art.ts';
 import { repairHealingCount, TOWER_KINDS, isMortar, MINE_BLAST_RADIUS, type Branch, type TowerKind } from './core/towers.ts';
 import { isBossVariant, type EnemyKind } from './core/enemies.ts';
@@ -126,10 +126,42 @@ import { LOCALES } from './i18n/locales.ts';
 import pkg from '../package.json';
 
 const host = document.getElementById('app')!;
-const initial = cssViewportSize();
+const landscapeNotice = document.getElementById('landscape-required')!;
+function showLandscapeNotice(blocked: boolean): void {
+  host.hidden = blocked;
+  host.inert = blocked;
+  landscapeNotice.hidden = !blocked;
+  if (blocked) landscapeNotice.textContent = t('shell.landscapeRequired');
+}
+
+// Android pins MainActivity. Browsers can deny the lock, so the viewport
+// check remains authoritative even when the orientation API is present.
+async function lockLandscape(): Promise<void> {
+  const orientation = window.screen.orientation as ScreenOrientation & {
+    lock?: (mode: 'landscape') => Promise<void>;
+  };
+  try {
+    await orientation?.lock?.('landscape');
+  } catch {
+    // The landscape notice handles unsupported or denied requests.
+  }
+}
+void lockLandscape();
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) void lockLandscape();
+});
+
+const viewport = cssViewportSize();
+const ready = isLandscape(viewport.width, viewport.height);
+showLandscapeNotice(!ready);
+const initial = ready ? viewport : { width: MIN_LOGICAL_W, height: MIN_LOGICAL_H };
+window.addEventListener('keydown', (e) => {
+  if (host.inert) e.stopImmediatePropagation();
+}, true);
 const app = new Application();
 await app.init({
   background: PAL.desktop,
+  autoStart: false,
   width: initial.width,
   height: initial.height,
   // Native canvas listeners handle all input.
@@ -153,7 +185,17 @@ app.canvas.style.setProperty('cursor', 'none', 'important');
 // Keep the renderer, DOM overlays and input transform in sync.
 function applyResolution(): void {
   const size = cssViewportSize();
-  host.classList.toggle('rotated', size.rotated);
+  if (!isLandscape(size.width, size.height)) {
+    if (!host.inert) {
+      app.stop();
+      endGesture();
+      mouse.release();
+      showLandscapeNotice(true);
+    }
+    return;
+  }
+  if (host.inert) showLandscapeNotice(false);
+  if (!app.ticker.started) app.start();
   const dpr = renderRatio(size.width, size.height, liveDevicePixelRatio());
   setArtDpr(dpr);
   const target = backingStorePixelSize(size.width, size.height, dpr);
@@ -191,7 +233,6 @@ function watchResolution(): void {
 
   window.visualViewport?.addEventListener('resize', applyResolution);
 }
-watchResolution();
 
 function palCss(color: number): string {
   return '#' + color.toString(16).padStart(6, '0');
@@ -2077,8 +2118,7 @@ let splitterDrag = false;
 
 function canvasPoint(e: PointerEvent): { x: number; y: number } {
   const rect = app.canvas.getBoundingClientRect();
-  const offset = canvasOffset(e.clientX - rect.left, e.clientY - rect.top, rect.width, host.classList.contains('rotated'));
-  return devicePointToLogical(offset.x, offset.y, effectiveScale());
+  return devicePointToLogical(e.clientX - rect.left, e.clientY - rect.top, effectiveScale());
 }
 
 function handleEditorAction(action: EditorAction): void {
@@ -3209,6 +3249,9 @@ app.renderer.on('resize', () => {
     notifyAchievement(state, 'shadow-resize');
   }
 });
+
+// Start only once the input controller and resize listener are ready.
+watchResolution();
 
 // A closing or backgrounded tab writes immediately (docs/RUN-SAVE.md), so the run and the editor
 // draft survive.

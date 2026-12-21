@@ -842,6 +842,7 @@ export const es: Catalogue = {
 
   'shell.continue': 'Oleada {wave} — {map}',
   'shell.daily': 'Diario — {date}',
+  'shell.landscapeRequired': 'Solo en horizontal. Gira el dispositivo o ensancha la ventana.',
   'shell.maps.title': 'Elegir mapa',
   'shell.maps.best': 'Mejor: oleada {n}',
   'shell.maps.best.none': 'Sin jugar',

@@ -784,6 +784,7 @@ export const fr: Catalogue = {
   'shell.load.cancel': 'Annuler',
   'shell.continue': 'Vague {wave} — {map}',
   'shell.daily': 'Quotidien — {date}',
+  'shell.landscapeRequired': 'Mode paysage uniquement. Tournez votre appareil ou élargissez la fenêtre.',
   'shell.maps.title': 'Choisir une carte',
   'shell.maps.best': 'Meilleur\u00A0: vague {n}',
   'shell.maps.best.none': 'Jamais joué',

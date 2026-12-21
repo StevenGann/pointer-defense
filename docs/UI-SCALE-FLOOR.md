@@ -22,8 +22,9 @@ not.
    `<= requested` **and** leaves at least the floor in both axes; `1` when even that cannot fit.
    This determines the Text Size selection. Below the floor, the stage also fits the viewport
    using the smaller of screen width / 1280 and screen height / 720. This preserves the requested
-   setting. Portrait touch screens rotate the canvas and HTML fields together, and pointer input
-   applies the inverse rotation before dividing by the stage scale.
+   setting. Only landscape windows allow play.
+   A square or portrait viewport suspends rendering, simulation and input until landscape returns.
+   Android pins the activity to landscape. Browsers request the same lock where supported.
 2. Everything that reads the scale — `computeLayout`, `root.scale`, `devicePointToLogical`,
    `syncViewport`, the screen-size checks — uses the **effective** scale. The profile keeps the
    requested value so the setting survives a move to a bigger monitor.
