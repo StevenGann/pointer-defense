@@ -299,16 +299,16 @@ export const BUFF_KINDS: readonly BuffKind[] = ['turbo', 'overdrive', 'windfall'
 
 /** The name the HUD and notices show for a buff. */
 export const BUFF_NAMES: Readonly<Record<BuffKind, string>> = {
-  turbo: 'Turbo',
-  overdrive: 'Overdrive',
-  windfall: 'Windfall',
+  turbo: t('buff.turbo.name'),
+  overdrive: t('buff.overdrive.name'),
+  windfall: t('buff.windfall.name'),
 };
 
 /** One line for the notice shown when a buff is claimed. */
 export const BUFF_LINES: Readonly<Record<BuffKind, string>> = {
-  turbo: 'Turbo: towers fire faster for 20 s',
-  overdrive: 'Overdrive: click damage x2 for 20 s',
-  windfall: 'Windfall: kills pay +25% for 20 s',
+  turbo: t('buff.turbo.notice', { name: BUFF_NAMES.turbo }),
+  overdrive: t('buff.overdrive.notice', { name: BUFF_NAMES.overdrive }),
+  windfall: t('buff.windfall.notice', { name: BUFF_NAMES.windfall }),
 };
 
 /** The System Update pop-up: a small clickable window parked in the field's top-right corner. */

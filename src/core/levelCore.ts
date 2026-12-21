@@ -98,6 +98,10 @@ export function levelFingerprint(level: Level): string {
  *  load-code dialog. Reused so the game and the editor never disagree about what is wrong. */
 export function levelProblemMessage(reason: string): string {
   switch (reason) {
+    case 'no-build out of bounds':
+      return t('level.problem.noBuildBounds');
+    case 'no-build on a wall tile':
+      return t('level.problem.noBuildWall');
     case 'too many toggles':
       return t('level.problem.tooManyShutters');
     case 'toggle out of bounds':

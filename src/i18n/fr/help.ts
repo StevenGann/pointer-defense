@@ -6,7 +6,7 @@ import type { Catalogue } from '../index.ts';
  * Key-for-key translation of src/i18n/en/help.ts. Key names are byte-identical and {placeholders}
  * are preserved; only the surrounding prose is French. Tower and enemy names still come through
  * towerName() / enemyName(), not here. 'Pointer Defense', DPS, tier labels, branch letters and spec
- * names (CPU/GPU/RAM/Disk) keep their game form; HP becomes PV. Review against docs/GLOSSARY.md
+ * names (CPU/GPU/RAM) keep their game form; HP becomes PV. Review against docs/GLOSSARY.md
  * before release.
  */
 export const help: Catalogue = {
@@ -59,7 +59,7 @@ export const help: Catalogue = {
   // Mechanics: salvage and specs.
   'help.mechanics-salvage.1': 'La ferraille est la monnaie de la partie\u00A0: les éliminations en rapportent, et vous la dépensez en tours, en améliorations et pour le pointeur.',
   'help.mechanics-salvage.2': 'Les spécifications sont permanentes. Un redémarrage met en banque des points de restauration tirés de la ferraille cumulée de la partie, et ils sont reportés à la partie suivante.',
-  'help.mechanics-salvage.3': "Chaque spécification a un effet\u00A0: CPU {cpu} de dégâts de tour, GPU {gpu} de dégâts de pointeur, RAM +{ram} de ferraille de départ, Disk {disk} d'intégrité de départ (plafonds {caps}).",
+  'help.mechanics-salvage.3': "Chaque spécification a un effet\u00A0: CPU {cpu} de dégâts de tour, GPU {gpu} de dégâts de pointeur, RAM +{ram} de ferraille de départ, Disque {disk} d'intégrité de départ (plafonds {caps}).",
   'help.mechanics-salvage.4': 'Un niveau de spécification coûte {cost0} points de restauration au niveau 0, {cost1} au niveau 1, {cost2} au niveau 2, {cost3} au niveau 3, et continue de grimper.',
   'help.mechanics-salvage.5': 'Un redémarrage met en banque {gain20k} points de restauration à 20,000 de ferraille cumulée et {gain60k} à 60,000.',
 

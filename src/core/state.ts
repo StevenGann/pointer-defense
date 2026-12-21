@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts';
 import { towerName } from '../i18n/names.ts';
 import {
   inBounds,
@@ -998,7 +999,7 @@ export function isFinalWave(s: RunState): boolean {
 }
 
 /** The status-bar message every blocked No-Build action surfaces (docs/design.md §8). */
-export const NO_BUILD_MESSAGE = 'No-Build — the board is frozen this wave';
+export const NO_BUILD_MESSAGE = t('hud.noBuildWave', { modifier: t('name.modifier.no-build') });
 
 /** True while a wave with the no-build modifier is running: the whole board is frozen. */
 export function noBuildActive(s: RunState): boolean {
@@ -1732,9 +1733,9 @@ export function anyTowerRepairing(s: RunState): boolean {
  */
 export function autoWaveStatus(s: RunState): string | null {
   if (!s.autoWave || s.phase !== 'build' || s.autoWaveAtTick === 0) return null;
-  if (anyTowerRepairing(s)) return 'Auto: waiting for repairs';
+  if (anyTowerRepairing(s)) return t('hud.autoRepair');
   const remaining = Math.max(0, s.autoWaveAtTick - s.clock) / TICK_HZ;
-  return `Auto: next wave in ${remaining.toFixed(1)} s`;
+  return t('hud.autoNext', { seconds: remaining.toFixed(1) });
 }
 
 /** Spend RP on a permanent spec level. The cost curves with the level; capped rows are refused. */
@@ -3782,18 +3783,18 @@ function tickCursors(s: RunState): void {
  * It names what the cursor is doing right now: fighting (enemies in range), chasing a repair, or
  * idle because there is nothing damaged to fix.
  */
-export function cursorMaintenanceStatus(s: RunState, t: Tower): string | null {
-  if (t.tier < 3 || t.branch !== 'C') return null;
-  if (cursorRadiusHasEnemy(s, t)) return 'Idle — enemies in range';
+export function cursorMaintenanceStatus(s: RunState, tower: Tower): string | null {
+  if (tower.tier < 3 || tower.branch !== 'C') return null;
+  if (cursorRadiusHasEnemy(s, tower)) return t('hud.idleEnemies');
   let target: Tower | undefined;
-  if (t.cursorRepairTowerId !== null) {
-    target = s.towers.find((o) => o.id === t.cursorRepairTowerId);
-    if (target && !cursorRepairEligible(t, target, s.clock)) target = undefined;
+  if (tower.cursorRepairTowerId !== null) {
+    target = s.towers.find((o) => o.id === tower.cursorRepairTowerId);
+    if (target && !cursorRepairEligible(tower, target, s.clock)) target = undefined;
   }
-  if (!target) target = cursorRepairAcquire(s, t);
-  if (!target) return 'Idle — nothing to repair';
+  if (!target) target = cursorRepairAcquire(s, tower);
+  if (!target) return t('hud.idleUndamaged');
   const pct = Math.round((target.hp / target.maxHp) * 100);
-  return `Repairing ${towerName(target.kind)} ${pct}%`;
+  return t('hud.repairTarget', { tower: towerName(target.kind), pct });
 }
 
 function fireTowers(s: RunState): void {

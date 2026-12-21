@@ -18,13 +18,13 @@ export type EditorTool = 'floor' | 'wall' | 'shutter' | 'no-build' | 'start' | '
 export const EDITOR_TOOLS: readonly EditorTool[] = ['floor', 'wall', 'shutter', 'no-build', 'start', 'exit', 'eraser'];
 
 export const TOOL_NAMES: Readonly<Record<EditorTool, string>> = {
-  floor: 'Floor',
-  wall: 'Wall',
-  shutter: 'Shutter',
+  floor: t('shell.editor.tool.floor'),
+  wall: t('name.tower.wall'),
+  shutter: t('dlg.editor.shutter'),
   'no-build': t('shell.editor.tool.noBuild'),
-  start: 'Start',
-  exit: 'Exit',
-  eraser: 'Eraser',
+  start: t('shell.editor.tool.start'),
+  exit: t('shell.editor.tool.exit'),
+  eraser: t('shell.editor.tool.eraser'),
 };
 
 /** A new shutter's timing: 15 s cycle, open just under half, in phase (matches the Turnstile gate A). */
@@ -175,7 +175,7 @@ function shutterCount(model: EditorModel): number {
  * duplicate; a wall or shutter painted over a marker clears that marker.
  */
 export function paintEditor(model: EditorModel, col: number, row: number): string | null {
-  if (!editorInBounds(model, col, row)) return 'out of bounds';
+  if (!editorInBounds(model, col, row)) return t('shell.editor.bounds');
   const tool = model.tool;
   const idx = editorIndex(model, col, row);
   const tile = model.tiles[idx];
@@ -218,7 +218,7 @@ export function paintEditor(model: EditorModel, col: number, row: number): strin
       model.selectedShutter = { col, row };
       return null; // already a shutter: just open its timing fields
     }
-    if (shutterCount(model) >= MAX_TOGGLES) return 'too many shutters';
+    if (shutterCount(model) >= MAX_TOGGLES) return t('level.problem.tooManyShutters');
     pushUndo(model);
     model.tiles[idx] = 'shutter';
     setShutter(model, col, row);
@@ -261,18 +261,18 @@ export function setEditorToggle(
   value: number,
 ): string | null {
   const idx = model.toggles.findIndex((t) => t.col === col && t.row === row);
-  if (idx < 0) return 'no shutter on that tile';
-  const t = model.toggles[idx];
-  if (!Number.isFinite(value)) return 'invalid value';
+  if (idx < 0) return t('shell.editor.noShutter');
+  const toggle = model.toggles[idx];
+  if (!Number.isFinite(value)) return t('shell.editor.invalid');
 
-  const period = field === 'periodTicks' ? Math.max(1, Math.min(UINT16_MAX, Math.round(value))) : t.periodTicks;
+  const period = field === 'periodTicks' ? Math.max(1, Math.min(UINT16_MAX, Math.round(value))) : toggle.periodTicks;
   const open =
     field === 'openTicks'
-      ? Math.max(0, Math.min(t.periodTicks, Math.round(value)))
-      : Math.min(t.openTicks, period);
-  const phase = field === 'phaseTicks' ? Math.max(0, Math.min(UINT16_MAX, Math.round(value))) : t.phaseTicks;
+      ? Math.max(0, Math.min(toggle.periodTicks, Math.round(value)))
+      : Math.min(toggle.openTicks, period);
+  const phase = field === 'phaseTicks' ? Math.max(0, Math.min(UINT16_MAX, Math.round(value))) : toggle.phaseTicks;
 
-  if (period === t.periodTicks && open === t.openTicks && phase === t.phaseTicks) return null;
+  if (period === toggle.periodTicks && open === toggle.openTicks && phase === toggle.phaseTicks) return null;
   pushUndo(model);
   model.toggles[idx] = { col, row, periodTicks: period, openTicks: open, phaseTicks: phase };
   return null;
@@ -280,8 +280,8 @@ export function setEditorToggle(
 
 /** The first validation problem in the current drawing, or null when the map is legal. */
 export function editorValidation(model: EditorModel): string | null {
-  if (!model.start) return 'place a start tile';
-  if (!model.exit) return 'place an exit tile';
+  if (!model.start) return t('shell.editor.placeStart');
+  if (!model.exit) return t('shell.editor.placeExit');
   const reason = validateLevel(editorLevel(model));
   return reason === null ? null : levelProblemMessage(reason);
 }

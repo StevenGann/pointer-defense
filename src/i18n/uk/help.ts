@@ -5,7 +5,7 @@ import type { Catalogue } from '../index.ts';
  *
  * Machine draft — needs native review before the locale ships unflagged. Vocabulary reuses the main
  * Ukrainian catalogue (src/i18n/uk/index.ts): вежа, хвиля, брухт, цілісність, вказівник, крит,
- * розгін, гілка. Numbers travel as {placeholders}; HP, DPS, CPU/GPU/RAM/Disk, tier labels (T1…T12)
+ * розгін, гілка. Numbers travel as {placeholders}; HP, DPS, CPU/GPU/RAM, tier labels (T1…T12)
  * and branch letters stay untranslated.
  */
 export const help: Catalogue = {
@@ -58,7 +58,7 @@ export const help: Catalogue = {
   // Mechanics: salvage and specs.
   'help.mechanics-salvage.1': 'Брухт — це валюта забігу: вбивства платять його, а ви витрачаєте його на вежі, покращення та вказівник.',
   'help.mechanics-salvage.2': 'Характеристики постійні. Перезапуск перетворює брухт, зароблений за життя забігу, на точки відновлення, і вони переходять у наступний забіг.',
-  'help.mechanics-salvage.3': 'Кожна характеристика має свій ефект: CPU — {cpu} шкоди веж, GPU — {gpu} шкоди вказівника, RAM — +{ram} стартового брухту, Disk — {disk} стартової цілісності (стелі {caps}).',
+  'help.mechanics-salvage.3': 'Кожна характеристика має свій ефект: CPU — {cpu} шкоди веж, GPU — {gpu} шкоди вказівника, RAM — +{ram} стартового брухту, Диск — {disk} стартової цілісності (стелі {caps}).',
   'help.mechanics-salvage.4': 'Рівень характеристики коштує {cost0} точок відновлення на рівні 0, {cost1} на рівні 1, {cost2} на рівні 2, {cost3} на рівні 3 — і далі зростає.',
   'help.mechanics-salvage.5': 'Перезапуск дає {gain20k} точок відновлення за 20 000 брухту за життя забігу і {gain60k} за 60 000.',
 
@@ -115,7 +115,7 @@ export const help: Catalogue = {
   'help.enemy-shielded.1': '{hp} HP · {speed} клітинок/с · {armour} броні · {shield} щита.',
   'help.enemy-shielded.2': 'Його щит поглинає всю шкоду веж, поки вказівник не проб’є його. Зніміть щит кліками, а тоді дайте вежам добити.',
   'help.enemy-flyer.1': '{hp} HP · {speed} клітинок/с.',
-  'help.enemy-flyer.2': 'Летить просто над лабіринтом, тож стіни його не сповільнюють. Зупиняє його лише стіна «Сітка»; відповідь — вежа AA.',
+  'help.enemy-flyer.2': 'Летить просто над лабіринтом, тож стіни його не сповільнюють. Зупиняє його лише стіна «Сітка»; відповідь — вежа ППО.',
   'help.enemy-armoured.1': '{hp} HP · {speed} клітинок/с · {armour} броні.',
   'help.enemy-armoured.2': 'Його броня поглинає шкоду веж (плоске віднімання, мінімум 1). Тазер ігнорує броню, і ваші кліки також її ігнорують.',
   'help.enemy-saboteur.1': '{hp} HP · {speed} клітинок/с.',
@@ -142,7 +142,7 @@ export const help: Catalogue = {
   'help.boss-shielded-boss.3': 'Клацайте по ньому, щоб зняти шари, а тоді дайте вежам добити.',
   'help.boss-flyer-boss.1': '{hp} HP · {speed} клітинок/с · {integrity} цілісності за прорив.',
   'help.boss-flyer-boss.2': 'Випускає літунів у польоті — {brood} кожні {interval} с і ще {death} при смерті.',
-  'help.boss-flyer-boss.3': 'Вежі AA — для рою, а самого носія збивайте кліками, поки він не дістався виходу.',
+  'help.boss-flyer-boss.3': 'Вежі ППО — для рою, а самого носія збивайте кліками, поки він не дістався виходу.',
   'help.boss-armoured-boss.1': '{hp} HP · {speed} клітинок/с · {integrity} цілісності за прорив.',
   'help.boss-armoured-boss.2': 'Броньований і повільно охолоджується: додаткове зниження шкоди бронею, а сповільнення діє на нього лише на {resist} від звичайного.',
   'help.boss-armoured-boss.3': 'Вежі, що ігнорують броню, і ваш вказівник — це надійна шкода.',

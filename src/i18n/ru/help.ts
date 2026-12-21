@@ -5,7 +5,7 @@ import type { Catalogue } from '../index.ts';
  *
  * Keys are byte-identical to the English help module (src/i18n/en/help.ts); every `{placeholder}`
  * survives verbatim and may be reordered, never dropped, added or renamed. `HP`, `DPS`, the game
- * title `Pointer Defense`, spec names CPU/GPU/RAM/Disk, branch letters A/B/C and id-like tokens are
+ * title `Pointer Defense`, spec names CPU/GPU/RAM, branch letters A/B/C and id-like tokens are
  * left untouched. Tower and enemy names keep going through `towerName()` / `enemyName()`; branch
  * names through `branchName()`. Vocabulary follows docs/GLOSSARY.md and reuses the ru catalogue
  * (волна, башня, враг, босс, урон, радиус, лом, целостность, указатель, крит, разгон, ветка).
@@ -60,7 +60,7 @@ export const help: Catalogue = {
   // Mechanics: salvage and specs.
   'help.mechanics-salvage.1': 'Лом — валюта забега: за убийства платят ломом, а вы тратите его на башни, улучшения и указатель.',
   'help.mechanics-salvage.2': 'Характеристики постоянны. Перезагрузка зачисляет точки восстановления из лома, заработанного за забег, и они переносятся в следующий забег.',
-  'help.mechanics-salvage.3': 'Каждая характеристика даёт эффект: CPU {cpu} урона башен, GPU {gpu} урона указателя, RAM +{ram} стартового лома, Disk {disk} стартовой целостности (потолки {caps}).',
+  'help.mechanics-salvage.3': 'Каждая характеристика даёт эффект: CPU {cpu} урона башен, GPU {gpu} урона указателя, RAM +{ram} стартового лома, Диск {disk} стартовой целостности (потолки {caps}).',
   'help.mechanics-salvage.4': 'Повышение характеристики на один уровень стоит {cost0} точек восстановления на уровне 0, {cost1} на уровне 1, {cost2} на уровне 2, {cost3} на уровне 3 — и цена растёт дальше.',
   'help.mechanics-salvage.5': 'Перезагрузка зачисляет {gain20k} точек восстановления при 20 000 заработанного лома и {gain60k} при 60 000.',
 
@@ -117,7 +117,7 @@ export const help: Catalogue = {
   'help.enemy-shielded.1': '{hp} HP · {speed} клеток/с · {armour} брони · {shield} щита.',
   'help.enemy-shielded.2': 'Его щит поглощает весь урон башен, пока указатель его не пробьёт. Сбейте щит кликами, а затем пусть башни добьют врага.',
   'help.enemy-flyer.1': '{hp} HP · {speed} клеток/с.',
-  'help.enemy-flyer.2': 'Летит прямо над лабиринтом, поэтому стены его не замедляют. Останавливает его только стена «Сетка»; ответ — башня AA.',
+  'help.enemy-flyer.2': 'Летит прямо над лабиринтом, поэтому стены его не замедляют. Останавливает его только стена «Сетка»; ответ — башня ПВО.',
   'help.enemy-armoured.1': '{hp} HP · {speed} клеток/с · {armour} брони.',
   'help.enemy-armoured.2': 'Его броня поглощает урон башен (вычитание фиксированного числа, не ниже 1). Тазер игнорирует броню, и ваши клики тоже.',
   'help.enemy-saboteur.1': '{hp} HP · {speed} клеток/с.',
@@ -144,7 +144,7 @@ export const help: Catalogue = {
   'help.boss-shielded-boss.3': 'Кликайте по нему, чтобы снять слои, затем пусть башни добьют его.',
   'help.boss-flyer-boss.1': '{hp} HP · {speed} клеток/с · {integrity} целостности при утечке.',
   'help.boss-flyer-boss.2': 'Выпускает летунов в полёте — {brood} каждые {interval} с и ещё {death} при смерти.',
-  'help.boss-flyer-boss.3': 'Башни AA — против выводка, а самого носителя сбивайте кликами, пока он не достиг выхода.',
+  'help.boss-flyer-boss.3': 'Башни ПВО — против выводка, а самого носителя сбивайте кликами, пока он не достиг выхода.',
   'help.boss-armoured-boss.1': '{hp} HP · {speed} клеток/с · {integrity} целостности при утечке.',
   'help.boss-armoured-boss.2': 'Бронирован и медленно охлаждается: дополнительное снижение урона бронёй, а замедление действует на него лишь на {resist} от обычного.',
   'help.boss-armoured-boss.3': 'Надёжный урон — башни, игнорирующие броню, и ваш указатель.',

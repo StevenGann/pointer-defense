@@ -5,7 +5,7 @@ import type { Catalogue } from '../index.ts';
  *
  * Every key here is byte-identical to the English module (src/i18n/en/help.ts); `{placeholders}`
  * are preserved unchanged and may be reordered, never added, dropped or renamed. `Pointer Defense`,
- * `HP`, `DPS`, tier letters and the `CPU`/`GPU`/`RAM`/`Disk` spec names stay in Latin letters.
+ * `HP`, `DPS`, tier letters and the `CPU`/`GPU`/`RAM` spec names stay in Latin letters.
  * Tower and enemy names come from `names.ts` at render time, not here. Markdown structure (bullets,
  * bold, tables) matches the English source. Follows docs/HELP-PROSE.md and docs/GLOSSARY.md.
  */
@@ -59,7 +59,7 @@ export const help: Catalogue = {
   // Mechanics: salvage and specs.
   'help.mechanics-salvage.1': '废料是本局的货币：击杀获得废料，用它来购买防御塔、升级和指针。',
   'help.mechanics-salvage.2': '规格是永久性的。重启会根据本局的累计废料存入还原点，并带入下一局。',
-  'help.mechanics-salvage.3': '每种规格各有效果：CPU {cpu} 防御塔伤害，GPU {gpu} 指针伤害，RAM +{ram} 开局废料，Disk {disk} 开局完整度（上限 {caps}）。',
+  'help.mechanics-salvage.3': '每种规格各有效果：CPU {cpu} 防御塔伤害，GPU {gpu} 指针伤害，RAM +{ram} 开局废料，硬盘 {disk} 开局完整度（上限 {caps}）。',
   'help.mechanics-salvage.4': '规格升级的费用为：0 级 {cost0} 个还原点，1 级 {cost1} 个，2 级 {cost2} 个，3 级 {cost3} 个，之后持续上涨。',
   'help.mechanics-salvage.5': '累计废料达到 20,000 时重启存入 {gain20k} 个还原点，达到 60,000 时存入 {gain60k} 个。',
 

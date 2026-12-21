@@ -55,3 +55,8 @@ const LEVEL_NAME_KEY: Readonly<Record<string, string>> = {
 export function levelName(id: string): string {
   return t(LEVEL_NAME_KEY[id] ?? id);
 }
+
+/** Resolve historical official names in the current language, preserving user map names. */
+export function recordMapName(record: { mapId: string; mapName: string }): string {
+  return Object.hasOwn(LEVEL_NAME_KEY, record.mapId) ? levelName(record.mapId) : record.mapName;
+}

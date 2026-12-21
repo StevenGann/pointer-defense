@@ -5,7 +5,7 @@ import type { Catalogue } from '../index.ts';
  *
  * Key-for-key with src/i18n/en/help.ts (docs/HELP-PROSE.md). Key names and {placeholders} are
  * byte-identical to the English catalogue; only the prose is translated. Tower and enemy names,
- * tier labels, branch letters and id-like tokens (HP, DPS, CPU, GPU, RAM, Disk, AA) stay
+ * tier labels, branch letters and id-like tokens (HP, DPS, CPU, GPU, RAM) stay
  * untranslated. Vocabulary follows docs/GLOSSARY.md and src/i18n/he/index.ts.
  */
 export const help: Catalogue = {
@@ -58,7 +58,7 @@ export const help: Catalogue = {
   // Mechanics: salvage and specs.
   'help.mechanics-salvage.1': 'גרוטאות הן המטבע של הריצה: חיסולים משלמים אותן, ואתה מוציא אותן על מגדלים, שדרוגים והסמן.',
   'help.mechanics-salvage.2': 'מפרטים הם קבועים. הפעלה מחדש צוברת נקודות שחזור מסך הגרוטאות של הריצה, והן עוברות לריצה הבאה.',
-  'help.mechanics-salvage.3': 'לכל מפרט יש אפקט: CPU נזק מגדלים {cpu}, GPU נזק סמן {gpu}, RAM +{ram} גרוטאות פתיחה, Disk שלמות פתיחה {disk} (תקרות {caps}).',
+  'help.mechanics-salvage.3': 'לכל מפרט יש אפקט: CPU נזק מגדלים {cpu}, GPU נזק סמן {gpu}, RAM +{ram} גרוטאות פתיחה, דיסק שלמות פתיחה {disk} (תקרות {caps}).',
   'help.mechanics-salvage.4': 'דרגת מפרט עולה {cost0} נקודות שחזור בדרגה 0, {cost1} בדרגה 1, {cost2} בדרגה 2, {cost3} בדרגה 3, וממשיכה לטפס.',
   'help.mechanics-salvage.5': 'הפעלה מחדש צוברת {gain20k} נקודות שחזור ב-20,000 גרוטאות לכל החיים ו-{gain60k} ב-60,000.',
 
@@ -115,7 +115,7 @@ export const help: Catalogue = {
   'help.enemy-shielded.1': '{hp} HP · {speed} משבצות/שנייה · {armour} שריון · {shield} מגן.',
   'help.enemy-shielded.2': 'המגן שלו סופג את כל נזק המגדלים עד שהסמן שובר אותו. הורד את המגן בלחיצה, ואז תן למגדלים שלך לסיים אותו.',
   'help.enemy-flyer.1': '{hp} HP · {speed} משבצות/שנייה.',
-  'help.enemy-flyer.2': 'טס ישר מעל המבוך, כך שחומות אינן מאטות אותו. רק חומת רשת עוצרת אותו; מגדל ה-AA הוא התשובה.',
+  'help.enemy-flyer.2': 'טס ישר מעל המבוך, כך שחומות אינן מאטות אותו. רק חומת רשת עוצרת אותו; מגדל ה-נ"מ הוא התשובה.',
   'help.enemy-armoured.1': '{hp} HP · {speed} משבצות/שנייה · {armour} שריון.',
   'help.enemy-armoured.2': 'השריון שלו סופג נזק מגדלים (הפחתה קבועה, עם רצפה של 1). טייזר מתעלם משריון, וגם הלחיצות שלך מתעלמות ממנו.',
   'help.enemy-saboteur.1': '{hp} HP · {speed} משבצות/שנייה.',
@@ -142,7 +142,7 @@ export const help: Catalogue = {
   'help.boss-shielded-boss.3': 'לחץ עליו כדי להסיר את השכבות, ואז תן למגדלים שלך לסיים אותו.',
   'help.boss-flyer-boss.1': '{hp} HP · {speed} משבצות/שנייה · {integrity} שלמות אם הוא דולף.',
   'help.boss-flyer-boss.2': 'מדגיר מעופפים תוך כדי תעופה — {brood} כל {interval} שניות, ועוד {death} כשהוא מת.',
-  'help.boss-flyer-boss.3': 'מגדלי AA לצאצאים, ולחץ על הנושאת עצמה עד שתיפול לפני שהיא מגיעה ליציאה.',
+  'help.boss-flyer-boss.3': 'מגדלי נ"מ לצאצאים, ולחץ על הנושאת עצמה עד שתיפול לפני שהיא מגיעה ליציאה.',
   'help.boss-armoured-boss.1': '{hp} HP · {speed} משבצות/שנייה · {integrity} שלמות אם הוא דולף.',
   'help.boss-armoured-boss.2': 'משוריין ואיטי להתקרר: הפחתת שריון נוספת, והאטות פועלות עליו בעוצמה של {resist} בלבד.',
   'help.boss-armoured-boss.3': 'מגדלים שמתעלמים משריון והסמן שלך הם הנזק האמין.',

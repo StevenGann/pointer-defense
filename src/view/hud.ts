@@ -1076,6 +1076,10 @@ export class HudView {
         this.towerStats.text = t('hud.combatStats', { damage: damage.toFixed(1), range: range.toFixed(1) });
       }
       const ts = textX(d.stats, 'start');
+      // Maintenance includes a localized tower name and a percentage in a fixed-width row.
+      this.towerStats.scale.x = tower.kind === 'cursor'
+        ? Math.min(1, (d.stats.w - 12) / Math.max(1, textWidth(this.towerStats.text, FONT_SIZE.body)))
+        : 1;
       this.towerStats.anchor.x = ts.anchor;
       this.towerStats.position.set(ts.x, d.stats.y + Math.floor(d.stats.h / 2));
 
@@ -1308,6 +1312,10 @@ export class HudView {
       // The surge row is indented past its enemy icon so the name never overprints the art.
       const icon = section.icon && section.icon.row === i ? section.icon : null;
       const rp = textX(rect, 'start', icon ? 6 + SURGE_ICON_PX + 2 : 6);
+      // The same Text is reused on ordinary waves after the surge icon disappears.
+      rows[i].scale.x = icon
+        ? Math.min(1, (rect.w - SURGE_ICON_PX - 14) / Math.max(1, textWidth(rows[i].text, FONT_SIZE.body)))
+        : 1;
       rows[i].anchor.x = rp.anchor;
       rows[i].position.set(
         rp.x,

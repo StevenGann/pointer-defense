@@ -1,3 +1,4 @@
+import { textWidth } from './metrics.ts';
 import { Container, Graphics, Text } from 'pixi.js';
 import { SKIN, PAL, FONT, FONT_SIZE, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
@@ -120,6 +121,8 @@ export class SurgeBannerView {
 
     SKIN.frame(g, rect, true);
     g.rect(rect.x + 2, rect.y + 2, rect.w - 4, rect.h - 4).fill(PAL.dark);
+    const labelWidth = textWidth(this.text.text, FONT_SIZE.body, { bold: true });
+    this.text.scale.x = Math.min(1, (rect.w - 16) / Math.max(1, labelWidth));
     this.text.position.set(rect.x + Math.floor(rect.w / 2), rect.y + Math.floor(rect.h / 2));
   }
 }

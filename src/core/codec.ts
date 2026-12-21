@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts';
 import { COLS, ROWS, type Tile } from './grid.ts';
 import {
   levelFingerprint,
@@ -167,29 +168,29 @@ function fail(reason: string): DecodeResult {
  * the load-code dialog's status line.
  */
 export function decodeCode(code: string): DecodeResult {
-  if (code.startsWith('PD1.')) return fail('that code is from an older version');
-  if (!code.startsWith(CODEC_PREFIX)) return fail('that code is not a valid share code');
+  if (code.startsWith('PD1.')) return fail(t('shell.load.older'));
+  if (!code.startsWith(CODEC_PREFIX)) return fail(t('shell.load.invalid'));
   const bytes = decodeBase64Url(code.slice(CODEC_PREFIX.length));
-  if (bytes === null || bytes.length === 0) return fail('that code is incomplete');
+  if (bytes === null || bytes.length === 0) return fail(t('shell.load.incomplete'));
 
   // Checksum first: a truncated paste fails here before anything is read into a level.
   let sum = 0;
   for (let i = 0; i < bytes.length - 1; i++) sum += bytes[i];
-  if (bytes[bytes.length - 1] !== sum % CHECKSUM_MOD) return fail('that code is incomplete');
+  if (bytes[bytes.length - 1] !== sum % CHECKSUM_MOD) return fail(t('shell.load.incomplete'));
 
   const body = bytes.slice(0, bytes.length - 1);
-  if (body.length < 3) return fail('that code is incomplete');
+  if (body.length < 3) return fail(t('shell.load.incomplete'));
   const version = body[0];
-  if (version < CODEC_VERSION_NO_ROUTES) return fail('that code is from an older version');
-  if (version > CODEC_VERSION) return fail('that code is from a newer version');
+  if (version < CODEC_VERSION_NO_ROUTES) return fail(t('shell.load.older'));
+  if (version > CODEC_VERSION) return fail(t('shell.load.newer'));
 
   const cols = body[1];
   const rows = body[2];
-  if (cols !== COLS || rows !== ROWS) return fail('that code is from a newer version');
+  if (cols !== COLS || rows !== ROWS) return fail(t('shell.load.newer'));
 
   const n = cols * rows;
   const bitBytes = Math.ceil(n / 4);
-  if (body.length < 3 + bitBytes) return fail('that code is incomplete');
+  if (body.length < 3 + bitBytes) return fail(t('shell.load.incomplete'));
   const tiles: EncodedTile[] = new Array(n).fill(0);
   for (let i = 0; i < n; i++) {
     const b = body[3 + (i >> 2)];
@@ -203,7 +204,7 @@ export function decodeCode(code: string): DecodeResult {
     p += 2;
     return v;
   };
-  if (body.length < p + 8) return fail('that code is incomplete');
+  if (body.length < p + 8) return fail(t('shell.load.incomplete'));
   const startCol = read16();
   const startRow = read16();
   const exitCol = read16();
@@ -211,48 +212,48 @@ export function decodeCode(code: string): DecodeResult {
   const start: Tile = { col: startCol, row: startRow };
   const exit: Tile = { col: exitCol, row: exitRow };
   if (startCol >= cols || startRow >= rows || exitCol >= cols || exitRow >= rows) {
-    return fail('no route from start to exit');
+    return fail(t('level.problem.sealedRoute'));
   }
 
-  if (body.length < p + 1) return fail('that code is incomplete');
+  if (body.length < p + 1) return fail(t('shell.load.incomplete'));
   const count = body[p++];
-  if (count > MAX_TOGGLES) return fail('too many shutters');
+  if (count > MAX_TOGGLES) return fail(t('level.problem.tooManyShutters'));
   const toggles: LevelToggle[] = [];
   const shutterSet = new Set<number>();
   for (let i = 0; i < count; i++) {
-    if (body.length < p + 10) return fail('that code is incomplete');
+    if (body.length < p + 10) return fail(t('shell.load.incomplete'));
     const col = read16();
     const row = read16();
     const periodTicks = read16();
     const openTicks = read16();
     const phaseTicks = read16();
-    if (col >= cols || row >= rows) return fail('a shutter is out of bounds');
+    if (col >= cols || row >= rows) return fail(t('level.problem.shutterOutOfBounds'));
     const idx = row * cols + col;
-    if (tiles[idx] !== 2) return fail('a shutter is misplaced');
-    if (shutterSet.has(idx)) return fail('a shutter is listed twice');
+    if (tiles[idx] !== 2) return fail(t('shell.load.misplaced'));
+    if (shutterSet.has(idx)) return fail(t('shell.load.duplicate'));
     shutterSet.add(idx);
     toggles.push({ col, row, periodTicks, openTicks, phaseTicks });
   }
   // Every bitfield shutter tile must appear in the table.
   for (let i = 0; i < n; i++) {
-    if (tiles[i] === 2 && !shutterSet.has(i)) return fail('a shutter is misplaced');
+    if (tiles[i] === 2 && !shutterSet.has(i)) return fail(t('shell.load.misplaced'));
   }
 
   // v3: routes after the shutter table, before the name.
   let routes: readonly Route[] = [];
   if (version >= CODEC_VERSION) {
-    if (body.length < p + 1) return fail('that code is incomplete');
+    if (body.length < p + 1) return fail(t('shell.load.incomplete'));
     const routeCount = body[p++];
     const parsed: Route[] = [];
     for (let i = 0; i < routeCount; i++) {
-      if (body.length < p + 1) return fail('that code is incomplete');
+      if (body.length < p + 1) return fail(t('shell.load.incomplete'));
       const tileCount = body[p++];
-      if (body.length < p + tileCount * 2) return fail('that code is incomplete');
+      if (body.length < p + tileCount * 2) return fail(t('shell.load.incomplete'));
       const route: Tile[] = [];
       for (let j = 0; j < tileCount; j++) {
         const col = body[p++];
         const row = body[p++];
-        if (col >= cols || row >= rows) return fail('a route tile is out of bounds');
+        if (col >= cols || row >= rows) return fail(t('shell.load.routeBounds'));
         route.push({ col, row });
       }
       parsed.push(route);
@@ -260,9 +261,9 @@ export function decodeCode(code: string): DecodeResult {
     routes = parsed;
   }
 
-  if (body.length < p + 1) return fail('that code is incomplete');
+  if (body.length < p + 1) return fail(t('shell.load.incomplete'));
   const nameLen = body[p++];
-  if (nameLen > CODEC_NAME_MAX_BYTES || body.length < p + nameLen) return fail('that code is incomplete');
+  if (nameLen > CODEC_NAME_MAX_BYTES || body.length < p + nameLen) return fail(t('shell.load.incomplete'));
   let name = '';
   for (let i = 0; i < nameLen; i++) name += String.fromCharCode(body[p + i]);
   name = sanitizeName(name);

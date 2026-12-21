@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts';
 /**
  * The meta-game persistence layer: one localStorage key holding the permanent profile — spec
  * levels, banked specs, achievements, best wave and the reboot count.
@@ -161,20 +162,20 @@ export const SPEC_NAMES: Readonly<Record<SpecKind, string>> = {
   cpu: 'CPU',
   ram: 'RAM',
   gpu: 'GPU',
-  disk: 'Disk',
+  disk: t('spec.disk'),
 };
 
 /** The bonus text for a spec at its current level, for the shop row. */
 export function specEffectText(kind: SpecKind, level: number): string {
   switch (kind) {
     case 'cpu':
-      return `+${level * 2}% dmg`;
+      return t('spec.damage', { n: level * 2 });
     case 'ram':
-      return `+${level * 5} sal`;
+      return t('spec.salvage', { n: level * 5 });
     case 'gpu':
-      return `+${level * 2}% dmg`;
+      return t('spec.damage', { n: level * 2 });
     case 'disk':
-      return `+${level} int`;
+      return t('spec.integrity', { n: level });
   }
 }
 

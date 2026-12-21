@@ -1,3 +1,4 @@
+import { recordMapName } from '../i18n/names.ts';
 import { Container, Graphics, Text } from 'pixi.js';
 import {
   SKIN,
@@ -79,7 +80,7 @@ export function totalsLine(runs: readonly RunRecord[], bestWave: number): string
 export function bestByMapLine(runs: readonly RunRecord[]): string {
   const best = bestByMap(runs);
   if (best.length === 0) return '';
-  const parts = best.map((b) => b.mapName + ' ' + b.wave).join(', ');
+  const parts = best.map((b) => recordMapName(b) + ' ' + b.wave).join(', ');
   return t('dlg.records.bestByMap', { maps: parts });
 }
 
@@ -363,7 +364,7 @@ export class RecordsView {
         waveT.position.set(waveX, cy);
 
         const mapT = this.cellAt(cellIndex++);
-        mapT.text = record.mapName;
+        mapT.text = recordMapName(record);
         mapT.style.fill = row.rank === 1 ? PAL.highlight : PAL.text;
         mapT.style.fontWeight = 'normal';
         mapT.position.set(mapX, cy);

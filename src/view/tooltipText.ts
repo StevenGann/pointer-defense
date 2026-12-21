@@ -181,16 +181,17 @@ export function paletteTooltipLines(kind: TowerKind): string[] {
     return [t('tooltip.palette.aa'), t('tooltip.palette.aaDesc'), t('tooltip.palette.aaStats'), t('tooltip.palette.aaHold')];
   }
   const b = TOWER_STATS[kind];
-  const name = t('tooltip.palette.towerName', { name: b.name, cost: formatNumber(b.cost) });
+  const name = t('tooltip.palette.towerName', { name: towerName(kind), cost: formatNumber(b.cost) });
+  const blurb = t(`tooltip.blurb.${kind}`);
   if (kind === 'wall') {
-    return [name, b.blurb, t('tooltip.palette.wallBlocks'), t('tooltip.palette.wallUpgrades')];
+    return [name, blurb, t('tooltip.palette.wallBlocks'), t('tooltip.palette.wallUpgrades')];
   }
   const stats = b.fireInterval > 0
     ? t('tooltip.palette.stats', { range: b.range.toFixed(1), damage: b.damage, rate: rateText(b.fireInterval) })
     : t('tooltip.palette.statsNoRate', { range: b.range.toFixed(1), damage: b.damage });
   const list = traits(b);
   const traitsLine = list.length > 0 ? t('tooltip.palette.traits', { traits: list.join(', ') }) : t('tooltip.palette.traitsNone');
-  return [name, b.blurb, stats, traitsLine, turnText(b.turnRate)];
+  return [name, blurb, stats, traitsLine, turnText(b.turnRate)];
 }
 
 /** The catalogue name key for a synergy row id; the one kebab-case id maps to a camelCase key. */

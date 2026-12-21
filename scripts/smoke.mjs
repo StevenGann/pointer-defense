@@ -274,7 +274,7 @@ import {
   SHAKE_LEAK_FREEZE_MS,
 } from '../src/view/shake.ts';
 import { t, plural, formatInt, formatMoney, setLocale } from '../src/i18n/index.ts';
-import { levelName, towerName } from '../src/i18n/names.ts';
+import { levelName, recordMapName, towerName } from '../src/i18n/names.ts';
 import { clearTextWidthCache } from '../src/view/metrics.ts';
 import { setDirection, isRtl, mirrorX } from '../src/view/direction.ts';
 import { en } from '../src/i18n/en/index.ts';
@@ -8492,6 +8492,28 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
     'an edited map with the same geometry has the same route length as the shipped map');
   check(JSON.stringify(buildSchedule(1)) === JSON.stringify(buildSchedule(1)), 'wave generation is unchanged for an edited map');
   check(startWave(edited), 'a wave starts on the edited map');
+}
+
+// The UI must resolve labels again after switching language, including old profile records.
+{
+  const { CATALOGUES } = await import('../src/i18n/catalogues.ts');
+  for (const [code, catalogue] of Object.entries(CATALOGUES)) {
+    setLocale(catalogue, code);
+    const official = { mapId: 'shelves', mapName: 'The Shelves', wave: 17 };
+    const custom = { mapId: 'custom-42', mapName: 'The Shelves', wave: 9 };
+    check(LEVELS.every(level => recordMapName({ mapId: level.id, mapName: '' }) === levelName(level.id)) &&
+      recordMapName(custom) === custom.mapName && bestByMapLine([official, custom]).includes(levelName('shelves') + ' 17'),
+      code + ': records translate official maps and preserve custom names');
+    check(['gun', 'cannon', 'taser', 'laser', 'frost', 'wall'].every(kind => {
+      const lines = paletteTooltipLines(kind);
+      return lines[0].includes(towerName(kind)) && lines[1] === catalogue['tooltip.blurb.' + kind];
+    }), code + ': palette names and descriptions follow the active language');
+    const invalid = decodeCode('invalid');
+    check(editorValidation(createEditor()) === catalogue['shell.editor.placeStart'] &&
+      !invalid.ok && invalid.reason === catalogue['shell.load.invalid'],
+      code + ': editor and share-code errors follow the active language');
+  }
+  setLocale(en, 'en');
 }
 
 // --- 43b. The No-Build tile (docs/NO-BUILD-TILE.md) -------------------------------------------

@@ -57,7 +57,7 @@ export const help: Catalogue = {
   // Mechanics: salvage and specs.
   'help.mechanics-salvage.1': 'La chatarra es la moneda de la partida: las bajas la pagan, y la gastas en torres, mejoras y el puntero.',
   'help.mechanics-salvage.2': 'Las especificaciones son permanentes. Un reinicio acumula Puntos de restauración a partir de la chatarra total de la partida, y se trasladan a la siguiente partida.',
-  'help.mechanics-salvage.3': 'Cada especificación tiene un efecto: CPU {cpu} de daño de torres, GPU {gpu} de daño del puntero, RAM +{ram} de chatarra inicial, Disk {disk} de integridad inicial (topes {caps}).',
+  'help.mechanics-salvage.3': 'Cada especificación tiene un efecto: CPU {cpu} de daño de torres, GPU {gpu} de daño del puntero, RAM +{ram} de chatarra inicial, Disco {disk} de integridad inicial (topes {caps}).',
   'help.mechanics-salvage.4': 'Un nivel de especificación cuesta {cost0} Puntos de restauración en el nivel 0, {cost1} en el nivel 1, {cost2} en el nivel 2, {cost3} en el nivel 3, y sigue subiendo.',
   'help.mechanics-salvage.5': 'Un reinicio acumula {gain20k} Puntos de restauración con 20.000 de chatarra total y {gain60k} con 60.000.',
 
