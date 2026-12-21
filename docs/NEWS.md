@@ -1,5 +1,12 @@
 # News
 
+## 2026-12-20 — Waves and touch controls
+
+- Crowded waves take less work to draw. The game now reuses the route and tower buttons until they change.
+- Tower buttons are bigger on touchscreens. Tap the controls beside Auto to pause, resume or change speed.
+- Play stays in landscape. If your screen turns upright, the game waits until you turn it back.
+- In the map editor, drag to paint several tiles at once and see whether enemies still have a path.
+
 ## 2026-12-11 — Mines fail 40% of the time now, as advertised
 
 - A mine is decided once, by the first ground enemy that reaches it. 60% and it fires; otherwise it is a dud that stays on the board, drawn dim, until it expires.
