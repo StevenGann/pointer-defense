@@ -1,17 +1,32 @@
 # The editor keeps your work
 
-The editor can produce a map and a `PD2.` code, but the drawing lives in memory only: reload and it is
-gone, and there is nowhere to keep more than the one map you are working on. This gives the editor a
-draft that survives a reload and a small library of saved maps.
+The editor keeps a working draft and a library of playable maps in local browser storage.
+An asterisk beside the name means the drawing has changes outside its saved library entry.
+
+## Drawing and testing
+
+- Press **1–7** to select the corresponding tool. Drag to draw, or hold **Shift** as you
+  start a stroke to lock it to a row or column. **Ctrl+Z** undoes a whole stroke.
+  **Ctrl+Y** or **Ctrl+Shift+Z** restores it.
+- Right-drag to clear terrain while preserving the start and exit. Use the eraser tool
+  to remove markers too. Place markers and shutters with single clicks.
+- Select an existing shutter with the shutter tool to edit its timing. Each click changes
+  a value by one second. Hold **Shift** for a single simulation tick (1/60 second).
+- The dashed line shows the current preview route. Its tile count includes both endpoints.
+  Click **View at start** to close every shutter that can close. Click again to return to
+  the starting state. Previewing leaves the timings unchanged. A playable drawing must
+  have a route in every allowed combination of shutter states.
+- **Enter** tests from the initial state. **Esc** returns to the drawing once any open
+  dialogs and selections are cleared. Test runs leave the suspended campaign save intact.
 
 ## The draft
 
-Every edit (paint, erase, undo, redo, clear, shutter nudge) writes the current drawing to
-`pd.editor.draft.v1`, debounced to at most one write a second. Opening the editor restores it. A
-reload, a crash or an Esc to the menu never loses work.
+Edits are written to `pd.editor.draft.v1` at most once a second during drawing.
+Leaving the editor or starting a test flushes the draft immediately. Reopening the
+editor restores the last successful write. Storage errors appear in the status bar.
 
-The draft is cleared by **Clear** (it writes the empty board) and by nothing else. It is not the
-library; it is the piece of paper currently on the desk.
+**Clear** empties the board and retains its name and undo history. **New** starts an
+unnamed draft with fresh history. **Open…** asks before discarding unsaved edits.
 
 ## The library
 
@@ -24,29 +39,21 @@ library; it is the piece of paper currently on the desk.
 - At most 50 maps; saving the 51st asks which to replace, or refuses if the player cancels.
 - `id` is a small monotonic string, unique within the library.
 - A map that fails `validateLevel` on load is dropped from the list, not shown.
-- Names are 1–24 printable characters; the name field pre-fills with the draft's level name, and an
-  empty name becomes `Untitled`.
+- Local names support up to 24 printable characters, including non-Latin text.
+  A blank name uses the localized equivalent of “Untitled”. Share codes retain their
+  existing printable ASCII name format.
 
-## The toolbar
+## Saving and sharing
 
-The editor toolbar gains **New**, **Open…**, and **Save** ahead of the existing Clear / Test / Copy
-code, in that order:
-
-| Button | What it does |
+| Control | Action |
 |---|---|
-| **New** | Clears the board after a confirm when the draft is not empty; writes the empty draft |
-| **Open…** | A small dialog listing saved maps (name, date, size), with **Load**, **Delete** and Cancel |
-| **Save** | Writes the draft into the library under its current name; a second Save updates that entry rather than creating another |
+| **Open…** · Ctrl+O | Load a saved map or confirm its deletion. Deleting the active entry leaves the drawing open as an independent draft. |
+| **Save** · Ctrl+S | Name a new map or update the current library entry. |
+| **Save as…** · Ctrl+Shift+S | Create a separate entry and continue editing the copy. |
+| **Copy code** | Copy the playable map. If clipboard access fails, a prompt provides the code for manual copying. |
 
-After **Load**, the loaded map becomes the draft and its name becomes the drawing's name, so a
-following Save updates it instead of duplicating. After **New**, the drawing is unnamed, so the next
-Save creates an entry and asks for a name.
-
-Copy code and Test are unchanged. The editor's status line reports every save and load:
-`Saved "The Corridor II"`, `Loaded "Fork"`.
-
-The layout must still fit at 1024 × 640 and at 1280 × 720 without overlap; the seven buttons may
-shrink to fit but the labels must stay readable.
+The shortcuts also accept Command in place of Ctrl. The eight toolbar buttons have
+reserved space below the grid at both 1024 × 640 and 1280 × 720.
 
 ## Tests
 

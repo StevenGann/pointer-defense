@@ -215,6 +215,7 @@ export class MapLibraryView {
       const mp = textX(r, 'end', 6);
       metaT.anchor.x = mp.anchor;
       metaT.position.set(mp.x, r.y + r.h / 2);
+      nameT.scale.x = Math.min(1, Math.max(1, r.w - metaT.width - 24) / Math.max(1, nameT.getLocalBounds().width));
       visible++;
     }
     for (let i = visible; i < MAX_ROWS; i++) {
@@ -294,23 +295,20 @@ export class NameDialogView {
   readonly root = new Container();
   private readonly g = new Graphics();
   private readonly title: Text;
-  private readonly field: Text;
   private readonly ok: Text;
   private readonly cancel: Text;
 
   constructor() {
     this.title = makeText(t('dlg.mapLibrary.saveTitle'), PAL.titleInverse, true);
-    this.field = makeText('', PAL.text);
     this.ok = makeText(t('dlg.mapLibrary.ok'), PAL.text);
     this.cancel = makeText(t('dlg.mapLibrary.cancel'), PAL.text);
     this.title.anchor.set(0, 0.5);
-    this.field.anchor.set(0, 0.5);
     this.ok.anchor.set(0.5, 0.5);
     this.cancel.anchor.set(0.5, 0.5);
-    this.root.addChild(this.g, this.title, this.field, this.ok, this.cancel);
+    this.root.addChild(this.g, this.title, this.ok, this.cancel);
   }
 
-  draw(l: Layout, text: string, hover: 'ok' | 'cancel' | null): void {
+  draw(l: Layout, hover: 'ok' | 'cancel' | null): void {
     const g = this.g;
     g.clear();
     const d = computeNameDialog(l);
@@ -324,8 +322,6 @@ export class NameDialogView {
     this.title.position.set(d.rect.x + 6, d.rect.y + 2 + NAME_TITLE_H / 2);
 
     SKIN.field(g, d.field);
-    this.field.text = text;
-    this.field.position.set(d.field.x + 4, d.field.y + d.field.h / 2);
 
     SKIN.push(g, d.ok, hover === 'ok' ? 'hot' : 'normal');
     SKIN.push(g, d.cancel, hover === 'cancel' ? 'hot' : 'normal');

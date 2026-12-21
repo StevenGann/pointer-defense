@@ -40,7 +40,7 @@ import { readRememberedMap, rememberMap } from './core/mapSave.ts';
 import { buyNode, effectsFor, treeNodeById } from './core/tree.ts';
 import { achievementName } from './core/achievements.ts';
 import { unlockAchievement } from './steam.ts';
-import { ChromeView, computeLayout, devicePointToLogical, FONT, onThemeFontReady, PAL, pixelToWorld, pointInRect, scrollArrowLen, scrollbarHitAt, scrollFromThumbY, setSkinRenderer, setTheme, type Layout, type MenuName, type Rect, type ThemeId } from './view/chrome.ts';
+import { ChromeView, computeLayout, devicePointToLogical, FONT, onThemeFontReady, PAL, pointInRect, scrollArrowLen, scrollbarHitAt, scrollFromThumbY, setSkinRenderer, setTheme, type Layout, type MenuName, type Rect, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
 import { SurgeBannerView, surgeBannerPlan, surgeBannerVariant } from './view/surgeBanner.ts';
@@ -83,12 +83,15 @@ import {
   clearEditor,
   createEditor,
   editorIsEmpty,
+  editorAnalysis,
   editorLevel,
   editorPlayable,
   editorToggleAt,
   editorValidation,
-  eraseEditor,
-  paintEditor,
+  EDITOR_TOOLS,
+  beginEditorStroke,
+  extendEditorStroke,
+  endEditorStroke,
   redoEditor,
   selectEditorTool,
   setEditorToggle,
@@ -112,12 +115,12 @@ import {
 import { LoadDialogView, menuButtonAt, MenuScreenView, loadDialogButtonAt, computeLoadDialog, menuWindowCloseAt, menuWindowHelpAt, computeMenuNews, menuNewsAt, NEWS_LINE_H, type MenuButtonId } from './view/menuScreen.ts';
 import { contextHelpHitAt, contextHelpPage, nextHelpMode } from './view/contexthelp.ts';
 import { HELP_PAGES, pageUnlocked, pageById, type HelpPage } from './content/help.ts';
-import { EditorView, editorExitAt, editorPaletteAt, editorToggleNudgeAt, editorToolbarAt, type EditorAction, type ToggleNudge } from './view/editor.ts';
+import { EditorView, computeEditorLayout, editorBoardHit, editorExitAt, editorPaletteAt, editorToggleNudgeAt, editorToolbarAt, type EditorAction, type ToggleNudge } from './view/editor.ts';
 import { MapLibraryView, NameDialogView, computeMapLibrary, computeNameDialog, DLG_ROW_H, mapLibraryHitAt, nameDialogButtonAt, type MapLibraryHit, type MapLibraryMode } from './view/mapLibrary.ts';
 import { clearThumbCache, MapsScreenView } from './view/mapsScreen.ts';
 import { clampMapScroll, computeMapGrid, mapCardAt, mapFocusForId, mapGalleryKey, mapLevelAt, scrollForFocus, MAP_GRID_COLS } from './view/mapSelect.ts';
 import { t, currentLocaleName } from './i18n/index.ts';
-import { secondsToTicks } from './core/time.ts';
+import { TICK_HZ, secondsToTicks } from './core/time.ts';
 import { switchLocale } from './i18n/activate.ts';
 import { LOCALES } from './i18n/locales.ts';
 import pkg from '../package.json';
@@ -500,6 +503,7 @@ let editorLib: EditorMapEntry[] = loadLibrary();
 {
   const draft = loadEditorDraft();
   if (draft !== null) applyDraft(editor, draft);
+  if (!editorLib.some(m => m.id === editor.libraryId)) editor.libraryId = null;
 }
 let loadText = '';
 let loadStatus = '';
@@ -883,6 +887,8 @@ function maybeSaveRun(force = false): void {
  * action and pause, the throttled background write otherwise, and the key clear on end-of-run.
  */
 function syncRunSave(): void {
+  // A completed test must leave the player's suspended run intact.
+  if (runOrigin === 'editor') return;
   if (state.wave > prevSaveWave) maybeSaveRun(true);
   else if (state.clearedWaves > prevSaveClearedWaves) maybeSaveRun(true);
   else if (state.paused !== prevSavePaused) maybeSaveRun(true);
@@ -918,6 +924,7 @@ function syncRunSave(): void {
 }
 
 function doRestartWindows(): void {
+  if (runOrigin === 'editor') return exitRun();
   const { profile: next } = restartWindows(state, profile);
   // A reboot that ends a still-running (not yet victorious or defeated) run records it; the victory
   // and defeat cases are already recorded on the phase transition.
@@ -944,6 +951,7 @@ function doRestartWindows(): void {
 }
 
 function doNewRun(): void {
+  if (runOrigin === 'editor') return testMap();
   state = createRunState(profile);
   beginLogRun(state, 'play');
   resetRunNotified();
@@ -1210,7 +1218,15 @@ function dialogAction(id: string): void {
     doNewRun();
     return;
   }
+  if (id === 'editor-delete' || id === 'editor-load' || id === 'editor-replace') {
+    dialog = null;
+    if (id === 'editor-delete') deleteSelectedMap();
+    else if (id === 'editor-load') loadSelectedMap();
+    else replaceSelectedMap();
+    return;
+  }
   if (id === 'editor-new') {
+    dialog = null;
     doEditorNew();
     return;
   }
@@ -1514,16 +1530,18 @@ function attemptLoad(): void {
 
 function testMap(): void {
   if (!editorPlayable(editor)) return;
+  scheduleDraftSave(true);
   startRun(editorLevel(editor), 'editor');
 }
 
-function copyCode(): void {
+async function copyCode(): Promise<void> {
   if (!editorPlayable(editor)) return;
   const code = encodeLevel(editorLevel(editor));
   try {
-    void navigator.clipboard?.writeText(code);
+    await navigator.clipboard.writeText(code);
   } catch {
-    // clipboard may be unavailable; the editor status still confirms the code was produced.
+    if (screen === 'editor') window.prompt(t('dlg.editor.copy'), code);
+    return;
   }
   showEditorNotice(t('shell.editor.codeCopied'));
   grantAchievement('map-export');
@@ -1539,8 +1557,8 @@ function exitEditor(): void {
   nameInput.style.display = 'none';
   dialog = null;
   menu = null;
-  editorActionHover = null;
-  editorExitHover = false;
+  finishStroke();
+  editorPointer = null;
   screen = 'menu';
 }
 
@@ -1589,13 +1607,13 @@ function scheduleDraftSave(force = false): void {
       clearTimeout(draftTimer);
       draftTimer = null;
     }
-    saveEditorDraft(editor);
+    if (!saveEditorDraft(editor)) showEditorNotice(t('shell.editor.storage'));
     return;
   }
   if (draftTimer !== null) return;
   draftTimer = setTimeout(() => {
     draftTimer = null;
-    saveEditorDraft(editor);
+    if (!saveEditorDraft(editor)) showEditorNotice(t('shell.editor.storage'));
   }, 1000);
 }
 
@@ -1608,7 +1626,7 @@ let libScroll = 0;
 let libHover: MapLibraryHit = null;
 
 let saveNameOpen = false;
-let saveNameText = '';
+let replacementName = '';
 let nameHover: 'ok' | 'cancel' | null = null;
 
 function openLibrary(): void {
@@ -1623,11 +1641,42 @@ function closeLibrary(): void {
   libSelectedId = null;
 }
 
+const savedDrawings = new WeakMap<EditorMapEntry, string>();
+function editorDirty(): boolean {
+  const saved = editorLib.find(m => m.id === editor.libraryId);
+  if (!saved) return !editorIsEmpty(editor);
+  // Compare actual terrain. A level fingerprint alone cannot distinguish
+  // a wall from a no-build tile at the same coordinates.
+  if (!savedDrawings.has(saved)) {
+    const model = createEditor();
+    applyMapEntry(model, saved);
+    savedDrawings.set(saved, editorAnalysis(model).key);
+  }
+  return saved.name !== editor.name || savedDrawings.get(saved) !== editorAnalysis(editor).key;
+}
+
+function confirmLibraryAction(action: 'load' | 'delete' | 'replace'): void {
+  const entry = editorLib.find(m => m.id === libSelectedId);
+  if (!entry) return;
+  if (action === 'load' && !editorDirty()) return loadSelectedMap();
+  const question = action === 'delete' ? t('shell.editor.delete') :
+    action === 'replace' ? t('shell.editor.replace') : t('shell.editor.discard');
+  dialog = {
+    title: t('shell.menu.editor'),
+    rows: [{ text: question }, { text: entry.name }],
+    buttons: [
+      { id: 'editor-' + action, label: t('shell.confirm.ok') },
+      { id: 'cancel', label: t('shell.confirm.cancel') },
+    ],
+  };
+}
+
 function loadSelectedMap(): void {
   if (libSelectedId === null) return;
   const entry = editorLib.find((m) => m.id === libSelectedId);
   if (!entry) return;
   applyMapEntry(editor, entry);
+  previewClosed = false;
   scheduleDraftSave(true);
   closeLibrary();
   showEditorNotice(t('shell.editor.loaded', { name: entry.name }));
@@ -1635,71 +1684,63 @@ function loadSelectedMap(): void {
 
 function deleteSelectedMap(): void {
   if (libSelectedId === null) return;
-  editorLib = deleteLibraryMap(editorLib, libSelectedId);
-  saveLibrary(editorLib);
+  const remaining = deleteLibraryMap(editorLib, libSelectedId);
+  if (!saveLibrary(remaining)) return showEditorNotice(t('shell.editor.storage'));
+  editorLib = remaining;
+  if (editor.libraryId === libSelectedId) {
+    editor.libraryId = null;
+    scheduleDraftSave(true);
+  }
   libSelectedId = null;
 }
 
-function doEditorSave(name: string): void {
+function storeMap(name: string, id: string | null, replace = false): void {
   if (!editorPlayable(editor)) return;
-  const savedAt = new Date().toISOString();
-  const level = editorLevel(editor);
-  const result =
-    editor.libraryId !== null
-      ? saveLibraryMap(editorLib, editor.libraryId, name, level, savedAt)
-      : saveLibraryMap(editorLib, null, name, level, savedAt);
-  editorLib = result.maps;
-  editor.libraryId = result.entry.id;
-  editor.name = result.entry.name;
-  saveLibrary(editorLib);
-  scheduleDraftSave(true);
-  showEditorNotice(t('shell.editor.saved', { name: result.entry.name }));
-}
-
-function editorSave(): void {
-  if (!editorPlayable(editor)) {
-    const reason = editorValidation(editor) ?? '';
-    showEditorNotice(t('shell.editor.cannotSave', { reason }));
-    return;
-  }
-  if (editor.libraryId === null && editor.name === '') {
-    saveNameOpen = true;
-    saveNameText = editor.name;
-    nameInput.value = editor.name;
-    nameInput.focus();
-    nameInput.select();
-    return;
-  }
-  if (editor.libraryId === null && editorLib.length >= LIBRARY_MAX) {
+  if (id === null && editorLib.length >= LIBRARY_MAX) {
+    replacementName = name;
     libMode = 'replace';
     libSelectedId = null;
     libScroll = 0;
     libOpen = true;
     return;
   }
-  doEditorSave(editor.name);
-}
-
-function confirmSaveName(): void {
-  const name = sanitizeMapName(saveNameText);
-  saveNameOpen = false;
-  nameInput.blur();
-  editor.name = name;
-  editorSave();
-}
-
-function replaceSelectedMap(): void {
-  if (libSelectedId === null) return;
-  const name = editor.name === '' ? t('shell.editor.untitled') : editor.name;
   const savedAt = new Date().toISOString();
-  const result = replaceLibraryMap(editorLib, libSelectedId, name, editorLevel(editor), savedAt);
+  const level = { ...editorLevel(editor), name };
+  const result = replace && id !== null
+    ? replaceLibraryMap(editorLib, id, name, level, savedAt)
+    : saveLibraryMap(editorLib, id, name, level, savedAt);
+  if (!saveLibrary(result.maps)) return showEditorNotice(t('shell.editor.storage'));
   editorLib = result.maps;
   editor.libraryId = result.entry.id;
   editor.name = result.entry.name;
-  saveLibrary(editorLib);
+  if (replace) closeLibrary();
   scheduleDraftSave(true);
-  closeLibrary();
   showEditorNotice(t('shell.editor.saved', { name: result.entry.name }));
+}
+
+function editorSave(asCopy = false): void {
+  const reason = editorValidation(editor);
+  if (reason) return showEditorNotice(t('shell.editor.cannotSave', { reason }));
+  if (asCopy || (editor.libraryId === null && editor.name === '')) {
+    saveNameOpen = true;
+    nameInput.value = editor.name;
+    nameInput.style.display = 'block';
+    nameInput.focus();
+    nameInput.select();
+    return;
+  }
+  storeMap(editor.name, editor.libraryId);
+}
+
+function confirmSaveName(): void {
+  const name = sanitizeMapName(nameInput.value);
+  saveNameOpen = false;
+  nameInput.blur();
+  storeMap(name, null);
+}
+
+function replaceSelectedMap(): void {
+  if (libSelectedId !== null) storeMap(replacementName, libSelectedId, true);
 }
 
 function editorNew(): void {
@@ -1718,9 +1759,8 @@ function editorNew(): void {
 }
 
 function doEditorNew(): void {
-  clearEditor(editor);
-  editor.name = '';
-  editor.libraryId = null;
+  Object.assign(editor, createEditor());
+  previewClosed = false;
   scheduleDraftSave(true);
   showEditorNotice(t('shell.editor.newMap'));
 }
@@ -1970,9 +2010,26 @@ const mouse = new MouseController(app, {
 
 let menuHover: MenuButtonId | null = null;
 let loadHover: 'ok' | 'cancel' | null = null;
-let editorActionHover: EditorAction | null = null;
-let editorExitHover = false;
-let painting = false;
+let editorPointer: { x: number; y: number } | null = null;
+let previewClosed = false;
+let painting: number | null = null;
+
+function finishStroke(): void {
+  endEditorStroke(editor);
+  painting = null;
+}
+
+function startStroke(e: PointerEvent, tile: { col: number; row: number }): void {
+  editorNotice = '';
+  const refusal = beginEditorStroke(editor, tile, e.button === 2, e.shiftKey);
+  if (refusal) return showEditorNotice(refusal);
+  if (e.button === 2 || !['start', 'exit', 'shutter'].includes(editor.tool)) {
+    painting = e.pointerId;
+    app.canvas.setPointerCapture(e.pointerId);
+  }
+  scheduleDraftSave();
+  if (e.button === 0) grantAchievement('editor-first');
+}
 let splitterDrag = false;
 
 function canvasPoint(e: PointerEvent): { x: number; y: number } {
@@ -1980,14 +2037,9 @@ function canvasPoint(e: PointerEvent): { x: number; y: number } {
   return devicePointToLogical(e.clientX - rect.left, e.clientY - rect.top, effectiveScale());
 }
 
-function boardHit(x: number, y: number): { col: number; row: number; onBoard: boolean } {
-  const onBoard =
-    x >= layout.board.x && x < layout.board.x + layout.boardW && y >= layout.board.y && y < layout.board.y + layout.boardH;
-  const w = pixelToWorld(layout, x, y);
-  return { col: Math.floor(w.x), row: Math.floor(w.y), onBoard };
-}
-
 function handleEditorAction(action: EditorAction): void {
+  finishStroke();
+  editorNotice = '';
   switch (action) {
     case 'undo':
       undoEditor(editor);
@@ -2014,17 +2066,17 @@ function handleEditorAction(action: EditorAction): void {
       testMap();
       break;
     case 'copy':
-      copyCode();
+      void copyCode();
       break;
   }
 }
 
-function nudgeEditorToggle(nudge: ToggleNudge): void {
+function nudgeEditorToggle(nudge: ToggleNudge, fine: boolean): void {
   const s = editor.selectedShutter;
   if (!s) return;
   const t = editorToggleAt(editor, s.col, s.row);
   if (!t) return;
-  const step = 60;
+  const step = fine ? 1 : TICK_HZ;
   setEditorToggle(editor, s.col, s.row, nudge.field, t[nudge.field] + nudge.dir * step);
   scheduleDraftSave();
 }
@@ -2062,8 +2114,7 @@ loadInput.addEventListener('keydown', (e) => {
   }
 });
 
-// The save-name text field: an invisible HTML input overlaid on the name dialog's field, so typing
-// works natively while the look stays in the canvas. The dialog itself draws the text.
+// Native text selection, scrolling and IME composition inside the skin's field.
 const nameInput = document.createElement('input');
 nameInput.type = 'text';
 nameInput.autocomplete = 'off';
@@ -2072,8 +2123,10 @@ nameInput.maxLength = 24;
 nameInput.style.position = 'fixed';
 nameInput.style.border = 'none';
 nameInput.style.background = 'transparent';
-nameInput.style.color = 'transparent';
-nameInput.style.caretColor = '#000000';
+nameInput.dir = 'auto';
+nameInput.setAttribute('aria-label', t('dlg.mapLibrary.saveTitle'));
+nameInput.style.color = '#' + PAL.text.toString(16).padStart(6, '0');
+nameInput.style.caretColor = 'currentColor';
 nameInput.style.outline = 'none';
 nameInput.style.padding = '0 ' + '4px';
 nameInput.style.boxSizing = 'border-box';
@@ -2081,10 +2134,9 @@ nameInput.style.font = '13px ' + FONT;
 nameInput.style.display = 'none';
 nameInput.style.zIndex = '10';
 document.body.appendChild(nameInput);
-nameInput.addEventListener('input', () => {
-  saveNameText = nameInput.value;
-});
 nameInput.addEventListener('keydown', (e) => {
+  if (e.isComposing) return;
+  e.stopPropagation();
   const key = e.key.toLowerCase();
   if (key === 'enter') confirmSaveName();
   else if (key === 'escape') {
@@ -2135,20 +2187,19 @@ app.canvas.addEventListener('pointermove', (e) => {
       scrollbarDragMove('library', y);
       return;
     }
-    editorExitHover = editorExitAt(layout, editor, x, y);
+    editorPointer = { x, y };
     if (libOpen) {
       libHover = mapLibraryHitAt(layout, editorLib, libMode, x, y, libScroll);
     } else if (saveNameOpen) {
       nameHover = nameDialogButtonAt(layout, x, y);
     }
     const modalOpen = libOpen || saveNameOpen || dialog !== null;
-    editorActionHover = modalOpen ? null : editorToolbarAt(layout, editor, x, y);
-    if (!modalOpen) {
-      const hit = boardHit(x, y);
-      if (painting && hit.onBoard) {
-        const refusal = paintEditor(editor, hit.col, hit.row);
-        if (refusal) showEditorNotice(refusal);
-        else scheduleDraftSave();
+    if (!modalOpen && painting === e.pointerId) {
+      const hit = editorBoardHit(computeEditorLayout(layout, editor), x, y);
+      if (!hit || !(e.buttons & 3)) finishStroke();
+      else {
+        extendEditorStroke(editor, hit);
+        scheduleDraftSave();
       }
     }
     return;
@@ -2163,7 +2214,17 @@ app.canvas.addEventListener('pointermove', (e) => {
   }
 });
 
+// MouseController runs before the shell listeners. A click or Escape that
+// leaves a test run belongs to that run, even if the screen has since changed.
+const testEvents = new WeakSet<Event>();
+function rememberTestEvent(event: Event): void {
+  if (screen === 'run' && runOrigin === 'editor') testEvents.add(event);
+}
+window.addEventListener('keydown', rememberTestEvent, true);
+app.canvas.addEventListener('pointerdown', rememberTestEvent, true);
+
 app.canvas.addEventListener('pointerdown', (e) => {
+  if (testEvents.has(e)) return;
   const { x, y } = canvasPoint(e);
   if (screen === 'maps') {
     if (e.button !== 0) return;
@@ -2257,7 +2318,14 @@ app.canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (screen === 'editor') {
-    if (editorExitAt(layout, editor, x, y)) {
+    if (painting !== null) return;
+    if (dialog) {
+      if (e.button !== 0) return;
+      const id = dialogButtonAt(layout, dialog, x, y);
+      if (id) dialogAction(id);
+      return;
+    }
+    if (!libOpen && !saveNameOpen && editorExitAt(layout, editor, x, y)) {
       if (e.button === 0) exitEditor();
       return;
     }
@@ -2268,9 +2336,8 @@ app.canvas.addEventListener('pointerdown', (e) => {
       const hit = mapLibraryHitAt(layout, editorLib, libMode, x, y, libScroll);
       if (hit?.type === 'row') libSelectedId = hit.id;
       else if (hit?.type === 'load') {
-        if (libMode === 'replace') replaceSelectedMap();
-        else loadSelectedMap();
-      } else if (hit?.type === 'delete') deleteSelectedMap();
+        confirmLibraryAction(libMode === 'replace' ? 'replace' : 'load');
+      } else if (hit?.type === 'delete') confirmLibraryAction('delete');
       else if (hit?.type === 'cancel') closeLibrary();
       return;
     }
@@ -2284,22 +2351,22 @@ app.canvas.addEventListener('pointerdown', (e) => {
       }
       return;
     }
-    if (dialog) {
-      if (e.button !== 0) return;
-      const id = dialogButtonAt(layout, dialog, x, y);
-      if (id) dialogAction(id);
-      return;
-    }
+    const el = computeEditorLayout(layout, editor);
+    const hit = editorBoardHit(el, x, y);
     if (e.button === 2) {
       e.preventDefault();
-      const hit = boardHit(x, y);
-      if (hit.onBoard) {
-        eraseEditor(editor, hit.col, hit.row);
-        scheduleDraftSave();
-      }
+      if (hit) startStroke(e, hit);
       return;
     }
     if (e.button !== 0) return;
+    if (pointInRect(el.saveAs, x, y)) {
+      editorSave(true);
+      return;
+    }
+    if (pointInRect(el.preview, x, y) && editor.toggles.length) {
+      previewClosed = !previewClosed;
+      return;
+    }
     const tool = editorPaletteAt(layout, editor, x, y);
     if (tool) {
       selectEditorTool(editor, tool);
@@ -2312,26 +2379,23 @@ app.canvas.addEventListener('pointerdown', (e) => {
     }
     const nudge = editorToggleNudgeAt(layout, editor, x, y);
     if (nudge) {
-      nudgeEditorToggle(nudge);
+      nudgeEditorToggle(nudge, e.shiftKey);
       return;
     }
-    const hit = boardHit(x, y);
-    if (hit.onBoard) {
-      painting = true;
-      const refusal = paintEditor(editor, hit.col, hit.row);
-      if (refusal) showEditorNotice(refusal);
-      else {
-        scheduleDraftSave();
-        grantAchievement('editor-first');
-      }
-    }
+    if (hit) startStroke(e, hit);
     return;
   }
 });
 
+window.addEventListener('blur', finishStroke);
+for (const event of ['pointercancel', 'lostpointercapture', 'pointerup'] as const) {
+  app.canvas.addEventListener(event, (e) => {
+    if (painting === e.pointerId) finishStroke();
+  });
+}
+app.canvas.addEventListener('pointerleave', () => { editorPointer = null; });
 app.canvas.addEventListener('pointerup', (e) => {
   if (e.button === 0) {
-    painting = false;
     mapsThumbDrag = false;
     scrollThumb = null;
   }
@@ -2348,7 +2412,7 @@ app.canvas.addEventListener('wheel', (e) => {
       return;
     }
   }
-  if (screen === 'editor' && libOpen) {
+  if (screen === 'editor' && libOpen && !dialog) {
     const ml = computeMapLibrary(layout, editorLib, libMode, libScroll);
     if (pointInRect(ml.list, x, y)) {
       e.preventDefault();
@@ -2402,6 +2466,7 @@ function typingTarget(target: EventTarget | null): boolean {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (testEvents.has(e) && screen !== 'run') return;
   if (e.repeat) return;
   if (typingTarget(e.target)) return;
   // The Konami code runs on every screen but only while the gate is still closed; once unlocked it
@@ -2464,6 +2529,7 @@ window.addEventListener('keydown', (e) => {
     if (key === 'escape') {
       // Each modal closes on its own first; the visible Exit button and File > Exit are the
       // guaranteed ways out, so nothing can be mistaken for a dead end any more.
+      if (dialog && libOpen) { dialog = null; return; }
       if (libOpen) closeLibrary();
       else if (saveNameOpen) {
         saveNameOpen = false;
@@ -2472,17 +2538,21 @@ window.addEventListener('keydown', (e) => {
       else exitEditor();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && key === 'z') {
-      if (e.shiftKey) redoEditor(editor);
-      else undoEditor(editor);
-      scheduleDraftSave();
-      return;
-    }
-    if ((e.ctrlKey || e.metaKey) && key === 'y') {
-      redoEditor(editor);
-      scheduleDraftSave();
-      return;
-    }
+    if (libOpen || saveNameOpen || dialog || e.altKey) return;
+    if (e.ctrlKey || e.metaKey) {
+      const action = key === 'z' ? (e.shiftKey ? 'redo' : 'undo') :
+        key === 'y' ? 'redo' : key === 's' ? 'save' : key === 'o' ? 'open' : null;
+      if (action) {
+        e.preventDefault();
+        if (action === 'save' && e.shiftKey) {
+          finishStroke();
+          editorSave(true);
+        } else handleEditorAction(action);
+      }
+    } else if (/^[1-7]$/.test(key)) {
+      finishStroke();
+      selectEditorTool(editor, EDITOR_TOOLS[Number(key) - 1]);
+    } else if (key === 'enter') handleEditorAction('test');
     return;
   }
 });
@@ -2860,20 +2930,21 @@ app.ticker.add((ticker) => {
       loadInput.style.display = 'none';
     }
   } else if (screen === 'editor') {
-    editorView.draw(layout, editor, { tool: null, action: libOpen || saveNameOpen || dialog !== null ? null : editorActionHover, exit: editorExitHover }, editorNotice);
+    editorView.draw(layout, editor, libOpen || saveNameOpen || dialog ? null : editorPointer,
+      previewClosed, editorDirty(), editorNotice);
     loadInput.style.display = 'none';
     if (libOpen) {
       mapLibraryView.draw(layout, editorLib, libMode, libSelectedId, libHover, libScroll);
     }
     if (saveNameOpen) {
-      nameDialogView.draw(layout, saveNameText, nameHover);
+      nameDialogView.draw(layout, nameHover);
       const d = computeNameDialog(layout);
       nameInput.style.display = 'block';
       applyOverlayRect(nameInput, d.field, 13, 4);
     } else {
       nameInput.style.display = 'none';
     }
-    if (dialog) dialogView.draw(dialog, layout, mouse.hover.x, mouse.hover.y);
+    dialogView.draw(dialog, layout, mouse.hover.x, mouse.hover.y);
   } else if (screen === 'maps') {
     loadInput.style.display = 'none';
     nameInput.style.display = 'none';

@@ -76,6 +76,10 @@ import { ROSTER, rosterLevelAt, rosterIndexForId, rosterGateAt, highestSurvivedW
 import { encodeLevel, decodeCode, encodeBytes, CODEC_PREFIX } from '../src/core/codec.ts';
 import {
   createEditor,
+  beginEditorStroke,
+  extendEditorStroke,
+  endEditorStroke,
+  editorAnalysis,
   paintEditor,
   selectEditorTool,
   eraseEditor,
@@ -99,9 +103,10 @@ import {
   saveEditorDraft,
   saveLibrary,
   saveLibraryMap,
+  sanitizeMapName,
   replaceLibraryMap,
 } from '../src/core/editorstore.ts';
-import { computeEditorLayout, editorExitAt, editorToolbarAt } from '../src/view/editor.ts';
+import { computeEditorLayout, editorBoardHit, editorExitAt, editorToolbarAt } from '../src/view/editor.ts';
 import { baseEnemyKind, BASTION_SHIELD_LAYERS, BASTION_SHIELD_LAYER_VALUE, createEnemy, enemyKillValue, ENEMY_STATS, ENEMY_KINDS, BOSS_KINDS, isBossKind, isBossVariant, isPopupEnemy, isFlyerKind, slowFactorFor, PACER_AURA_RADIUS, waveHpScale, waveValueScale, BREACHER_TURRET_RANGE, BREACHER_TURRET_DAMAGE, BREACHER_TURRET_INTERVAL_TICKS, CARRIER_BROOD_COUNT, CARRIER_BROOD_INTERVAL_TICKS, CARRIER_BROOD_SCATTER_TICKS, CARRIER_DEATH_BROOD_COUNT, DREADNOUGHT_PLATING, DREADNOUGHT_SLOW_RESIST, WIRECUTTER_EMP_RADIUS, WIRECUTTER_EMP_TICKS, RAM_TOWER_DPS, RAM_TURRET_DAMAGE, RAM_TURRET_RANGE, RAM_WRECK_BUDGET, RAM_WRECK_MIN_WAVE, RAM_WRECK_TELEGRAPH_TILES } from '../src/core/enemies.ts';
 import { missileSeed, AA_SALVO_COUNT, CANNON_SHELL_SPEED } from '../src/core/projectiles.ts';
 import { rngNext } from '../src/core/rng.ts';
@@ -12175,6 +12180,67 @@ function levelFixture(name) {
     }
     check(noOverlap, `${vw} x ${vh}: every toolbar button hit-tests with no overlap`);
     check(labelsFit, `${vw} x ${vh}: every button label stays readable`);
+  }
+}
+
+// A gesture is a single history entry, even when the pointer skips most of a row.
+{
+  const m = createEditor();
+  beginEditorStroke(m, { col: 1, row: 3 }, false, true);
+  extendEditorStroke(m, { col: 17, row: 5 });
+  extendEditorStroke(m, { col: 19, row: 9 });
+  endEditorStroke(m);
+  check(m.tiles.filter(k => k === 'wall').length === 19 && m.tiles.slice(61, 80).every(k => k === 'wall'),
+    'editor Shift-drag stays on its first axis with no gaps');
+  check(undoEditor(m) && editorIsEmpty(m) && !undoEditor(m), 'one undo removes a whole stroke');
+  beginEditorStroke(m, { col: 0, row: 0 }, true);
+  endEditorStroke(m);
+  check(redoEditor(m), 'erasing empty space leaves redo intact');
+  beginEditorStroke(m, { col: 19, row: 3 }, true);
+  extendEditorStroke(m, { col: 1, row: 3 });
+  endEditorStroke(m);
+  check(editorIsEmpty(m) && undoEditor(m), 'right-drag erases the entire row in one operation');
+  beginEditorStroke(m, { col: 1, row: 3 });
+  extendEditorStroke(m, { col: 6, row: 8 });
+  endEditorStroke(m);
+  check(m.tiles.filter(k => k === 'wall').length === 29, 'a diagonal stroke fills grid corners');
+  check(sanitizeMapName('  Café 地图 Київ מפה  ') === 'Café 地图 Київ מפה' && sanitizeMapName('a'.repeat(25)).length === 24,
+    'local map names retain Unicode and respect the library length limit');
+  check(!saveEditorDraft(m, null) && !saveLibrary([], { setItem() { throw Error('quota'); } }),
+    'failed storage writes report failure');
+
+  const gate = createEditor();
+  beginEditorStroke(gate, { col: 9, row: 0 });
+  extendEditorStroke(gate, { col: 9, row: 11 });
+  endEditorStroke(gate);
+  for (const [tool, col] of [['start', 0], ['exit', 19], ['shutter', 9]]) {
+    selectEditorTool(gate, tool);
+    beginEditorStroke(gate, { col, row: 5 });
+    extendEditorStroke(gate, { col: 10, row: 7 });
+    endEditorStroke(gate);
+  }
+  const analysis = editorAnalysis(gate);
+  check(analysis.initial.length === 20 && analysis.closed.length === 0 && !!analysis.problem,
+    'initial path is visible but a sealing shutter blocks play');
+  check(editorAnalysis(gate) === analysis, 'unchanged drawing reuses path analysis');
+  setEditorToggle(gate, 9, 5, 'openTicks', 900);
+  check(editorAnalysis(gate).closed.length === 20 && editorPlayable(gate), 'always-open shutters cannot seal a route');
+  eraseEditor(gate, 9, 5);
+  check(!gate.selectedShutter && undoEditor(gate) && undoEditor(gate) && !editorPlayable(gate),
+    'erasing clears timing selection and undo recomputes preview');
+  selectEditorTool(gate, 'eraser');
+  paintEditor(gate, 0, 5);
+  check(!gate.start && undoEditor(gate) && !!gate.start, 'eraser removes a marker and undo restores it');
+
+  for (const [width, height] of [[1024, 640], [1280, 720], [1920, 720], [1024, 900]]) {
+    const l = computeLayout(width, height);
+    const el = computeEditorLayout(l, gate);
+    const { x, y, cell } = el.board;
+    check(el.toolbar.every(({ rect }) => rect.y > y + cell * ROWS && rect.y + rect.h <= l.boardCol.y + l.boardCol.h),
+      `editor toolbar clears both board and status bar at ${width} × ${height}`);
+    check(editorBoardHit(el, x, y)?.col === 0 && editorBoardHit(el, x + cell * COLS - 1, y + cell * ROWS - 1)?.row === ROWS - 1 &&
+      !editorBoardHit(el, x + cell * COLS, y) && !editorBoardHit(el, x, el.toolbar[0].rect.y),
+      `editor pointer mapping follows the inset grid at ${width} × ${height}`);
   }
 }
 

@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts';
 import { COLS, ROWS, type Tile } from './grid.ts';
 import { validateLevel, type Level, type LevelToggle } from './levels.ts';
 import type { EditorModel, EditorTileKind } from './editor.ts';
@@ -232,12 +233,14 @@ export function loadEditorDraft(storage?: StorageLike | null): EditorDraft | nul
 }
 
 /** Write the draft back, never throwing. */
-export function saveEditorDraft(model: EditorModel, storage?: StorageLike | null): void {
+export function saveEditorDraft(model: EditorModel, storage?: StorageLike | null): boolean {
   const store = storage === undefined ? browserStorage() : storage;
+  if (!store) return false;
   try {
-    store?.setItem(DRAFT_KEY, JSON.stringify(captureEditorDraft(model)));
+    store.setItem(DRAFT_KEY, JSON.stringify(captureEditorDraft(model)));
+    return true;
   } catch {
-    // Private browsing or quota: the editor still works, it just cannot remember its draft.
+    return false;
   }
 }
 
@@ -265,9 +268,9 @@ export function nextMapId(maps: readonly EditorMapEntry[]): string {
 
 /** A name for the map, sanitised to 1–24 printable characters; empty becomes "Untitled". */
 export function sanitizeMapName(raw: string): string {
-  const printable = raw.replace(/[^\x20-\x7e]/g, ' ').trim();
-  const name = printable === '' ? 'Untitled' : printable;
-  return name.slice(0, 24);
+  // Local names are Unicode. The share codec applies its own byte limit on export.
+  const printable = raw.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, ' ').trim();
+  return [...printable].slice(0, 24).join('') || t('shell.editor.untitled');
 }
 
 /**
@@ -365,11 +368,13 @@ export function loadLibrary(storage?: StorageLike | null): EditorMapEntry[] {
 }
 
 /** Write the library back, never throwing. */
-export function saveLibrary(maps: readonly EditorMapEntry[], storage?: StorageLike | null): void {
+export function saveLibrary(maps: readonly EditorMapEntry[], storage?: StorageLike | null): boolean {
   const store = storage === undefined ? browserStorage() : storage;
+  if (!store) return false;
   try {
-    store?.setItem(LIB_KEY, JSON.stringify({ v: LIB_VERSION, maps: maps.slice(0, LIBRARY_MAX) }));
+    store.setItem(LIB_KEY, JSON.stringify({ v: LIB_VERSION, maps: maps.slice(0, LIBRARY_MAX) }));
+    return true;
   } catch {
-    // Private browsing or quota: the maps simply do not persist.
+    return false;
   }
 }

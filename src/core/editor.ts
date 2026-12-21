@@ -1,3 +1,5 @@
+import { buildField, pathTiles } from './pathfield.ts';
+import { createGrid, toggleIndex, toggleOpenAt } from './levels.ts';
 import { COLS, ROWS, type Tile } from './grid.ts';
 import { levelFingerprint, levelProblemMessage, MAX_TOGGLES, validateLevel, type Level, type LevelToggle } from './levels.ts';
 import { t } from '../i18n/index.ts';
@@ -111,19 +113,74 @@ function snapshot(model: EditorModel): EditorSnapshot {
 }
 
 function restore(model: EditorModel, snap: EditorSnapshot): void {
+  model.selectedShutter = null;
   model.tiles = snap.tiles.slice();
   model.start = snap.start;
   model.exit = snap.exit;
   model.toggles = snap.toggles.map((t) => ({ ...t }));
 }
 
+// A pointer gesture takes its snapshot on the first actual change. Clicking an
+// already painted cell must leave the redo stack intact.
+interface Stroke {
+  last: Tile;
+  erase: boolean;
+  lock: boolean;
+  axis?: 'col' | 'row';
+  changed: boolean;
+}
+const strokes = new WeakMap<EditorModel, Stroke>();
+
+export function endEditorStroke(model: EditorModel): void {
+  strokes.delete(model);
+}
+
+export function beginEditorStroke(model: EditorModel, tile: Tile, erase = false, lock = false): string | null {
+  endEditorStroke(model);
+  if (!erase && (model.tool === 'start' || model.tool === 'exit' || model.tool === 'shutter')) {
+    return paintEditor(model, tile.col, tile.row);
+  }
+  strokes.set(model, { last: tile, erase, lock, changed: false });
+  if (!erase) return paintEditor(model, tile.col, tile.row);
+  eraseEditor(model, tile.col, tile.row);
+  return null;
+}
+
+/** Walk grid edges in crossing order, filling corners even between sparse pointer samples. */
+export function extendEditorStroke(model: EditorModel, tile: Tile): void {
+  const stroke = strokes.get(model);
+  if (!stroke || !editorInBounds(model, tile.col, tile.row)) return;
+  let { col, row } = stroke.last;
+  if (tile.col === col && tile.row === row) return;
+  if (stroke.lock) stroke.axis ??= Math.abs(tile.col - col) >= Math.abs(tile.row - row) ? 'col' : 'row';
+  const dx = stroke.axis === 'row' ? 0 : tile.col - col;
+  const dy = stroke.axis === 'col' ? 0 : tile.row - row;
+  const nx = Math.abs(dx), ny = Math.abs(dy);
+  for (let i = 0, j = 0; i < nx || j < ny;) {
+    if ((2 * i + 1) * ny < (2 * j + 1) * nx) {
+      col += Math.sign(dx);
+      i++;
+    } else {
+      row += Math.sign(dy);
+      j++;
+    }
+    if (stroke.erase) eraseEditor(model, col, row);
+    else paintEditor(model, col, row);
+  }
+  stroke.last = { col, row };
+}
+
 function pushUndo(model: EditorModel): void {
+  const stroke = strokes.get(model);
+  if (stroke?.changed) return;
+  if (stroke) stroke.changed = true;
   model.undoStack.push(snapshot(model));
   if (model.undoStack.length > MAX_UNDO) model.undoStack.shift();
   model.redoStack.length = 0;
 }
 
 export function undoEditor(model: EditorModel): boolean {
+  endEditorStroke(model);
   const snap = model.undoStack.pop();
   if (!snap) return false;
   model.redoStack.push(snapshot(model));
@@ -132,6 +189,7 @@ export function undoEditor(model: EditorModel): boolean {
 }
 
 export function redoEditor(model: EditorModel): boolean {
+  endEditorStroke(model);
   const snap = model.redoStack.pop();
   if (!snap) return false;
   model.undoStack.push(snapshot(model));
@@ -140,6 +198,7 @@ export function redoEditor(model: EditorModel): boolean {
 }
 
 export function clearEditor(model: EditorModel): void {
+  endEditorStroke(model);
   pushUndo(model);
   model.tiles = new Array<EditorTileKind>(model.cols * model.rows).fill('floor');
   model.start = null;
@@ -149,6 +208,7 @@ export function clearEditor(model: EditorModel): void {
 }
 
 export function selectEditorTool(model: EditorModel, tool: EditorTool): void {
+  endEditorStroke(model);
   model.tool = tool;
   if (tool !== 'shutter') model.selectedShutter = null;
 }
@@ -160,6 +220,7 @@ function clearMarkersAt(model: EditorModel, col: number, row: number): void {
 }
 
 function setShutter(model: EditorModel, col: number, row: number, remove = false): void {
+  if (remove && model.selectedShutter?.col === col && model.selectedShutter.row === row) model.selectedShutter = null;
   model.toggles = model.toggles.filter((t) => t.col !== col || t.row !== row);
   if (!remove) model.toggles.push({ col, row, ...DEFAULT_SHUTTER });
   model.toggles.sort((a, b) => a.row - b.row || a.col - b.col);
@@ -171,7 +232,7 @@ function shutterCount(model: EditorModel): number {
 
 /**
  * Paint the currently selected tool onto a tile. Returns a plain refusal reason when the stroke is
- * refused (e.g. an eleventh shutter), or null when it was applied. Start and exit move rather than
+ * refused (e.g. exceeding the shutter limit), or null when it was applied. Start and exit move rather than
  * duplicate; a wall or shutter painted over a marker clears that marker.
  */
 export function paintEditor(model: EditorModel, col: number, row: number): string | null {
@@ -235,8 +296,10 @@ export function paintEditor(model: EditorModel, col: number, row: number): strin
     return null;
   }
   // floor / eraser: buildable floor.
-  if (tile === 'floor' && !hasToggle) return null;
+  const removeMarker = tool === 'eraser' && markerHere;
+  if (tile === 'floor' && !hasToggle && !removeMarker) return null;
   pushUndo(model);
+  if (removeMarker) clearMarkersAt(model, col, row);
   model.tiles[idx] = 'floor';
   setShutter(model, col, row, true);
   return null;
@@ -280,10 +343,41 @@ export function setEditorToggle(
 
 /** The first validation problem in the current drawing, or null when the map is legal. */
 export function editorValidation(model: EditorModel): string | null {
-  if (!model.start) return t('shell.editor.placeStart');
-  if (!model.exit) return t('shell.editor.placeExit');
-  const reason = validateLevel(editorLevel(model));
-  return reason === null ? null : levelProblemMessage(reason);
+  return editorAnalysis(model).problem;
+}
+
+interface Analysis {
+  key: string;
+  problem: string | null;
+  initial: Tile[];
+  closed: Tile[];
+}
+const analyses = new WeakMap<EditorModel, Analysis>();
+
+/** Cache by content so restoring a draft, loading a map or undoing invalidates the preview too. */
+export function editorAnalysis(model: EditorModel): Analysis {
+  const key = JSON.stringify([model.tiles, model.start, model.exit, model.toggles]);
+  const previous = analyses.get(model);
+  if (previous?.key === key) return previous;
+  const result: Analysis = { key, problem: null, initial: [], closed: [] };
+  const { start, exit } = model;
+  if (start && exit) {
+    const level = editorLevel(model);
+    const reason = validateLevel(level);
+    if (reason) result.problem = levelProblemMessage(reason);
+    const grid = createGrid(level);
+    const route = (closed: boolean): Tile[] => {
+      const blocked = new Set(model.toggles.filter(gate =>
+        closed ? gate.openTicks < gate.periodTicks : !toggleOpenAt(gate, 0)).map(toggleIndex));
+      const path = pathTiles(buildField(grid, blocked, exit), start);
+      return path.length > 1 ? path : [];
+    };
+    result.initial = route(false);
+    result.closed = model.toggles.length ? route(true) : result.initial;
+    if (result.initial.length && !result.closed.length) result.problem = t('shell.editor.sealed');
+  } else result.problem = start ? t('shell.editor.placeExit') : t('shell.editor.placeStart');
+  analyses.set(model, result);
+  return result;
 }
 
 /** The level the drawing describes. Call only once a start and exit exist. */

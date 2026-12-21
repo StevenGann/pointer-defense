@@ -1,4 +1,8 @@
-import { FieldTiles, fieldBorder, fieldMarks } from './skins/playfield.ts';
+import { dashRects } from './route.ts';
+import { TICK_HZ } from '../core/time.ts';
+import { MAX_TOGGLES, toggleOpenAt } from '../core/levels.ts';
+import { textX } from './direction.ts';
+import { FieldTiles, fields, fieldBorder, fieldMarks } from './skins/playfield.ts';
 import { Container, Graphics, Text } from 'pixi.js';
 import { SKIN, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { mirrorIfRtl } from './direction.ts';
@@ -8,17 +12,11 @@ import { COLS, ROWS } from '../core/grid.ts';
 import {
   EDITOR_TOOLS,
   editorToggleAt,
-  editorValidation,
+  editorAnalysis,
   TOOL_NAMES,
   type EditorModel,
   type EditorTool,
 } from '../core/editor.ts';
-
-/**
- * The map editor view: a palette on the left, the 20 x 12 board on the right (the same cell size as
- * play, so what you draw is what you play), a toolbar underneath, and a status line that names the
- * first validation problem as you draw (docs/design.md §20.2).
- */
 
 export type EditorAction = 'undo' | 'redo' | 'new' | 'open' | 'save' | 'clear' | 'test' | 'copy';
 
@@ -34,7 +32,7 @@ const TOOLBAR_LABELS: Readonly<Record<EditorAction, string>> = {
   copy: t('dlg.editor.copy'),
 };
 
-const PALETTE_H = 30;
+const PALETTE_H = 36;
 const PALETTE_GAP = 6;
 const TOOLBAR_W = 88;
 const TOOLBAR_H = 26;
@@ -51,6 +49,9 @@ export interface ToggleFieldLayout {
 }
 
 export interface EditorLayout {
+  board: { x: number; y: number; cell: number };
+  preview: Rect;
+  saveAs: Rect;
   palette: { tool: EditorTool; rect: Rect }[];
   toolbar: { id: EditorAction; rect: Rect }[];
   togglePanel: { rect: Rect; fields: ToggleFieldLayout[] } | null;
@@ -64,15 +65,22 @@ export function computeEditorLayout(l: Layout, model: EditorModel): EditorLayout
   const pad = 6;
   const palette: { tool: EditorTool; rect: Rect }[] = EDITOR_TOOLS.map((tool, i) => ({
     tool,
-    rect: { x: l.leftPanel.x + pad, y: l.leftPanel.y + 10 + i * (PALETTE_H + PALETTE_GAP), w: l.leftPanel.w - pad * 2, h: PALETTE_H },
+    rect: { x: l.leftPanel.x + pad, y: l.leftPanel.y + 34 + i * (PALETTE_H + PALETTE_GAP), w: l.leftPanel.w - pad * 2, h: PALETTE_H },
   }));
 
-  // The seven visible buttons may shrink to keep every label readable at 1024 x 640; the width is
-  // still capped at the comfortable default so the larger board keeps its full-size buttons.
+  const well = l.boardCol;
   const n = TOOLBAR_ACTIONS.length;
-  const toolbarW = Math.min(TOOLBAR_W, Math.floor((l.boardW - (n - 1) * TOOLBAR_GAP) / n));
-  const toolbarX0 = l.board.x + Math.floor((l.boardW - (n * toolbarW + (n - 1) * TOOLBAR_GAP)) / 2);
-  const toolbarY = l.board.y + l.boardH + 8;
+  const toolbarW = Math.min(TOOLBAR_W, Math.floor((well.w - pad * 2 - (n - 1) * TOOLBAR_GAP) / n));
+  const toolbarX0 = well.x + Math.floor((well.w - n * toolbarW - (n - 1) * TOOLBAR_GAP) / 2);
+  const toolbarY = well.y + well.h - TOOLBAR_H - pad;
+  const height = toolbarY - well.y - pad * 2;
+  const cell = Math.floor(Math.min((well.w - pad * 2) / COLS, height / ROWS));
+  const board = {
+    x: well.x + Math.floor((well.w - cell * COLS) / 2),
+    y: well.y + pad + Math.floor((height - cell * ROWS) / 2),
+    cell,
+  };
+  const preview = { x: l.rightPanel.x + pad, y: well.y + 99, w: l.rightPanel.w - pad * 2, h: 28 };
   const toolbar = TOOLBAR_ACTIONS.map((id, i) => ({
     id,
     rect: { x: toolbarX0 + i * (toolbarW + TOOLBAR_GAP), y: toolbarY, w: toolbarW, h: TOOLBAR_H },
@@ -101,18 +109,19 @@ export function computeEditorLayout(l: Layout, model: EditorModel): EditorLayout
       { field: 'phaseTicks', label: t('dlg.editor.togglePhase') },
     ];
     const fields: ToggleFieldLayout[] = source.map((f, i) => {
-      const rowY = l.rightPanel.y + 40 + i * 30;
+      const rowY = l.rightPanel.y + 303 + i * 32;
       return {
         field: f.field,
         label: f.label,
-        minus: { x, y: rowY, w: 22, h: 22 },
-        plus: { x: x + w - 22, y: rowY, w: 22, h: 22 },
+        minus: { x: x + 5, y: rowY, w: 22, h: 22 },
+        plus: { x: x + w - 27, y: rowY, w: 22, h: 22 },
       };
     });
-    togglePanel = { rect: { x, y: l.rightPanel.y + 6, w, h: 40 + 3 * 30 }, fields };
+    togglePanel = { rect: { x, y: l.rightPanel.y + 272, w, h: 152 }, fields };
   }
 
-  return { palette, toolbar, togglePanel, topStrip, exit };
+  const saveAs = { ...preview, y: well.y + 4, h: 26 };
+  return { board, preview, saveAs, palette, toolbar, togglePanel, topStrip, exit };
 }
 
 export function editorPaletteAt(l: Layout, model: EditorModel, px: number, py: number): EditorTool | null {
@@ -152,181 +161,179 @@ function makeText(text: string, fill: number, bold = false, size: number = FONT_
   });
 }
 
-export class EditorView {
-  private readonly fieldTiles = new FieldTiles();
-  readonly root = new Container();
-  private readonly g = new Graphics();
-  private readonly paletteTexts: Text[];
-  private readonly toolbarTexts: Text[];
-  private readonly startText: Text;
-  private readonly exitText: Text;
-  private readonly exitButtonText: Text;
-  private readonly statusText: Text;
-  private readonly toggleTitle: Text;
-  private readonly toggleValues: Text[] = [];
 
-  constructor() {
-    this.paletteTexts = EDITOR_TOOLS.map((t) => makeText(TOOL_NAMES[t], PAL.text));
-    this.toolbarTexts = TOOLBAR_ACTIONS.map((a) => makeText(TOOLBAR_LABELS[a], PAL.text, false, FONT_SIZE.small));
-    this.startText = makeText(t('dlg.editor.start'), SKIN.textColor('accent'), true);
-    this.exitText = makeText(t('dlg.editor.exit'), PAL.danger, true);
-    this.exitButtonText = makeText(t('menu.file.exit'), PAL.text, false, FONT_SIZE.small);
-    this.statusText = makeText('', PAL.text, false, FONT_SIZE.small);
-    this.toggleTitle = makeText(t('dlg.editor.shutter'), PAL.text, true, FONT_SIZE.small);
-    for (let i = 0; i < 3; i++) this.toggleValues.push(makeText('', PAL.text, false, FONT_SIZE.small));
-    this.root.addChild(this.g);
-    for (const t of this.paletteTexts) {
-      t.anchor.set(0.5, 0.5);
-      this.root.addChild(t);
+export function editorBoardHit(el: EditorLayout, x: number, y: number) {
+  const { board } = el;
+  const col = Math.floor((x - board.x) / board.cell);
+  const row = Math.floor((y - board.y) / board.cell);
+  return col >= 0 && col < COLS && row >= 0 && row < ROWS ? { col, row } : null;
+}
+
+export class EditorView {
+  readonly root = new Container();
+  private readonly fieldTiles = new FieldTiles();
+  private readonly icons = new FieldTiles();
+  private readonly terrain = this.root.addChild(new Graphics());
+  private terrainKey = '';
+  private readonly g = this.root.addChild(new Graphics());
+  private readonly labels = new Map<string, Text>();
+
+  private label(id: string, value: string, rect: Rect, color = PAL.text, bold = false,
+    align: 'start' | 'center' | 'end' = 'center', size: number = FONT_SIZE.small): void {
+    let label = this.labels.get(id);
+    if (!label) {
+      label = this.root.addChild(makeText(value, color, bold, size));
+      this.labels.set(id, label);
     }
-    for (const t of this.toolbarTexts) {
-      t.anchor.set(0.5, 0.5);
-      this.root.addChild(t);
-    }
-    this.startText.anchor.set(0.5, 0.5);
-    this.exitText.anchor.set(0.5, 0.5);
-    this.exitButtonText.anchor.set(0.5, 0.5);
-    this.statusText.anchor.set(0, 0.5);
-    this.toggleTitle.anchor.set(0, 0.5);
-    this.root.addChild(this.startText, this.exitText, this.exitButtonText, this.statusText, this.toggleTitle);
-    for (const t of this.toggleValues) {
-      t.anchor.set(0, 0.5);
-      this.root.addChild(t);
+    label.visible = true;
+    label.text = value;
+    label.style.fill = color;
+    const { anchor, x } = textX(rect, align, 4);
+    label.anchor.set(anchor, 0.5);
+    label.position.set(Math.round(x), Math.round(rect.y + rect.h / 2));
+    label.scale.x = Math.min(1, (rect.w - 8) / Math.max(1, label.getLocalBounds().width));
+  }
+
+  private tile(tiles: FieldTiles, tool: EditorTool, x: number, y: number, size: number, open = false): void {
+    const g = tiles === this.fieldTiles ? this.terrain : this.g;
+    const kind = tool === 'wall' ? 'blocked' : tool === 'no-build' ? 'no-build' : 'buildable';
+    const texture = tiles.texture(SKIN.id, kind, size);
+    if (texture) g.rect(x, y, size, size).fill({ texture, textureSpace: 'local' });
+    fieldMarks(g, SKIN.id, kind, x, y, size, texture !== null);
+    if (tool === 'shutter') {
+      const ink = SKIN.textColor('accent');
+      g.rect(x + 2, y + 2, size - 4, size - 4).stroke({ width: 2, color: ink });
+      for (let i = 1; i <= 3; i++) {
+        const dx = Math.round(i * size / 4);
+        const h = open ? Math.floor(size / 5) : size - 4;
+        g.rect(x + dx - 1, y + 2, 2, h).fill(ink);
+        if (open) g.rect(x + dx - 1, y + size - 2 - h, 2, h).fill(ink);
+      }
     }
   }
 
-  draw(l: Layout, model: EditorModel, hover: { tool: EditorTool | null; action: EditorAction | null; exit: boolean }, notice = ''): void {
+  draw(l: Layout, model: EditorModel, pointer: { x: number; y: number } | null,
+    previewClosed: boolean, dirty: boolean, notice = ''): void {
     const g = this.g;
     g.clear();
+    for (const label of this.labels.values()) label.visible = false;
     const el = computeEditorLayout(l, model);
-    const cell = l.board.cell;
+    const { board, preview } = el;
+    const { cell } = board;
+    const accent = SKIN.textColor('accent');
+    const analysis = editorAnalysis(model);
+    const closed = previewClosed && model.toggles.length > 0;
+    const route = closed ? analysis.closed : analysis.initial;
+    const hot = (r: Rect) => pointer && pointInRect(r, pointer.x, pointer.y);
+    const button = (id: string, r: Rect, value: string, enabled = true) => {
+      SKIN.push(g, r, !enabled ? 'disabled' : hot(r) ? 'hot' : 'normal');
+      this.label(id, value, r, enabled ? PAL.text : PAL.shadow);
+    };
+    button('leave', el.exit, t('menu.file.exit'));
+    for (const { id, rect } of el.toolbar) {
+      const enabled = id === 'undo' ? !!model.undoStack.length : id === 'redo' ? !!model.redoStack.length :
+        id === 'save' || id === 'copy' || id === 'test' ? !analysis.problem : true;
+      button(id, rect, TOOLBAR_LABELS[id], enabled);
+    }
 
-    // The Exit button in the top strip (docs/EDITOR-EXIT.md), beveled like the editor's other controls.
-    SKIN.push(g, el.exit, hover.exit ? 'hot' : 'normal');
-    this.exitButtonText.text = t('menu.file.exit');
-    this.exitButtonText.position.set(el.exit.x + el.exit.w / 2, el.exit.y + el.exit.h / 2);
-
-    // Board tiles.
-    for (let row = 0; row < ROWS; row++) {
-      for (let col = 0; col < COLS; col++) {
-        const px = l.board.x + col * cell;
-        const py = l.board.y + row * cell;
-        const idx = row * COLS + col;
-        const tile = model.tiles[idx];
-        if (tile === 'shutter') {
-          drawEditorShutter(g, px, py, cell);
-          continue;
-        }
-        const kind = tile === 'wall' ? 'blocked' : tile === 'floor' ? 'buildable' : 'no-build';
-        const texture = this.fieldTiles.texture(SKIN.id, kind, cell);
-        if (texture) g.rect(px, py, cell, cell).fill({ texture, textureSpace: 'local' });
-        fieldMarks(g, SKIN.id, kind, px, py, cell, texture !== null);
+    const square = ({ col, row }: { col: number; row: number }): Rect =>
+      ({ x: board.x + col * cell, y: board.y + row * cell, w: cell, h: cell });
+    const marker = (id: string, tool: 'start' | 'exit', r: Rect) => {
+      const color = tool === 'start' ? accent : PAL.danger;
+      g.rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2).fill(PAL.face).stroke({ width: 2, color });
+      this.label(id, tool === 'start' ? t('dlg.editor.start') : t('dlg.editor.exit'), r, color, true, 'center', FONT_SIZE.body);
+    };
+    const counts = { floor: 0, wall: 0, shutter: 0, 'no-build': 0 };
+    for (const kind of model.tiles) counts[kind]++;
+    // SVG textures can become available after the first draw. Rebuild the
+    // retained layer when either texture changes, even on an idle board.
+    const floor = this.fieldTiles.texture(SKIN.id, 'buildable', cell);
+    const wall = this.fieldTiles.texture(SKIN.id, 'blocked', cell);
+    const key = [analysis.key, board.x, board.y, cell, SKIN.id, closed, floor?.uid, wall?.uid].join('/');
+    if (key !== this.terrainKey) {
+      this.terrainKey = key;
+      this.terrain.clear();
+      model.tiles.forEach((kind, i) => {
+        const col = i % COLS, row = Math.floor(i / COLS);
+        const { x, y } = square({ col, row });
+        const gate = kind === 'shutter' && editorToggleAt(model, col, row);
+        this.tile(this.fieldTiles, kind, x, y, cell, !!gate && (closed ? gate.openTicks === gate.periodTicks : toggleOpenAt(gate, 0)));
+      });
+      fieldBorder(this.terrain, SKIN.id, board);
+    }
+    const style = fields[SKIN.id];
+    for (let i = 1; i < route.length; i++) {
+      const a = square(route[i - 1]), b = square(route[i]);
+      for (const d of dashRects(a.x + cell / 2, a.y + cell / 2, b.x + cell / 2, b.y + cell / 2, style.dash, style.gap, style.width)) {
+        g.rect(d.x, d.y, d.w, d.h).fill(style.ink);
       }
     }
-    fieldBorder(g, SKIN.id, l.board);
-    // Start / exit markers.
-    if (model.start) {
-      this.startText.position.set(l.board.x + (model.start.col + 0.5) * cell, l.board.y + (model.start.row + 0.5) * cell);
-    } else {
-      this.startText.position.set(-1000, -1000);
+    if (model.start) marker('spawn', 'start', square(model.start));
+    if (model.exit) marker('goal', 'exit', square(model.exit));
+    if (model.selectedShutter) {
+      const r = square(model.selectedShutter);
+      g.rect(r.x + 1, r.y + 1, cell - 2, cell - 2).stroke({ width: 3, color: PAL.danger });
     }
-    if (model.exit) {
-      this.exitText.position.set(l.board.x + (model.exit.col + 0.5) * cell, l.board.y + (model.exit.row + 0.5) * cell);
-    } else {
-      this.exitText.position.set(-1000, -1000);
+    const hit = pointer && editorBoardHit(el, pointer.x, pointer.y);
+    if (hit) {
+      const r = square(hit);
+      g.rect(r.x + 1, r.y + 1, cell - 2, cell - 2).fill({ color: accent, alpha: 0.18 }).stroke({ color: accent, width: 2 });
+      const here = (tile: EditorModel['start']) => tile?.col === hit.col && tile.row === hit.row;
+      const tool = here(model.start) ? 'start' : here(model.exit) ? 'exit' : model.tiles[hit.row * COLS + hit.col];
+      this.label('coord', TOOL_NAMES[tool] + '  (' + (hit.col + 1) + ', ' + (hit.row + 1) + ')', l.statusPanes.middle);
     }
+    this.label('dimensions', COLS + '×' + ROWS, l.statusPanes.speed);
 
-    // Palette.
-    for (let i = 0; i < el.palette.length; i++) {
-      const b = el.palette[i];
-      const selected = model.tool === b.tool;
-      SKIN.surface(g, b.rect, selected ? 'field' : 'raised');
-      const t = this.paletteTexts[i];
-      t.text = TOOL_NAMES[b.tool];
-      t.style.fill = PAL.text;
-      t.position.set(b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2);
-    }
+    const rowRect = (p: Rect, dy: number, h = 24) => ({ x: p.x + 6, y: p.y + dy, w: p.w - 12, h });
+    const left = l.leftPanel, right = l.rightPanel;
+    this.label('tools', t('shell.editor.tools'), rowRect(left, 5), accent, true, 'start', FONT_SIZE.body);
+    el.palette.forEach(({ tool, rect }, i) => {
+      const active = tool === model.tool;
+      if (active) SKIN.surface(g, rect, 'field');
+      else SKIN.push(g, rect, hot(rect) ? 'hot' : 'normal');
+      const icon = mirrorIfRtl({ x: rect.x + 8, y: rect.y + 7, w: 22, h: 22 }, rect);
+      if (tool === 'start' || tool === 'exit') marker('icon' + i, tool, icon);
+      else if (tool === 'eraser') {
+        g.poly([icon.x + 1, icon.y + 14, icon.x + 13, icon.y + 2, icon.x + 21, icon.y + 10, icon.x + 11, icon.y + 20, icon.x + 7, icon.y + 20])
+          .fill(PAL.face).stroke({ width: 2, color: PAL.text });
+        g.moveTo(icon.x + 7, icon.y + 8).lineTo(icon.x + 15, icon.y + 16).stroke({ color: PAL.text, width: 2 });
+      } else this.tile(this.icons, tool, icon.x, icon.y, icon.w);
+      const caption = mirrorIfRtl({ ...rect, x: rect.x + 33, w: rect.w - 56 }, rect);
+      this.label('tool' + i, TOOL_NAMES[tool], caption, active ? accent : PAL.text, false, 'start', FONT_SIZE.body);
+      this.label('key' + i, String(i + 1), { ...rect, x: rect.x + 5, w: rect.w - 10 }, active ? accent : PAL.text, true, 'end');
+    });
+    const hints = [t('shell.editor.straight'), t('shell.editor.erase'), t('shell.editor.historyKeys'), t('shell.editor.fileKeys'), t('shell.editor.testKey')];
+    SKIN.surface(g, rowRect(left, 339, 124), 'group');
+    hints.forEach((hint, i) => this.label('hint' + i, hint, { ...rowRect(left, 345 + i * 22), x: left.x + 10, w: left.w - 20 }, PAL.text, false, 'start'));
 
-    // Toolbar.
-    for (let i = 0; i < el.toolbar.length; i++) {
-      const b = el.toolbar[i];
-      const enabled = isActionEnabled(el.toolbar[i].id, model);
-      drawToolbarButton(g, b.rect, enabled, hover.action === b.id);
-      const t = this.toolbarTexts[i];
-      t.text = TOOLBAR_LABELS[b.id];
-      t.style.fill = enabled ? PAL.text : PAL.shadow;
-      t.position.set(b.rect.x + b.rect.w / 2, b.rect.y + b.rect.h / 2);
-    }
-
-    // Toggle timing panel.
-    this.toggleTitle.text = '';
-    for (const t of this.toggleValues) t.text = '';
-    if (el.togglePanel) {
+    this.label('name', (model.name || t('shell.editor.untitled')) + (dirty ? ' *' : ''),
+      { x: l.menu.x + Math.floor(l.menu.w / 4), y: l.menu.y, w: Math.floor(l.menu.w / 2), h: l.menu.h }, accent, true);
+    button('save-as', el.saveAs, t('shell.editor.saveAs'), !analysis.problem);
+    SKIN.surface(g, rowRect(right, 34, 58), 'group');
+    this.label('route', t('hud.route', { count: route.length ? route.length : '—' }), rowRect(right, 38), PAL.text, true);
+    this.label('valid', analysis.problem ? t('shell.editor.incomplete') : t('shell.editor.valid'), rowRect(right, 62), analysis.problem ? PAL.danger : accent, true);
+    button('preview', preview, closed ? t('shell.editor.closed') : t('shell.editor.initial'), !!model.toggles.length);
+    SKIN.surface(g, rowRect(right, 140, 116), 'group');
+    (['floor', 'wall', 'no-build', 'shutter'] as const).forEach((kind, i) => {
+      const r = { ...rowRect(right, 146 + i * 26), x: right.x + 10, w: right.w - 20 };
+      this.label('kind' + i, TOOL_NAMES[kind], mirrorIfRtl({ ...r, w: r.w - 50 }, r), PAL.text, false, 'start');
+      this.label('count' + i, String(counts[kind]) + (kind === 'shutter' ? ' / ' + MAX_TOGGLES : ''), r, PAL.text, true, 'end');
+    });
+    if (el.togglePanel && model.selectedShutter) {
       const panel = el.togglePanel;
+      const timing = editorToggleAt(model, model.selectedShutter.col, model.selectedShutter.row)!;
       SKIN.surface(g, panel.rect, 'group');
-      this.toggleTitle.text = t('dlg.editor.shutter');
-      this.toggleTitle.position.set(panel.rect.x + 4, panel.rect.y + 14);
-      const timing = editorToggleAt(model, model.selectedShutter!.col, model.selectedShutter!.row)!;
-      for (let i = 0; i < panel.fields.length; i++) {
-        const f = panel.fields[i];
-        const value = timing[f.field];
-        SKIN.push(g, f.minus, 'normal');
-        SKIN.push(g, f.plus, 'normal');
-        const cx = f.minus.x + f.minus.w / 2;
-        const cy = f.minus.y + f.minus.h / 2;
-        g.moveTo(cx - 4, cy).lineTo(cx + 4, cy).stroke({ width: 1, color: PAL.text });
-        const px2 = f.plus.x + f.plus.w / 2;
-        const py2 = f.plus.y + f.plus.h / 2;
-        g.moveTo(px2 - 4, py2).lineTo(px2 + 4, py2).stroke({ width: 1, color: PAL.text });
-        g.moveTo(px2, py2 - 4).lineTo(px2, py2 + 4).stroke({ width: 1, color: PAL.text });
-        const label = this.toggleValues[i];
-        label.text = t('dlg.editor.toggleValue', { label: f.label, value });
-        label.position.set(f.minus.x + f.minus.w + 8, f.minus.y + f.minus.h / 2);
+      this.label('timing', TOOL_NAMES.shutter, rowRect(right, 275), accent, true);
+      for (const f of panel.fields) {
+        button(f.field + '-', f.minus, '−');
+        button(f.field + '+', f.plus, '+');
+        const seconds = Math.round(timing[f.field] * 100 / TICK_HZ) / 100;
+        this.label(f.field, t('dlg.editor.toggleValue', { label: f.label, value: t('shell.editor.seconds', { value: seconds }) }),
+          { ...f.minus, x: f.minus.x + 22, w: panel.rect.w - 54 });
       }
+      this.label('fine', t('shell.editor.fine'), rowRect(right, 396));
     }
-
-    // Status line: a transient notice first, then the first validation problem, else a ready message.
-    const problem = editorValidation(model);
-    if (notice !== '') {
-      this.statusText.text = notice;
-      this.statusText.style.fill = SKIN.textColor('accent');
-    } else if (problem !== null) {
-      this.statusText.text = problem;
-      this.statusText.style.fill = PAL.danger;
-    } else if (model.tool === 'no-build') {
-      this.statusText.text = t('shell.editor.tool.noBuildHint');
-      this.statusText.style.fill = PAL.text;
-    } else {
-      this.statusText.text = t('dlg.editor.ready');
-      this.statusText.style.fill = PAL.text;
-    }
-    this.statusText.position.set(l.statusPanes.left.x + 4, l.statusPanes.left.y + l.statusPanes.left.h / 2);
+    const message = notice || analysis.problem || (model.tool === 'no-build' ? t('shell.editor.tool.noBuildHint') : t('dlg.editor.ready'));
+    this.label('status', message, l.statusPanes.left, notice ? accent : analysis.problem ? PAL.danger : PAL.text, false, 'start');
   }
-}
-
-function isActionEnabled(action: EditorAction, model: EditorModel): boolean {
-  switch (action) {
-    case 'undo':
-      return model.undoStack.length > 0;
-    case 'redo':
-      return model.redoStack.length > 0;
-    case 'test':
-    case 'copy':
-    case 'save':
-      return editorValidation(model) === null;
-    case 'clear':
-    case 'new':
-    case 'open':
-      return true;
-  }
-}
-
-function drawToolbarButton(g: Graphics, r: Rect, enabled: boolean, hovered: boolean): void {
-  SKIN.push(g, r, !enabled ? 'disabled' : hovered ? 'hot' : 'normal');
-}
-
-function drawEditorShutter(g: Graphics, px: number, py: number, cell: number): void {
-  g.rect(px, py, cell, cell).fill(0x807060);
-  g.rect(px + 0.5, py + 0.5, cell - 1, cell - 1).stroke({ width: 1, color: 0x403020 });
-  g.moveTo(px + 2, py + cell - 2).lineTo(px + cell - 2, py + 2).stroke({ width: 1, color: 0x403020 });
 }
