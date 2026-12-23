@@ -239,12 +239,12 @@ function palCss(color: number): string {
 }
 
 let profile: Profile = loadProfile();
-// A run-in-progress save (docs/RUN-SAVE.md). `?nosave` disables saving entirely, for the tests and
-// for debugging, and then no save is read either so a stale Continue never appears.
-const nosave = new URLSearchParams(window.location.search).has('nosave');
+// The run-save API uses undefined for browser storage and null to disable all access.
+// Apply the same policy to deletes so a debug run cannot erase the player's Continue slot.
+const runStorage = new URLSearchParams(window.location.search).has('nosave') ? null : undefined;
 window.addEventListener('pagehide', () => flushGameLog(true));
 /** The restored run shown by the menu's Continue button, or null when there is nothing to resume. */
-let continueState: RunState | null = nosave ? null : loadRunSave(profile);
+let continueState: RunState | null = loadRunSave(profile, runStorage);
 // A valid save lands on the menu so Continue is the primary action; otherwise boot follows the
 // remembered choice (Play resumes the normal flow straight into a run).
 let screen: Screen =
@@ -930,10 +930,10 @@ function continueLabel(s: RunState): string {
  * is throttled to one per two seconds of run time.
  */
 function maybeSaveRun(force = false): void {
-  if (nosave || runOrigin === 'editor' || state.daily !== null || state.wave < 1) return;
+  if (runStorage === null || runOrigin === 'editor' || state.daily !== null || state.wave < 1) return;
   if (state.phase === 'halted' || state.phase === 'victory') return;
   if (!force && state.clock - lastRunSaveClock < SAVE_INTERVAL_TICKS) return;
-  saveRun(state);
+  saveRun(state, runStorage);
   lastRunSaveClock = state.clock;
 }
 
@@ -963,7 +963,7 @@ function syncRunSave(): void {
       } else {
         recordRun(state.phase === 'victory' ? 'victory' : 'defeat');
         if (state.phase === 'halted') creditDefeatPayout();
-        clearRunSave();
+        clearRunSave(runStorage);
       }
     }
   }
@@ -990,7 +990,7 @@ function doRestartWindows(): void {
   profile = next;
   const profileNewly = checkProfileAchievements(profile);
   saveProfile(profile);
-  clearRunSave();
+  clearRunSave(runStorage);
   state = createRunState(profile);
   beginLogRun(state, 'reboot');
   resetRunNotified();
@@ -1549,7 +1549,7 @@ function askDiscardSave(): void {
 /** The Play-discard confirm's buttons: Yes discards and starts fresh, No keeps the save. */
 function menuDialogAction(id: string): void {
   if (id === 'discard-run') {
-    clearRunSave();
+    clearRunSave(runStorage);
     continueState = null;
     dialog = null;
     openMaps();
@@ -1636,7 +1636,7 @@ function exitRun(): void {
   } else {
     screen = 'menu';
     // The menu's Continue button reflects the save just written (or the absence of one).
-    continueState = nosave ? null : loadRunSave(profile);
+    continueState = loadRunSave(profile, runStorage);
   }
   menu = null;
   dialog = null;

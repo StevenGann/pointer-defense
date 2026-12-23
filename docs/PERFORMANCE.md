@@ -1,14 +1,11 @@
 # Frame budget: the wave-stacking cliff
 
-Stacking waves is the one situation the game handles badly. The cause is not the simulation — it is
-measured at **0.45 ms per tick with 984 enemies on screen** (linear, ~3 % of a frame at 60 Hz). The
-cause is drawing: every enemy costs a body sprite, a shadow sprite, a health bar and effect paths,
-and every frame redraws layers that did not change. This document sets out the fixes, in the order
-they pay.
+Stacked waves stress both simulation and drawing. Measure with towers in place. The early
+measurements below used few towers and missed the targeting cost later measured in §6.
 
 ## What the numbers say
 
-- Simulation: 0.18 ms/tick at 800 enemies, 0.45 ms/tick at 984. Not the problem.
+- Simulation with few towers measured 0.18 ms/tick at 800 enemies and 0.45 ms/tick at 984.
 - Game JS per frame at 800 enemies: board 0.38 ms, effects 0.02 ms, HUD 0.94 ms. Not the problem.
 - Frame time collapses when the viewport shrinks (1280×720 → 480×270 took a 6× slower software
   renderer from 175 ms to 30 ms). The cost is **pixels and draw submissions**, not logic.
@@ -137,3 +134,14 @@ The numbers at the top of this file were taken with few towers. Measured again w
   so the frame was CPU-bound, not pixel-bound. A weaker GPU can differ; that is not measured.
 - **§4 is out of date.** The renderer runs with `antialias: true` (docs/THEMES-3.md, 'Caption
   buttons, measured'). The cost of MSAA has not been measured since.
+
+## Reproducing the targeting workload
+
+Run `node scripts/bench-targeting.mjs` on both revisions with the same Node version and hardware.
+The script calls 60 waves early, advances 300 ticks, then times 180 ticks per sample. It reports the
+median of nine samples and hashes the final save and accumulated events from the last sample.
+Compare the counts and hash first. A changed workload or combat outcome can change timing.
+
+Testing range before pop-up coverage in `towerCandidates` reduced the median from 1.55 to
+1.07 ms/tick on Node 24.22.3 with 35 guns and 886 enemies at the end. Both runs produced the
+same digest. These figures cover the entire simulation tick and exclude browser rendering.

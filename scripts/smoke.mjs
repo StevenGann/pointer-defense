@@ -11967,6 +11967,54 @@ function richRun() {
   }
 }
 
+// A capped frame leaves one tick in reserve. Pause must freeze that tick as well.
+{
+  const s = createRunState();
+  startWave(s);
+  const alpha = step(s, 500);
+  const before = s.tick;
+  s.paused = true;
+  check(step(s, TICK_MS) === alpha && s.tick === before && s.pausedTicks === 1,
+    'pause after a capped frame freezes simulation and still counts paused time');
+  s.paused = false;
+  step(s, 0);
+  check(s.tick === before + 1, 'resume spends the banked tick exactly once');
+}
+
+// Reproduce a crowded board through early calls without fabricating enemy records.
+{
+  const s = createRunState();
+  for (let i = 0; i < 40; i++) startWave(s);
+  for (let i = 0; i < 600 && s.enemies.length <= 400; i++) tick(s);
+  const store = runSaveStore();
+  saveRun(s, store);
+  const restored = loadRunSave(defaultProfile(), store);
+  check(s.enemies.length > 400 && restored?.enemies.length === s.enemies.length && hasRunSave(store),
+    'Continue keeps a stacked wave with more than 400 enemies');
+}
+
+{
+  const s = allUnlocked();
+  s.economy.salvage = 1_000_000;
+  for (let col = 1; col <= 18; col++) {
+    placeTower(s, 'cannon', col, 5);
+    upgradeTower(s, col, 5);
+    chooseBranch(s, col, 5, 'B');
+    for (let i = 0; i < 3; i++) upgradeTower(s, col, 5);
+  }
+  for (let i = 0; i < 12 * MINE_INTERVAL_TICKS; i++) tick(s);
+  const restored = restoreRun(JSON.parse(JSON.stringify(captureRun(s))));
+  check(s.mines.length > 200 && restored?.mines.length === s.mines.length,
+    'a field of upgraded Minesweepers can save and restore more than 200 mines');
+}
+
+{
+  const store = runSaveStore('unread');
+  store.getItem = () => { throw new Error('storage temporarily unavailable'); };
+  check(loadRunSave(defaultProfile(), store) === null && store.current() === 'unread',
+    'a failed storage read leaves the run intact for a later retry');
+}
+
 // --- 6. Lifecycle ------------------------------------------------------------------------------
 {
   const store = runSaveStore();

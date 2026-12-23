@@ -15,10 +15,10 @@
  * stop the game booting.
  */
 
-import { COLS, inBounds, type Tile } from './grid.ts';
+import { COLS, ROWS, inBounds, type Tile } from './grid.ts';
 import { createGrid, levelRoutes, validateLevel, type Level, type LevelToggle, type Route } from './levels.ts';
 import { isEnemyKind, type Enemy, type EnemyKind } from './enemies.ts';
-import { isTowerKind, recomputeAuras, TIERS, TOWER_KINDS, TOWER_UNLOCK_WAVE, type Branch, type TargetMode, type Tier, type Tower, type TowerKind } from './towers.ts';
+import { isTowerKind, MAX_TIER, mineLiveCap, recomputeAuras, TIERS, TOWER_KINDS, TOWER_UNLOCK_WAVE, type Branch, type TargetMode, type Tier, type Tower, type TowerKind } from './towers.ts';
 import type { Projectile } from './projectiles.ts';
 import { rebuildField, STARTING_INTEGRITY, type Mine, type Phase, type RunState, type WaveRun, type WaveSnapshot } from './state.ts';
 import type { Economy } from './economy.ts';
@@ -58,11 +58,13 @@ const BRANCHES: readonly Branch[] = ['A', 'B', 'C'];
 /** Tower kinds a licence can grant: every kind that is not free from the first build phase. */
 const GATED_TOWER_KINDS: readonly TowerKind[] = TOWER_KINDS.filter((k) => TOWER_UNLOCK_WAVE[k] > 0);
 
-/** Absurd-count ceilings a valid board can never reach (docs/RUN-SAVE.md). */
-const MAX_TOWERS = 240;
-const MAX_ENEMIES = 400;
+// Board limits follow the same grid and upgrade rules as placement.
+const MAX_TOWERS = COLS * ROWS;
+const MAX_MINES = MAX_TOWERS * mineLiveCap(MAX_TIER);
+// Early calls can overlap every wave. Leave room for the full campaign, brood and endless
+// spawns while still bounding the work spent reconstructing an implausibly large array.
+const MAX_ENEMIES = 16_384;
 const MAX_PROJECTILES = 400;
-const MAX_MINES = 200;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -1237,31 +1239,22 @@ export function restoreRun(save: unknown, profile: Profile = defaultProfile()): 
 export function loadRunSave(profile?: Profile, storage?: StorageLike | null): RunState | null {
   const store = storage === undefined ? browserStorage() : storage;
   if (!store) return null;
-  const p = profile ?? defaultProfile();
+  let raw: string | null;
   try {
-    const raw = store.getItem(RUN_SAVE_KEY);
-    if (raw === null) return null;
-    let data: unknown;
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      store.removeItem(RUN_SAVE_KEY);
-      return null;
-    }
-    const restored = restoreRun(data, p);
-    if (restored === null) {
-      store.removeItem(RUN_SAVE_KEY);
-      return null;
-    }
-    return restored;
+    raw = store.getItem(RUN_SAVE_KEY);
   } catch {
-    try {
-      store.removeItem(RUN_SAVE_KEY);
-    } catch {
-      // The key may already be gone; the game must still boot.
-    }
+    // A temporary read failure tells us nothing about the saved data.
     return null;
   }
+  if (raw === null) return null;
+  try {
+    const restored = restoreRun(JSON.parse(raw), profile);
+    if (restored !== null) return restored;
+  } catch {
+    // Malformed data must never prevent boot.
+  }
+  clearRunSave(store);
+  return null;
 }
 
 /** Write the run save back, never throwing. A daily is never written to `pd.run.v1`. */

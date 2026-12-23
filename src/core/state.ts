@@ -2169,12 +2169,13 @@ const MAX_TICKS_PER_STEP = 15;
  * current tick, which the view uses to draw smooth motion without ever touching the sim.
  */
 export function step(s: RunState, dtMs: number): number {
-  if (!s.paused) {
-    // Speed scales the wall-clock time fed in, never the fixed timestep (docs/design.md §15).
-    s.accumulator += Math.max(0, dtMs) * s.speed;
-  } else {
+  if (s.paused) {
     s.pausedTicks += Math.max(0, dtMs) / TICK_MS;
+    // A capped catch-up frame can leave a whole tick banked. Spend it only after resume.
+    return s.accumulator / TICK_MS;
   }
+  // Speed scales the wall-clock time fed in, never the fixed timestep (docs/design.md §15).
+  s.accumulator += Math.max(0, dtMs) * s.speed;
   let n = 0;
   while (s.accumulator >= TICK_MS && n < MAX_TICKS_PER_STEP) {
     tick(s);
@@ -3148,10 +3149,10 @@ const AIR_TARGETABLE: ReadonlySet<TowerKind> = new Set<TowerKind>(['gun', 'aa'])
 function towerCandidates(s: RunState, t: Tower, st: EffectiveStats, range: number): Enemy[] {
   const out: Enemy[] = [];
   for (const e of s.enemies) {
-    if (!towerCanHurt(s, e)) continue;
-    if (baseEnemyKind(e.kind) === 'flyer' && !AIR_TARGETABLE.has(t.kind)) continue;
-    if (st.targetsFlyersOnly && baseEnemyKind(e.kind) !== 'flyer') continue;
-    if (!inRange(t, e, range)) continue;
+    // Most enemies on a stacked board are out of range. Skip their pop-up coverage scans.
+    if (!inRange(t, e, range) || !towerCanHurt(s, e)) continue;
+    const flyer = baseEnemyKind(e.kind) === 'flyer';
+    if (flyer ? !AIR_TARGETABLE.has(t.kind) : st.targetsFlyersOnly) continue;
     out.push(e);
   }
   return out;
@@ -4154,7 +4155,7 @@ function nearestPathTile(s: RunState, tower: Tower): Tile | null {
   return best;
 }
 
-/** Drop one mine at the tower's nearest path tile, evicting its oldest mine at the 6-mine cap. */
+/** Drop one mine at the tower's nearest path tile, evicting its oldest mine at its tier cap. */
 function layMine(s: RunState, tower: Tower): void {
   const tile = nearestPathTile(s, tower);
   if (tile === null) return;
