@@ -69,7 +69,7 @@ export const help: Catalogue = {
   // Mechanics: calling waves early.
   'help.mechanics-early-call.1': 'Puedes adelantar la siguiente oleada mientras otra sigue en curso. Cuanto antes la adelantes, mayor es el bono de chatarra.',
   'help.mechanics-early-call.2': 'Adelantar del todo paga {bonus} de chatarra en la oleada 2, y decae hacia un mínimo de {floor} cuanto más tarde esperes.',
-  'help.mechanics-early-call.3': 'Pueden correr dos oleadas a la vez, así que adelantar es arriesgar por recompensa.',
+  'help.mechanics-early-call.3': 'Puedes adelantar varias oleadas seguidas. Cada una añade enemigos antes de que terminen las anteriores.',
 
   // Mechanics: auto-start.
   'help.mechanics-auto-start.1': 'Activa Auto y la siguiente oleada empezará 1.5 s después de que se despeje el tablero.',

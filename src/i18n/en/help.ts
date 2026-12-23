@@ -43,12 +43,12 @@ export const help = {
   'help.page.bosses-in-general.title': 'Bosses',
 
   // Getting started.
-  'help.getting-started.1': 'A run is a series of waves. Between waves you build; during a wave the enemies walk the route and you click them.',
+  'help.getting-started.1': 'Build a maze with towers. Click or tap enemies as they follow the route. You can keep building during most waves.',
   'help.getting-started.2': 'Build phase: place towers and shape the maze. Press Start Wave (or Enter) when you are ready.',
-  'help.getting-started.3': 'Waves: enemies cross from the entrance to the exit. Anything that gets through costs integrity.',
-  'help.getting-started.4': 'Integrity: you start with {integrity}. When it reaches zero the run is over.',
+  'help.getting-started.3': 'Stop enemies before they reach the exit. Each leak costs integrity.',
+  'help.getting-started.4': 'You normally start with {integrity} integrity. Upgrades can change that amount. At zero, the run ends.',
   'help.getting-started.5': 'The pointer: click enemies to shoot them. A hit on the leading edge deals double damage.',
-  'help.getting-started.6': 'Combat towers upgrade through {maxTier} tiers; walls, Repair and the Cursor stop earlier on their own ladders.',
+  'help.getting-started.6': 'Combat towers have {maxTier} tiers. Walls, Repair and the Cursor have fewer.',
 
   // Mechanics: the pointer ladder.
   'help.mechanics-pointer.1': 'A bare click deals {click} damage; the Reticle deals {reticle} and holds for {hold} damage per second.',
@@ -72,7 +72,7 @@ export const help = {
   // Mechanics: calling waves early.
   'help.mechanics-early-call.1': 'You can call the next wave while one is still running. The earlier you call, the bigger the salvage bonus.',
   'help.mechanics-early-call.2': 'A full-early call pays {bonus} salvage at wave 2, decaying toward a floor of {floor} the later you wait.',
-  'help.mechanics-early-call.3': 'Two waves can run at once, so an early call is risk for reward.',
+  'help.mechanics-early-call.3': 'You can call several waves in a row. Each early call adds enemies before the previous waves have cleared.',
 
   // Mechanics: auto-start.
   'help.mechanics-auto-start.1': 'Turn on Auto and the next wave starts 1.5 s after the board clears.',

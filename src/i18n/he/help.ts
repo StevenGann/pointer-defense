@@ -70,7 +70,7 @@ export const help: Catalogue = {
   // Mechanics: calling waves early.
   'help.mechanics-early-call.1': 'אתה יכול לקרוא לגל הבא בזמן שגל עדיין רץ. ככל שתקרא מוקדם יותר, כך בונוס הגרוטאות גדול יותר.',
   'help.mechanics-early-call.2': 'קריאה מוקדמת מלאה משלמת {bonus} גרוטאות בגל 2, ודועכת לעבר רצפה של {floor} ככל שאתה ממתין יותר.',
-  'help.mechanics-early-call.3': 'שני גלים יכולים לרוץ בבת אחת, כך שקריאה מוקדמת היא סיכון תמורת תמורה.',
+  'help.mechanics-early-call.3': 'אפשר לקרוא לכמה גלים ברצף. כל קריאה מוסיפה אויבים לפני סיום הגלים הקודמים.',
 
   // Mechanics: auto-start.
   'help.mechanics-auto-start.1': 'הפעל אוטומטי והגל הבא יתחיל 1.5 שניות אחרי שהלוח מתפנה.',

@@ -31,6 +31,7 @@ into every future run.
 | `Esc` | Clear the current selection and close any open menu; from a run it returns to the main menu |
 | `Enter` | On the main menu: Continue the saved run (primary when one exists), else Play |
 | `P`, `E`, `D`, `L` | On the main menu: Play, open the Editor, start the Daily, or Load code |
+| `F1` | Open Help during a run and select the current topic in Contents |
 | `U` | Upgrade the selected tower |
 | `X` | Sell the selected tower |
 | `Enter` | Start the next wave (in the build phase) |
@@ -53,6 +54,16 @@ The main menu's **Daily** button (or `D`) starts one seeded run for today: a fix
 seed derived from the local date, thirty waves long, with no cheats, map cycling or mid-run saving.
 You get one attempt per day — once it ends (victory, defeat, or `Esc`) the button reads
 `Daily done — wave 22` until the next date, and the result is recorded alongside your other runs.
+
+## Reading Help
+
+During a run, open **Help → Show Help** or press **F1**. Use the arrow keys to explore
+Contents, Enter to open a topic, and Page Up or Page Down to scroll. Use the **?** in the title
+bar and select a game element to look up its topic.
+
+For larger text, select **Aa** in the Help toolbar. The reader pauses the simulation while open.
+Choose an unlocked topic from the list and scroll the article. Close the reader with **Close**
+or **Esc** to return to the original Help window. Press **Esc** again to close Help.
 
 ## Development
 

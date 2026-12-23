@@ -62,7 +62,8 @@ import { FloatingNumbersView } from './view/numbers.ts';
 import { MenuView, textSizeEntries, textSizeScale, textSizeValueLabel, themeEntries, themeId, type OpenMenu } from './view/menu.ts';
 import { ACH_CELL, ACH_GUTTER, AchievementGridView, AchievementSession, achievementGridHitAt, buildAchievementGrid, computeAchievementGrid, type AchievementGridModel } from './view/dialog.ts';
 import { dialogButtonAt, DialogView, type DialogModel } from './view/dialog.ts';
-import { HelpSession, HelpView, computeHelpLayout, computeHelpScroll, helpHitAt, helpNavHitAt, helpSearchRowAt, helpRows, helpIndexList, helpSearchResults, helpPrintDocument, helpOptionsHitAt, helpContextHitAt, HELP_LINE_H, HELP_SCROLL_LINES } from './view/help.ts';
+import { createHelpReader } from './view/helpReader.ts';
+import { HelpSession, HelpView, computeHelpScroll, helpHitAt, helpNavHitAt, helpSearchRowAt, helpRows, helpIndexList, helpSearchResults, helpPrintDocument, helpOptionsHitAt, helpContextHitAt, HELP_LINE_H, HELP_SCROLL_LINES } from './view/help.ts';
 import { RestoreView, RestoreSession, computeRestoreLayout, restoreHitAt, restoreDirty, treeNodeTooltipLines } from './view/restore.ts';
 import { RecordsSession, RecordsView, computeRecordsLayout, recordsHitAt, RECORDS_ROW_H } from './view/records.ts';
 import { MouseController, type Screen } from './input/mouse.ts';
@@ -394,6 +395,7 @@ shake.setEnabled(profile.shakeOn);
 // Sessions hold model state (open/scroll/selection) and survive a theme switch; the views below are
 // rebuilt by rebuildChromeAndView() so no baked Text/Graphics colour survives.
 const helpSession = new HelpSession();
+const reader = createHelpReader(host, () => helpIndexList(profile), () => helpSession.pageId);
 const recordsSession = new RecordsSession();
 const restoreSession = new RestoreSession();
 const upgradesSession = new UpgradesSession();
@@ -1454,7 +1456,7 @@ function scrollbarDragMove(target: ScrollThumbTarget, y: number): void {
       break;
     }
     case 'help': {
-      const hl = computeHelpLayout(helpSession.x, helpSession.y, helpSession.navW);
+      const hl = helpSession.layout();
       const page = pageById(helpSession.pageId ?? '');
       const sc = computeHelpScroll(page, hl.pageText, helpSession.scroll);
       helpSession.scroll = scrollFromThumbY(sc.scrollbar, sc.thumb, scrollArrowLen(sc.scrollbar), sc.maxScroll, y);
@@ -1646,6 +1648,7 @@ function exitRun(): void {
 
 /** No run-scoped window survives a run boundary: Restore, Global Upgrades and achievements close. */
 function closeRunModals(): void {
+  helpSession.hide();
   restoreSession.hide();
   upgradesSession.hide();
   achievementSession.hide();
@@ -1884,14 +1887,14 @@ const mouse = new MouseController(app, {
   helpClick,
   helpCancel,
   helpOpen: () => helpSession.open,
-  helpTreeSelected: () => helpSession.open && helpSession.navTab === 'contents' && helpSession.treeSelected >= 0,
+  helpTreeSelected: () => helpSession.open && helpSession.navVisible && helpSession.navTab === 'contents' && helpSession.treeSelected >= 0,
   helpTreeKey: (key: string) => {
     helpSession.helpTreeKey(key, profile);
   },
   helpMenuOpen: () => helpSession.optionsOpen || helpSession.ctxMenu !== null,
   helpCloseMenu: () => helpSession.closeMenus(),
   helpPointerDown: (x: number, y: number, button: number): boolean => {
-    const hl = computeHelpLayout(helpSession.x, helpSession.y, helpSession.navW);
+    const hl = helpSession.layout();
     const rows = helpRows(profile, helpSession.expanded);
 
     // A click anywhere closes an open floating menu first; a click on an item fires it and closes.
@@ -1913,7 +1916,7 @@ const mouse = new MouseController(app, {
     const helpScroll = computeHelpScroll(helpPage, hl.pageText, helpSession.scroll);
     if (button === 0 && helpScroll.maxScroll > 0 && scrollbarDown('help', helpScroll.scrollbar, helpScroll.thumb, scrollArrowLen(helpScroll.scrollbar), helpScroll.maxScroll, x, y, HELP_LINE_H, Math.max(HELP_LINE_H, hl.pageText.h - HELP_LINE_H))) return true;
 
-    const hit = helpHitAt(hl, rows, x, y);
+    const hit = helpHitAt(hl, rows, x, y, helpSession.navTab);
     if (hit === null) return false;
 
     if (button === 2) {
@@ -1980,7 +1983,7 @@ const mouse = new MouseController(app, {
   },
   helpPointerMove: (x: number, y: number) => {
     if (splitterDrag) {
-      const hl = computeHelpLayout(helpSession.x, helpSession.y, helpSession.navW);
+      const hl = helpSession.layout();
       helpSession.dragSplitter(x - hl.treePanel.x);
       return;
     }
@@ -1996,11 +1999,11 @@ const mouse = new MouseController(app, {
     helpSession.endDrag();
   },
   helpScrollBy: (dy: number) => {
-    const hl = computeHelpLayout(helpSession.x, helpSession.y);
+    const hl = helpSession.layout();
     helpSession.scrollBy(dy, hl);
   },
   helpPage: (dir: number) => {
-    const hl = computeHelpLayout(helpSession.x, helpSession.y);
+    const hl = helpSession.layout();
     helpSession.scrollPage(dir, hl);
   },
   closeHelp: () => helpSession.hide(),
@@ -2228,8 +2231,7 @@ nameInput.addEventListener('keydown', (e) => {
   }
 });
 
-// The Help viewer's Search text field: an invisible HTML input overlaid on the sunken field, so
-// typing filters the topic list natively while the look stays in the canvas.
+// Let the native input scroll long queries and draw its own caret and focus indicator.
 const searchInput = document.createElement('input');
 searchInput.type = 'text';
 searchInput.autocomplete = 'off';
@@ -2237,9 +2239,7 @@ searchInput.spellcheck = false;
 searchInput.style.position = 'fixed';
 searchInput.style.border = 'none';
 searchInput.style.background = 'transparent';
-searchInput.style.color = 'transparent';
-searchInput.style.caretColor = '#000000';
-searchInput.style.outline = 'none';
+searchInput.setAttribute('aria-label', t('screen.help.nav.search'));
 searchInput.style.padding = '0 ' + '4px';
 searchInput.style.boxSizing = 'border-box';
 searchInput.style.font = '11px ' + FONT;
@@ -2523,7 +2523,7 @@ app.canvas.addEventListener('wheel', (e) => {
   const { x, y } = canvasPoint(e as unknown as PointerEvent);
   // The Help window scrolls its page three lines per notch while the pointer is over the page panel.
   if (helpSession.open) {
-    const hl = computeHelpLayout(helpSession.x, helpSession.y, helpSession.navW);
+    const hl = helpSession.layout();
     if (pointInRect(hl.pagePanel, x, y)) {
       e.preventDefault();
       helpSession.scrollBy(Math.sign(e.deltaY) * HELP_LINE_H * HELP_SCROLL_LINES, hl);
@@ -2587,6 +2587,14 @@ window.addEventListener('keydown', (e) => {
   if (testEvents.has(e) && screen !== 'run') return;
   if (e.repeat) return;
   if (typingTarget(e.target)) return;
+  if (screen === 'run' && e.key === 'F1' && !dialog && !recordsSession.open &&
+      !restoreSession.open && !achievementSession.open && !upgradesSession.open) {
+    e.preventDefault();
+    helpCancel();
+    menuAction('show-help');
+    helpSession.locate(profile);
+    return;
+  }
   // The Konami code runs on every screen but only while the gate is still closed; once unlocked it
   // never listens again, and a focused text field (save-name, seed, load) never feeds it.
   if (!cheatsEnabled()) {
@@ -2877,6 +2885,8 @@ function pmark(name: string, fn: () => void): void {
 }
 
 app.ticker.add((ticker) => {
+  // The modal reader covers the board. Freeze time without changing the saved pause setting.
+  if (reader.dialog.open) return;
   const jsStart = performance.now();
   let simMs = 0;
   const running = screen === 'run';
@@ -2960,8 +2970,9 @@ app.ticker.add((ticker) => {
     pmark('tray', () => trayView.draw(state));
     surgeBanner.draw(state, layout);
     helpView.draw(helpSession, profile, mouse.hover.x, mouse.hover.y, state.clock);
-    if (helpSession.open && helpSession.navTab === 'search') {
-      const shl = computeHelpLayout(helpSession.x, helpSession.y, helpSession.navW);
+    if (helpSession.open && helpSession.navVisible && helpSession.navTab === 'search') {
+      const shl = helpSession.layout();
+      searchInput.style.color = palCss(PAL.text);
       searchInput.style.display = 'block';
       applyOverlayRect(searchInput, { x: shl.searchField.x + 4, y: shl.searchField.y, w: shl.searchField.w - 48, h: shl.searchField.h }, 11, 4);
     } else {
@@ -3007,6 +3018,16 @@ app.ticker.add((ticker) => {
   hud.root.visible = running;
   surgeBanner.root.visible = running;
   helpView.root.visible = running && helpSession.open;
+  reader.button.hidden = !helpView.root.visible || !!dialog || !!menu || achievementSession.open ||
+    recordsSession.open || upgradesSession.open || restoreSession.open;
+  if (!reader.button.hidden) {
+    const { toolbar } = helpSession.layout();
+    const scale = effectiveScale();
+    // Leave room for the caption controls even when the native button exceeds the toolbar height.
+    reader.button.style.left = (toolbar.x + toolbar.w - 80) * scale - 48 + 'px';
+    reader.button.style.top = (toolbar.y + toolbar.h) * scale - 25 + 'px';
+  }
+  if (!running) searchInput.style.display = 'none';
   recordsView.root.visible = recordsSession.open;
   restoreView.root.visible = running && restoreSession.open;
   upgradesView.root.visible = running && upgradesSession.open;
@@ -3079,7 +3100,7 @@ app.ticker.add((ticker) => {
 /** True when the pointer is over the help window, which sits above the board and HUD. */
 function overHelpWindow(x: number, y: number): boolean {
   if (!helpSession.open) return false;
-  const hl = computeHelpLayout(helpSession.x, helpSession.y);
+  const hl = helpSession.layout();
   return pointInRect(hl.window, x, y);
 }
 
@@ -3136,6 +3157,7 @@ function hudTooltipLines(action: HudAction, s: RunState): TooltipLine[] {
 
 /** Decide what the pointer is over and hand the tooltip its content (or nothing). */
 function updateTooltip(): void {
+  tooltip.boardScale = effectiveScale();
   const h = mouse.hover;
   const suppressed =
     (touchActive && activePointer === null) ||
@@ -3190,8 +3212,8 @@ function updateTooltip(): void {
       const lines = noBuildActive(state)
         ? [NO_BUILD_MESSAGE]
         : ((): TooltipLine[] => {
-            const locked = lockedPaletteLine(palette, state.wave);
-            const desc = paletteTooltipLines(palette);
+            const locked = lockedPaletteLine(palette, state);
+            const desc = paletteTooltipLines(palette, state);
             return locked === null ? desc : [locked, ...desc];
           })();
       tooltip.update({ key: 'palette' + ':' + palette, lines }, h.x, h.y, viewportW, viewportH);

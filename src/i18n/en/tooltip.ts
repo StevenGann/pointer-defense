@@ -53,17 +53,12 @@ export const tooltip = {
   'tooltip.unlocksAtWave': 'Unlocks at wave {wave}',
 
   // Palette tooltips.
-  'tooltip.palette.cursor': 'Cursor  $200',
   'tooltip.palette.cursorDesc': 'a cursor that clicks for 50% of your click damage, 3.0 tiles',
-  'tooltip.palette.repair': 'Repair  $220',
   'tooltip.palette.repairDesc': 'heals 2 HP/s to towers within 4.5 tiles',
-  'tooltip.palette.beacon': 'Beacon  ${cost}',
   'tooltip.palette.beaconAura': '+{pct}% damage to every tower within {range} tiles',
   'tooltip.palette.beaconNoDamage': 'It deals no damage itself — it makes the towers around it hit harder',
   'tooltip.palette.beaconCursors': 'Cursors are pointer damage and take nothing from a Beacon',
-  'tooltip.palette.aa': 'AA  $40',
   'tooltip.palette.aaDesc': 'anti-air: flyers only, 2x damage to flyers',
-  'tooltip.palette.aaStats': 'Range 3.4 · Damage 2.6 · 1.8/s',
   'tooltip.palette.aaHold': 'Holds fire on ground-only waves',
   'tooltip.palette.towerName': '{name}  ${cost}',
   'tooltip.palette.wallBlocks': 'Blocks the route · 60 HP',

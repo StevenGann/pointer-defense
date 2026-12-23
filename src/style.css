@@ -33,3 +33,35 @@ canvas {
   user-select: none;
   -webkit-touch-callout: none;
 }
+
+#help-reader-button {
+  position: fixed;
+  cursor: pointer;
+  min-width: 40px;
+  min-height: 24px;
+  font: bold 15px sans-serif;
+}
+
+#help-reader {
+  width: min(42rem, 90vw);
+  height: 85vh;
+  padding: 0 1rem;
+  border: 2px solid;
+  color: CanvasText;
+  background: Canvas;
+  cursor: auto;
+  font: 1.125rem/1.5 system-ui, sans-serif;
+}
+
+#help-reader[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#help-reader::backdrop { background: rgb(0 0 0 / 60%); }
+#help-reader > div { display: flex; gap: 0.5rem; padding: 0.5rem 0; }
+#help-reader select { flex: 1; min-width: 0; }
+#help-reader :is(select, button) { font: inherit; min-height: 44px; }
+#help-reader article { overflow: auto; overflow-wrap: anywhere; }
+#help-reader h1 { margin: 0; font-size: 1.5rem; }
+#help-reader :is(th, td) { text-align: start; padding-inline-end: 1em; }

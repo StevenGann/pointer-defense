@@ -192,7 +192,7 @@ import {
 import { viewRoutes } from '../src/view/routes.ts';
 import { backingStorePixelSize, isLandscape, renderRatio } from '../src/view/screen.ts';
 import { HELP_PAGES, pageUnlocked, lockedReason, pageById } from '../src/content/help.ts';
-import { computeHelpLayout, clampHelpPosition, defaultHelpPosition, helpRows, treeRowLabel, helpHitAt, pageBodyHeight, computeHelpScroll, HelpSession, helpIndexList, helpSearchResults, helpTopicPath, helpTopicCount, helpPrintDocument, helpOptionsMenu, helpOptionsHitAt, helpContextMenuLayout, helpContextHitAt, HELP_W, HELP_H, HELP_LINE_H, HELP_HEADING_H, HELP_SCROLL_LINES, helpArtLayout } from '../src/view/help.ts';
+import { computeHelpLayout, clampHelpPosition, defaultHelpPosition, helpRows, treeRowLabel, helpHitAt, helpNavHitAt, pageBodyHeight, computeHelpScroll, HelpSession, helpIndexList, helpSearchResults, helpTopicPath, helpTopicCount, helpPrintDocument, helpOptionsMenu, helpOptionsHitAt, helpContextMenuLayout, helpContextHitAt, HELP_W, HELP_H, HELP_LINE_H, HELP_HEADING_H, HELP_SCROLL_LINES, helpArtLayout } from '../src/view/help.ts';
 import { parseHelpMarkdown, layoutHelpBlocks, helpMeasure, ITEM_GAP } from '../src/view/helpMarkdown.ts';
 import { nextHelpMode, contextHelpPage, contextHelpHitAt } from '../src/view/contexthelp.ts';
 import { buildAchievementGrid, gridRowCount, gridCellRect, ACH_COLUMNS, ACH_CELL, ACH_GUTTER, computeAchievementGrid, achievementGridHitAt, AchievementSession, computeDialog } from '../src/view/dialog.ts';
@@ -6816,13 +6816,20 @@ check(BREACHER_TURRET_INTERVAL_TICKS === TICK_HZ, 'breacher turret fires once pe
   const s = stateOnLevel('open-field');
   s.economy.salvage = 100000;
   check(!isTowerUnlocked('cannon', s.wave), 'cannon is locked on a fresh run');
+  const discounted = createRunState();
+  discounted.treeEffects = { ...discounted.treeEffects, unlockedTowers: ['cannon'], costMultiplier: 0.8 };
+  check(lockedPaletteLine('cannon', discounted) === null, 'a licensed tower has no unlock warning');
+  for (const kind of TOWER_KINDS) {
+    check(paletteTooltipLines(kind, discounted)[0].includes('$' + towerCost(discounted, kind)),
+      `the ${kind} tooltip matches the discounted build price`);
+  }
   check(!canPlace(s, 'cannon', 4, 4), 'a locked cannon cannot be placed');
   check(!placeTower(s, 'cannon', 4, 4), 'placeTower refuses a locked cannon');
   selectTower(s, 'cannon');
   check(s.selected === null, 'selectTower refuses a locked cannon (nothing selected)');
-  check(lockedPaletteLine('cannon', s.wave) === 'Unlocks at wave 4',
-    `locked palette line reads the unlock wave (${lockedPaletteLine('cannon', s.wave)})`);
-  check(lockedPaletteLine('gun', s.wave) === null, 'an unlocked tower has no unlock line');
+  check(lockedPaletteLine('cannon', s) === 'Unlocks at wave 4',
+    `locked palette line reads the unlock wave (${lockedPaletteLine('cannon', s)})`);
+  check(lockedPaletteLine('gun', s) === null, 'an unlocked tower has no unlock line');
 
   check(canPlace(s, 'gun', 4, 4), 'the starting Gun still places');
   check(placeTower(s, 'gun', 4, 4), 'placeTower places the starting Gun');
@@ -9136,6 +9143,19 @@ function helpFmtDps(damage, fireTicks) { return fireTicks <= 0 ? '—' : (damage
   const pos = defaultHelpPosition(l);
   const hl = computeHelpLayout(pos.x, pos.y);
   const rows = helpRows(defaultProfile(), 2);
+  const x = hl.searchField.x + 30;
+  const y = hl.searchField.y + 6;
+  const first = helpHitAt(hl, rows, x, y, 'contents');
+  check(first?.type === 'tree' && first.row === 0, 'Help: the first chapter is clickable across its label');
+  check(helpNavHitAt(hl, 'index', 3, x, y)?.row === 0, 'Help: the first index topic is clickable');
+  check(helpHitAt(hl, rows, x, y, 'search')?.type === 'search-field', 'Help: only Search owns its text field');
+  const session = new HelpSession();
+  session.dragSplitter(260);
+  const width = session.layout().pageText.w;
+  session.toggleNav();
+  check(session.layout().pageText.w > width && !session.layout().navTabs.length, 'Help: hidden tabs give their width to the article');
+  session.locate(defaultProfile());
+  check(session.layout().pageText.w === width, 'Help: Locate restores the adjusted pane width');
   check(helpHitAt(hl, rows, hl.close.x + hl.close.w / 2, hl.close.y + hl.close.h / 2)?.type === 'close',
     'the close box is hit-testable');
   check(helpHitAt(hl, rows, hl.title.x + 12, hl.title.y + 10)?.type === 'title', 'the title bar is hit-testable');

@@ -71,7 +71,7 @@ export const help: Catalogue = {
   // Mechanics: calling waves early.
   'help.mechanics-early-call.1': '你可以在上一波尚未结束时呼叫下一波。呼叫越早，废料奖励越大。',
   'help.mechanics-early-call.2': '完全提前呼叫在第 2 波支付 {bonus} 废料，越晚呼叫越衰减，最低为 {floor}。',
-  'help.mechanics-early-call.3': '可以同时进行两波，因此提前呼叫是用风险换取回报。',
+  'help.mechanics-early-call.3': '可以连续提前呼叫多波敌人。每次呼叫都会在之前的敌人被消灭前增加新敌人。',
 
   // Mechanics: auto-start.
   'help.mechanics-auto-start.1': '开启自动后，棋盘清空 1.5 秒后开始下一波。',

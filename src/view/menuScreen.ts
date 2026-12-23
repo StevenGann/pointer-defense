@@ -494,7 +494,7 @@ export class MenuScreenView {
 
     this.marquee = makeText('', PAL.text, false, FONT_SIZE.small);
     this.marquee.anchor.set(0, 0.5);
-    this.root.addChild(this.marquee);
+    this.root.addChild(this.marqueeMask, this.marquee);
 
     for (let i = 0; i < 6; i++) {
       const t = makeText('', PAL.text, true, FONT_SIZE.body);
@@ -521,7 +521,7 @@ export class MenuScreenView {
     this.newsTitleText = makeText('', PAL.text, true);
     this.newsTitleText.anchor.set(0, 0.5);
     this.root.addChild(this.newsTitleText);
-    this.root.addChild(this.newsTextLayer);
+    this.root.addChild(this.newsMask, this.newsTextLayer);
     this.newsTextLayer.mask = this.newsMask;
   }
 

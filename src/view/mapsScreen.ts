@@ -172,7 +172,7 @@ export class MapsScreenView {
       this.cardsLayer.addChild(history);
     }
     this.cardsLayer.mask = this.mask;
-    this.root.addChild(this.listGfx, this.cardsLayer, this.scrollGfx);
+    this.root.addChild(this.listGfx, this.mask, this.cardsLayer, this.scrollGfx);
   }
 
   draw(l: Layout, focus: number, hover: number | null, best: ReadonlyMap<string, number>, scroll: number, unlocked: number): void {
@@ -254,17 +254,17 @@ export class MapsScreenView {
       spr.alpha = locked ? 0.55 : 1;
 
       this.nameTexts[i].text = levelName(level.id);
-      this.nameTexts[i].style.fill = lunaSelected ? 0xffffff : locked ? PAL.shadow : PAL.text;
+      this.nameTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.text;
       this.nameTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + LABEL_NAME_DY);
 
       // A locked card says what unlocks it; an unlocked card shows its history (docs/PROGRESSION.md).
       if (locked) {
         this.historyTexts[i].text = t('shell.maps.unlock', { wave: rosterGateAt(i) });
-        this.historyTexts[i].style.fill = PAL.shadow;
+        this.historyTexts[i].style.fill = PAL.text;
       } else {
         const wave = best.get(level.id);
         this.historyTexts[i].text = wave === undefined ? t('shell.maps.best.none') : t('shell.maps.best', { n: wave });
-        this.historyTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.shadow;
+        this.historyTexts[i].style.fill = lunaSelected ? 0xffffff : PAL.text;
       }
       this.historyTexts[i].position.set(rect.x + Math.floor(rect.w / 2), rect.y + LABEL_HISTORY_DY);
     }

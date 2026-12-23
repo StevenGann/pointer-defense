@@ -12,7 +12,6 @@ import {
   isGateLocked,
   isMinesweeper,
   isRepairing,
-  isTowerUnlocked,
   MINE_BLAST_RADIUS,
   MINE_DAMAGE,
   MINE_EXPIRE_TICKS,
@@ -44,6 +43,7 @@ import {
   type PointerState,
   type PointerStage,
 } from '../core/pointer.ts';
+import { towerCost, towerUnlocked, type RunState } from '../core/state.ts';
 import { TICK_HZ } from '../core/time.ts';
 import type { Enemy } from '../core/enemies.ts';
 import { PAL } from './chrome.ts';
@@ -156,39 +156,39 @@ function traits(st: {
 }
 
 /** The "Unlocks at wave N" line for a build-palette tower that is still locked, or null. */
-export function lockedPaletteLine(kind: TowerKind, wave: number): string | null {
-  return isTowerUnlocked(kind, wave) ? null : t('tooltip.unlocksAtWave', { wave: towerUnlockWave(kind) });
+export function lockedPaletteLine(kind: TowerKind, state: RunState): string | null {
+  return towerUnlocked(state, kind) ? null : t('tooltip.unlocksAtWave', { wave: towerUnlockWave(kind) });
 }
 
 /** Tooltip lines for a build-palette button (the tower's base, un-upgraded stats). */
-export function paletteTooltipLines(kind: TowerKind): string[] {
+export function paletteTooltipLines(kind: TowerKind, state?: RunState): string[] {
+  const b = TOWER_STATS[kind];
+  const cost = formatNumber(state ? towerCost(state, kind) : b.cost);
+  const name = t('tooltip.palette.towerName', { name: towerName(kind), cost });
   if (kind === 'cursor') {
-    return [t('tooltip.palette.cursor'), t('tooltip.palette.cursorDesc')];
+    return [name, t('tooltip.palette.cursorDesc')];
   }
   if (kind === 'repair') {
-    return [t('tooltip.palette.repair'), t('tooltip.palette.repairDesc')];
+    return [name, t('tooltip.palette.repairDesc')];
   }
   if (kind === 'beacon') {
-    const b = TOWER_STATS.beacon;
     return [
-      t('tooltip.palette.beacon', { cost: formatNumber(b.cost) }),
+      name,
       t('tooltip.palette.beaconAura', { pct: Math.round(b.auraDamage * 100), range: b.range.toFixed(1) }),
       t('tooltip.palette.beaconNoDamage'),
       t('tooltip.palette.beaconCursors'),
     ];
   }
-  if (kind === 'aa') {
-    return [t('tooltip.palette.aa'), t('tooltip.palette.aaDesc'), t('tooltip.palette.aaStats'), t('tooltip.palette.aaHold')];
-  }
-  const b = TOWER_STATS[kind];
-  const name = t('tooltip.palette.towerName', { name: towerName(kind), cost: formatNumber(b.cost) });
-  const blurb = t(`tooltip.blurb.${kind}`);
   if (kind === 'wall') {
-    return [name, blurb, t('tooltip.palette.wallBlocks'), t('tooltip.palette.wallUpgrades')];
+    return [name, t('tooltip.blurb.wall'), t('tooltip.palette.wallBlocks'), t('tooltip.palette.wallUpgrades')];
   }
   const stats = b.fireInterval > 0
     ? t('tooltip.palette.stats', { range: b.range.toFixed(1), damage: b.damage, rate: rateText(b.fireInterval) })
     : t('tooltip.palette.statsNoRate', { range: b.range.toFixed(1), damage: b.damage });
+  if (kind === 'aa') {
+    return [name, t('tooltip.palette.aaDesc'), stats, t('tooltip.palette.aaHold')];
+  }
+  const blurb = t(`tooltip.blurb.${kind}`);
   const list = traits(b);
   const traitsLine = list.length > 0 ? t('tooltip.palette.traits', { traits: list.join(', ') }) : t('tooltip.palette.traitsNone');
   return [name, blurb, stats, traitsLine, turnText(b.turnRate)];

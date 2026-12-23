@@ -162,7 +162,7 @@ export function computeHelpLayout(x: number, y: number, navW: number = HELP_NAV_
   const options = mkBtn();
 
   const treePanel: Rect = { x: x + 2, y: clientTop, w: navW, h: clientBottom - clientTop };
-  const splitter: Rect = { x: treePanel.x + treePanel.w, y: clientTop, w: HELP_SPLIT_W, h: clientBottom - clientTop };
+  const splitter: Rect = { x: treePanel.x + treePanel.w, y: clientTop, w: navW ? HELP_SPLIT_W : 0, h: clientBottom - clientTop };
   const pagePanel: Rect = {
     x: splitter.x + splitter.w,
     y: clientTop,
@@ -178,7 +178,7 @@ export function computeHelpLayout(x: number, y: number, navW: number = HELP_NAV_
 
   // The nav pane foot: Contents | Index | Search.
   const navTabStrip: Rect = { x: treePanel.x + 2, y: treePanel.y + treePanel.h - 20, w: treePanel.w - 4, h: 18 };
-  const navTabs = computeHelpNavTabs(navTabStrip);
+  const navTabs = navW ? computeHelpNavTabs(navTabStrip) : [];
   const searchField: Rect = { x: treePanel.x + 8, y: treePanel.y + 6, w: treePanel.w - 16, h: 20 };
   const searchButton: Rect = { x: searchField.x + searchField.w - 46, y: searchField.y + 1, w: 44, h: 18 };
   const indexList: Rect = { x: treePanel.x + 4, y: treePanel.y + 4, w: treePanel.w - 8, h: navTabStrip.y - 4 - (treePanel.y + 4) };
@@ -449,7 +449,7 @@ function treeRowAt(hl: HelpLayout, rows: readonly HelpRow[], y: number): number 
 }
 
 /** What the pointer is over inside the help window, or null when it is outside. */
-export function helpHitAt(hl: HelpLayout, rows: readonly HelpRow[], x: number, y: number): HelpHit {
+export function helpHitAt(hl: HelpLayout, rows: readonly HelpRow[], x: number, y: number, navTab: HelpNavTab = 'contents'): HelpHit {
   if (!pointInRect(hl.window, x, y)) return null;
   if (pointInRect(hl.close, x, y)) return { type: 'close' };
   if (pointInRect(hl.title, x, y)) return { type: 'title' };
@@ -465,7 +465,7 @@ export function helpHitAt(hl: HelpLayout, rows: readonly HelpRow[], x: number, y
     if (pointInRect(t.rect, x, y)) return { type: 'nav-tab', tab: t.id };
   }
   if (pointInRect(hl.treePanel, x, y)) {
-    if (pointInRect(hl.searchField, x, y)) return { type: 'search-field' };
+    if (navTab === 'search' && pointInRect(hl.searchField, x, y)) return { type: 'search-field' };
     return { type: 'tree', row: treeRowAt(hl, rows, y) };
   }
   if (pointInRect(hl.pagePanel, x, y)) return { type: 'page' };
@@ -475,7 +475,7 @@ export function helpHitAt(hl: HelpLayout, rows: readonly HelpRow[], x: number, y
 /** The nav-pane hit for the Index/Search tabs (rows in the list, or the search field). */
 export function helpNavHitAt(hl: HelpLayout, navTab: HelpNavTab, listLength: number, x: number, y: number): { type: 'index'; row: number } | { type: 'search-field' } | null {
   if (!pointInRect(hl.treePanel, x, y)) return null;
-  if (pointInRect(hl.searchField, x, y)) return { type: 'search-field' };
+  if (navTab === 'search' && pointInRect(hl.searchField, x, y)) return { type: 'search-field' };
   if (navTab === 'index') {
     const rel = y - hl.indexList.y;
     const row = Math.floor(rel / HELP_TREE_ROW_H);
@@ -621,6 +621,10 @@ export class HelpSession {
     this.navTab = tab;
   }
 
+  layout(): HelpLayout {
+    return computeHelpLayout(this.x, this.y, this.navVisible ? this.navW : 0);
+  }
+
   toggleNav(): void {
     this.navVisible = !this.navVisible;
   }
@@ -654,6 +658,7 @@ export class HelpSession {
     const chapter = HELP_CATEGORIES.findIndex((c) => c.id === page.category);
     if (chapter < 0) return;
     this.expanded = chapter;
+    this.navVisible = true;
     this.navTab = 'contents';
     const rows = helpRows(profile, chapter);
     const idx = rows.findIndex((r) => r.kind === 'page' && r.page.id === page.id);
@@ -850,7 +855,7 @@ function menuLayout(anchorX: number, anchorY: number, entries: readonly { action
 /** The Options dropdown, anchored under the Options button, right-aligned so it stays in the window. */
 export function helpOptionsMenu(hl: HelpLayout, session: HelpSession): HelpMenuLayout {
   const entries: { action: HelpOptionsAction; label: string; enabled: boolean }[] = [
-    { action: 'hide-tabs', label: t('screen.help.hideTabs'), enabled: true },
+    { action: 'hide-tabs', label: session.navVisible ? t('screen.help.hideTabs') : t('screen.help.showTabs'), enabled: true },
     { action: 'back', label: t('screen.help.back'), enabled: session.canBack() },
     { action: 'forward', label: t('screen.help.forward'), enabled: session.canForward() },
     { action: 'home', label: t('screen.help.home'), enabled: true },
@@ -944,7 +949,6 @@ export class HelpView {
   private readonly titleText: Text;
   private readonly statusText: Text;
   private readonly heading: Text;
-  private readonly searchFieldText: Text;
   private readonly treeTexts: Text[] = [];
   private readonly bodyTexts: Text[] = [];
   private readonly navTexts: Text[] = [];
@@ -970,8 +974,6 @@ export class HelpView {
     this.statusText.anchor.set(0, 0.5);
     this.heading = makeText('', FONT_SIZE.body, true, PAL.text);
     this.heading.anchor.set(0, 0);
-    this.searchFieldText = makeText('', FONT_SIZE.small, false, PAL.text);
-    this.searchFieldText.anchor.set(0, 0.5);
     this.reasonText = makeText('', FONT_SIZE.small, false, PAL.text);
     this.reasonText.anchor.set(0, 0.5);
     this.tooltipText = makeText('', FONT_SIZE.small, false, PAL.text);
@@ -980,10 +982,11 @@ export class HelpView {
     this.artBase.anchor.set(0.5, 0.5);
     this.artTurret.anchor.set(0.5, 0.5);
 
-    this.root.addChild(this.g, this.titleText, this.statusText, this.searchFieldText, this.reasonText);
+    this.root.addChild(this.g, this.titleText, this.statusText, this.reasonText);
     this.pageLayer.addChild(this.heading, this.artFrame, this.tableG, this.artBase, this.artTurret);
     this.pageLayer.mask = this.pageMask;
-    this.root.addChild(this.pageLayer);
+    // The clip and the text must inherit the same scale on small screens.
+    this.root.addChild(this.pageMask, this.pageLayer);
 
     for (let i = 0; i < 24; i++) {
       const t = makeText('', FONT_SIZE.small, false, PAL.text);
@@ -1016,7 +1019,7 @@ export class HelpView {
     if (!t) {
       t = makeText('', FONT_SIZE.small, false, PAL.text);
       t.anchor.set(0, 0.5);
-      this.navTexts.push(t);
+      this.navTexts[index] = t;
       this.root.addChild(t);
     }
     return t;
@@ -1054,21 +1057,20 @@ export class HelpView {
       this.reasonText.text = '';
       this.tooltipText.text = '';
       this.heading.text = '';
-      this.searchFieldText.text = '';
       this.artFrame.clear();
       this.tableG.clear();
       this.artBase.visible = false;
       this.artTurret.visible = false;
       for (const t of this.treeTexts) t.text = '';
       for (const t of this.bodyTexts) t.text = '';
-      for (const t of this.navTexts) t.text = '';
+      for (const t of this.navTexts) if (t) t.text = '';
       for (const t of this.menuTexts) t.text = '';
       return;
     }
 
-    const hl = computeHelpLayout(session.x, session.y, session.navW);
+    const hl = session.layout();
     const rows = helpRows(profile, session.expanded);
-    const hover = helpHitAt(hl, rows, hoverX, hoverY);
+    const hover = helpHitAt(hl, rows, hoverX, hoverY, session.navTab);
 
     // Frame, title bar and close box.
     const chromeGeom = drawWindowChrome(g, hl.window, { close: true, minimize: false, maximize: false });
@@ -1097,35 +1099,11 @@ export class HelpView {
     this.drawToolbarGlyph(g, 'print', hl.print, true);
     this.drawToolbarGlyph(g, 'options', hl.options, true);
 
-    // Nav pane + splitter + page pane.
-    SKIN.field(g, hl.treePanel);
-    g.rect(hl.splitter.x, hl.splitter.y, hl.splitter.w, hl.splitter.h).fill(PAL.face);
-    g.rect(hl.splitter.x, hl.splitter.y, 1, hl.splitter.h).fill(PAL.highlight);
-    g.rect(hl.splitter.x + hl.splitter.w - 1, hl.splitter.y, 1, hl.splitter.h).fill(PAL.shadow);
-    g.rect(hl.splitter.x + Math.floor(hl.splitter.w / 2) - 1, hl.splitter.y + Math.floor(hl.splitter.h / 2) - 8, 2, 16).fill(PAL.shadow);
     SKIN.field(g, hl.pagePanel);
-
-    // Nav pane content.
-    if (session.navTab === 'contents') this.drawContents(g, hl, rows, session, hover);
-    else if (session.navTab === 'index') this.drawIndex(g, hl, profile, session);
-    else this.drawSearch(g, hl, profile, session);
-
-    // Nav tab strip at the foot. Hit, label and drawn chrome all read the one layout.
-    const activeIdx = session.navTab === 'contents' ? 0 : session.navTab === 'index' ? 1 : 2;
-    for (let i = 0; i < hl.navTabs.length; i++) {
-      const r = hl.navTabs[i].rect;
-      const active = i === activeIdx;
-      SKIN.tab(g, { x: r.x, y: active ? r.y - 2 : r.y, w: r.w, h: active ? r.h + 2 : r.h }, active ? 'selected' : 'normal');
-    }
-    for (let i = 0; i < 3; i++) {
-      const t = this.navTextAt(24 + i);
-      t.text = hl.navTabs[i].label;
-      t.style.fontWeight = 'normal';
-      t.style.fill = PAL.text;
-      t.anchor.set(0.5, 0.5);
-      const r = hl.navTabs[i].rect;
-      t.position.set(Math.round(r.x + r.w / 2), hl.navTabStrip.y + Math.floor(hl.navTabStrip.h / 2));
-    }
+    if (!session.navVisible) for (const text of this.treeTexts) text.text = '';
+    if (this.navTexts[4]) this.navTexts[4].text = '';
+    if (!session.navVisible) for (const text of this.navTexts) if (text) text.text = '';
+    if (session.navVisible) this.drawNavigation(g, hl, session, rows, profile, hover);
 
     // Page pane.
     const page = session.pageId ? pageById(session.pageId) : undefined;
@@ -1146,7 +1124,7 @@ export class HelpView {
     const { topic: topicIndex, total: topicTotal } = helpTopicCount(page, profile);
     this.statusText.text = path;
     this.statusText.position.set(hl.statusPanels[0].x + 4, hl.status.y + Math.floor(HELP_STATUS_H / 2));
-    const pageNo = this.navTextAt(30);
+    const pageNo = this.navTextAt(3);
     pageNo.text = t('screen.help.topic', { topic: topicIndex, total: topicTotal });
     pageNo.style.fontWeight = 'normal';
     pageNo.style.fill = PAL.text;
@@ -1155,7 +1133,6 @@ export class HelpView {
     this.reasonText.text = session.status;
     this.reasonText.style.fill = PAL.text;
     this.reasonText.position.set(hl.statusPanels[2].x + 4, hl.status.y + Math.floor(HELP_STATUS_H / 2));
-    for (let i = 31; i < this.navTexts.length; i++) this.navTexts[i].text = '';
 
     // Floating menus and the toolbar tooltip, drawn above the chrome.
     this.drawMenus(hl, session, hoverX, hoverY);
@@ -1277,6 +1254,35 @@ export class HelpView {
     this.tooltipText.position.set(tx + padX, ty + padY + Math.floor(FONT_SIZE.small / 2));
   }
 
+  private drawNavigation(g: Graphics, hl: HelpLayout, session: HelpSession, rows: readonly HelpRow[], profile: Profile, hover: HelpHit): void {
+    SKIN.field(g, hl.treePanel);
+    g.rect(hl.splitter.x, hl.splitter.y, hl.splitter.w, hl.splitter.h).fill(PAL.face);
+    g.rect(hl.splitter.x, hl.splitter.y, 1, hl.splitter.h).fill(PAL.highlight);
+    g.rect(hl.splitter.x + hl.splitter.w - 1, hl.splitter.y, 1, hl.splitter.h).fill(PAL.shadow);
+    g.rect(hl.splitter.x + Math.floor(hl.splitter.w / 2) - 1, hl.splitter.y + Math.floor(hl.splitter.h / 2) - 8, 2, 16).fill(PAL.shadow);
+    // Nav pane content.
+    if (session.navTab === 'contents') this.drawContents(g, hl, rows, session, hover);
+    else if (session.navTab === 'index') this.drawIndex(g, hl, profile, session);
+    else this.drawSearch(g, hl, profile, session);
+
+    // Nav tab strip at the foot. Hit, label and drawn chrome all read the one layout.
+    const activeIdx = session.navTab === 'contents' ? 0 : session.navTab === 'index' ? 1 : 2;
+    for (let i = 0; i < hl.navTabs.length; i++) {
+      const r = hl.navTabs[i].rect;
+      const active = i === activeIdx;
+      SKIN.tab(g, { x: r.x, y: active ? r.y - 2 : r.y, w: r.w, h: active ? r.h + 2 : r.h }, active ? 'selected' : 'normal');
+    }
+    for (let i = 0; i < 3; i++) {
+      const t = this.navTextAt(i);
+      t.text = hl.navTabs[i].label;
+      t.style.fontWeight = 'normal';
+      t.style.fill = PAL.text;
+      t.anchor.set(0.5, 0.5);
+      const r = hl.navTabs[i].rect;
+      t.position.set(Math.round(r.x + r.w / 2), hl.navTabStrip.y + Math.floor(hl.navTabStrip.h / 2));
+    }
+  }
+
   private drawContents(g: Graphics, hl: HelpLayout, rows: readonly HelpRow[], session: HelpSession, hover: HelpHit): void {
     const hoverRow = hover?.type === 'tree' ? hover.row : -1;
     // Dotted guide line connecting the page rows under the one expanded chapter.
@@ -1316,7 +1322,7 @@ export class HelpView {
         if (firstPageY < 0) firstPageY = y + 9;
         lastPageY = y + 9;
         text.text = treeRowLabel(row);
-        text.style.fill = row.locked ? PAL.shadow : selected ? SKIN.textColor('inverse') : PAL.text;
+        text.style.fill = selected ? SKIN.textColor('inverse') : PAL.text;
         text.position.set(px, y + Math.floor(HELP_TREE_ROW_H / 2));
       }
     }
@@ -1341,10 +1347,8 @@ export class HelpView {
 
   private drawSearch(g: Graphics, hl: HelpLayout, profile: Profile, session: HelpSession): void {
     SKIN.field(g, hl.searchField);
-    this.searchFieldText.text = session.searchText;
-    this.searchFieldText.position.set(hl.searchField.x + 4, hl.searchField.y + Math.floor(hl.searchField.h / 2));
     SKIN.push(g, hl.searchButton, 'normal');
-    const bt = this.navTextAt(20);
+    const bt = this.navTextAt(4);
     bt.text = t('screen.help.nav.search');
     bt.style.fontWeight = 'normal';
     bt.style.fill = PAL.text;
@@ -1356,7 +1360,7 @@ export class HelpView {
     if (results.length === 0 && session.searchText.trim() !== '') {
       const empty = this.treeTextAt(0);
       empty.text = t('screen.help.searchNone');
-      empty.style.fill = PAL.shadow;
+      empty.style.fill = PAL.text;
       empty.position.set(hl.treePanel.x + 8, y + Math.floor(HELP_TREE_ROW_H / 2));
       for (let i = 1; i < this.treeTexts.length; i++) this.treeTexts[i].text = '';
       return;

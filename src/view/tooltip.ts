@@ -35,6 +35,8 @@ export class TooltipView {
   readonly root = new Container();
   private readonly g = new Graphics();
   private readonly rows: { container: Container; texts: Text[] }[] = [];
+  /** Logical-to-CSS scale of the board underneath this overlay. */
+  boardScale = 1;
   private key: string | null = null;
   private lines: TooltipLine[] = [];
   private hoverStart = -1;
@@ -43,9 +45,9 @@ export class TooltipView {
     this.root.addChild(this.g);
   }
 
-  /** True while a tooltip has a hover target (shadow-hover reads this from the main loop). */
+  /** The hover delay does not count toward time spent reading a tooltip. */
   get showing(): boolean {
-    return this.key !== null;
+    return this.rows[0]?.container.visible ?? false;
   }
 
   /** Called once per frame with the current hover target and the pointer/viewport geometry. */
@@ -105,7 +107,14 @@ export class TooltipView {
     boxW += PAD_X * 2;
     const boxH = lineH * n + PAD_Y * 2;
 
-    // Follow the pointer at a 14px offset, flipping to the other side near the right/bottom edges.
+    // Keep body text at its normal CSS size on phones, unless the content would overflow.
+    // Position in the same coordinate system as the enlarged box before flipping at edges.
+    const scale = Math.min(Math.max(1, 1 / this.boardScale), viewportW / boxW, viewportH / boxH);
+    this.root.scale.set(scale);
+    x /= scale;
+    y /= scale;
+    viewportW /= scale;
+    viewportH /= scale;
     let tx = x + OFFSET;
     let ty = y + OFFSET;
     if (tx + boxW > viewportW) tx = x - OFFSET - boxW;

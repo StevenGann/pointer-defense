@@ -245,7 +245,7 @@ export class RecordsView {
     }
     this.dataLayer.addChild(this.emptyText);
     this.dataLayer.mask = this.dataMask;
-    this.root.addChild(this.dataLayer);
+    this.root.addChild(this.dataMask, this.dataLayer);
   }
 
   private cellAt(index: number): Text {

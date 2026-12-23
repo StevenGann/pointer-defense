@@ -71,7 +71,7 @@ export const help: Catalogue = {
   // Mechanics: calling waves early.
   'help.mechanics-early-call.1': "Vous pouvez appeler la vague suivante pendant qu'une autre est encore en cours. Plus vous appelez tôt, plus le bonus de ferraille est grand.",
   'help.mechanics-early-call.2': 'Un appel en avance complet rapporte {bonus} de ferraille à la vague 2, en décroissant vers un plancher de {floor} plus vous attendez tard.',
-  'help.mechanics-early-call.3': "Deux vagues peuvent tourner en même temps, donc un appel en avance, c'est du risque contre de la récompense.",
+  'help.mechanics-early-call.3': 'Vous pouvez lancer plusieurs vagues de suite. Chacune ajoute des ennemis avant la fin des vagues précédentes.',
 
   // Mechanics: auto-start.
   'help.mechanics-auto-start.1': 'Activez Auto et la vague suivante démarre 1.5 s après que le plateau se vide.',
