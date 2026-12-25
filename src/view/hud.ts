@@ -1,7 +1,7 @@
 import { viewRoutes } from './routes.ts';
 import { towerName, enemyName, pointerName, modifierName } from '../i18n/names.ts';
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { SKIN, applySkinCaptionStyle, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, lunaDisabledText, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { SKIN, applySkinCaptionStyle, CONTROL_BOX_H, CONTROL_BOX_W, drawCheckbox, FONT, FONT_SIZE, disabledControlInk, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { getArtTexture } from './art.ts';
 import { canAfford, POINTER_KILL_BONUS } from '../core/economy.ts';
 import { formatNumber } from '../core/format.ts';
@@ -222,6 +222,7 @@ export interface GlobalUpgradesSection extends InfoSection {
 }
 
 export interface RightPanelLayout {
+  spacing: Spacing;
   nextWave: InfoSection;
   kills: InfoSection;
   pointer: PointerSection;
@@ -262,14 +263,16 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
   cy += 26 + 4;
 
   const tower = selectedTower(s);
-  // Leave room for map cycling, wave control and Auto even on the shortest theme.
-  const waveH = l.touch ? 44 : 32;
-  const autoH = l.touch ? 44 : 22;
-  const footer = 28 + waveH + autoH + 12;
+  // Short landscape screens have room for five rows of paired buttons. Keep the
+  // palette order identical to the number keys, reading each row in locale order.
+  const paired = l.touch && l.leftPanel.h < 640;
+  const waveH = l.touch ? 48 : 32;
+  const autoH = l.touch ? 48 : 22;
+  const mapH = l.touch ? 50 : 22;
+  const footer = mapH + waveH + autoH + 18;
   const available = l.leftPanel.h - pad * 2 - 84 - footer;
-  const buttonH = l.touch
-    ? tower ? 38 : Math.max(24, Math.min(48, Math.floor(available / TOWER_KINDS.length) - 6))
-    : 24;
+  const rows = Math.ceil(TOWER_KINDS.length / (paired ? 2 : 1));
+  const buttonH = !l.touch ? 24 : tower ? 48 : Math.min(72, Math.floor(available / rows) - 4);
 
   let route: Rect | null = null;
   if (!tower) {
@@ -281,26 +284,31 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
   let detail: TowerDetailLayout | null = null;
 
   if (!tower) {
-    towers = TOWER_KINDS.map((kind) => {
-      const rect: Rect = { x, y: cy, w, h: buttonH };
-      cy += buttonH + 6;
-      return { kind, rect };
+    const width = paired ? Math.floor((w - 4) / 2) : w;
+    const stride = buttonH + (l.touch ? 4 : 6);
+    towers = TOWER_KINDS.map((kind, i) => {
+      const row = paired ? Math.floor(i / 2) : i;
+      const offset = paired && (i % 2 === 1) !== isRtl() ? w - width : 0;
+      return { kind, rect: { x: x + offset, y: cy + row * stride, w: width, h: buttonH } };
     });
+    cy += rows * stride;
   } else {
     const boxTop = cy;
     const innerX = x + 4;
     const innerW = w - 8;
     cy += 6;
-    const name: Rect = { x: x + 6, y: cy, w: w - 12, h: 20 };
+    const name: Rect = { x: x + 6, y: cy, w: w - 12, h: l.touch ? 48 : 20 };
     // The detail pane's title row carries a Win95 close box on its outer edge, the same control the
     // help window uses, so the shop list is one click away instead of a click on the board.
+    const closeW = l.touch ? 48 : CONTROL_BOX_W;
+    const closeH = l.touch ? 48 : CONTROL_BOX_H;
     const close: Rect = {
-      x: isRtl() ? name.x : name.x + name.w - CONTROL_BOX_W,
-      y: name.y + Math.floor((name.h - CONTROL_BOX_H) / 2),
-      w: CONTROL_BOX_W,
-      h: CONTROL_BOX_H,
+      x: isRtl() ? name.x : name.x + name.w - closeW,
+      y: name.y + Math.floor((name.h - closeH) / 2),
+      w: closeW,
+      h: closeH,
     };
-    cy += 20;
+    cy += name.h;
     // The branch name gets its own 18 px row under the title so the title no longer overflows; it
     // exists only once the tower has picked a branch, so the pane grows by 18 px exactly when it does.
     const branch: Rect | null = tower.branch !== null ? { x: x + 6, y: cy, w: w - 12, h: 18 } : null;
@@ -377,16 +385,16 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
 
   let map: MapRow | null = null;
   if (canCycleLevel(s)) {
-    const row: Rect = { x, y: cy, w, h: 22 };
-    const nextW = 44;
-    const next: Rect = { x: row.x + row.w - nextW, y: row.y + 1, w: nextW, h: 20 };
+    const row: Rect = { x, y: cy, w, h: mapH };
+    const nextW = l.touch ? 72 : 44;
+    const next: Rect = { x: row.x + row.w - nextW, y: row.y + 1, w: nextW, h: mapH - 2 };
     map = { row, next };
-    cy += 22 + 6;
+    cy += mapH + 6;
   }
 
   const wave: Rect = { x, y: cy, w, h: waveH };
   cy += waveH + 6;
-  const size = Math.floor(w * 0.26);
+  const size = Math.max(48, Math.floor(w * 0.26));
   const speed = l.touch ? { x: x + w - size, y: cy, w: size, h: autoH } : null;
   const pause = speed ? { ...speed, x: speed.x - size - 4 } : null;
   const autoWave: Rect = { x: x + 4, y: cy, w: pause ? pause.x - x - 8 : w - 8, h: autoH };
@@ -394,18 +402,14 @@ export function computeHud(l: Layout, s: RunState): HudLayout {
   return { integrity, salvage, route, detail, towers, wave, autoWave, pause, speed, map };
 }
 
-const SECTION_TITLE_H = 18;
-const SECTION_ROW_H = 18;
-const SECTION_PAD_TOP = 6;
-const SECTION_PAD_BOTTOM = 6;
-const SECTION_GAP = 6;
+// Compact only the readouts and padding. Four stacked touch actions still need their
+// full hit areas during a long wave preview, even with both a combo and a buff active.
+const regularSpacing = { pad: 6, line: 18, gap: 6 };
+const compactSpacing = { pad: 2, line: 16, gap: 3 };
+type Spacing = typeof regularSpacing;
 
 /** The surge theme's enemy icon, drawn at the leading edge of the preview row. */
 export const SURGE_ICON_PX = 14;
-
-function infoSectionHeight(rows: number): number {
-  return SECTION_PAD_TOP + SECTION_TITLE_H + rows * SECTION_ROW_H + SECTION_PAD_BOTTOM;
-}
 
 function pct(fraction: number): number {
   return Math.round(fraction * 100);
@@ -421,6 +425,8 @@ export function computeRightPanel(l: Layout, s: RunState): RightPanelLayout {
   const x = l.rightPanel.x + pad;
   const w = l.rightPanel.w - pad * 2;
   let y = l.rightPanel.y + pad;
+  const spacing = l.touch && l.rightPanel.h < 660 ? compactSpacing : regularSpacing;
+  const infoSectionHeight = (rows: number) => 2 * spacing.pad + (rows + 1) * spacing.line;
 
   // The combo readout floats above the first section while the multiplier is above x1.
   if (comboMultiplier(s.pointer) > 1) y += 20;
@@ -445,7 +451,7 @@ export function computeRightPanel(l: Layout, s: RunState): RightPanelLayout {
     rows: composition,
     icon: surge ? { kind: surge.creep, row: 0 } : null,
   };
-  y += nextWave.rect.h + SECTION_GAP;
+  y += nextWave.rect.h + spacing.gap;
 
   const kills: InfoSection = {
     rect: { x, y, w, h: infoSectionHeight(3) },
@@ -456,26 +462,27 @@ export function computeRightPanel(l: Layout, s: RunState): RightPanelLayout {
       t('hud.killsPointerBonus', { bonus: POINTER_KILL_BONUS }),
     ],
   };
-  y += kills.rect.h + SECTION_GAP;
+  y += kills.rect.h + spacing.gap;
 
-  const pointer = computePointerSection(s, x, y, w);
-  y += pointer.rect.h + SECTION_GAP;
+  const pointer = computePointerSection(s, x, y, w, !!l.touch, spacing);
+  y += pointer.rect.h + spacing.gap;
 
-  const rowY = (i: number): number => y + SECTION_PAD_TOP + SECTION_TITLE_H + i * SECTION_ROW_H;
+  const linkH = l.touch ? 48 : spacing.line;
+  const rowY = (i: number): number => y + spacing.pad + spacing.line + i * linkH;
   // A live System Tray buff adds a third, non-clickable row under the two links.
   const buff = buffRowText(s);
   const globalRows = [t('hud.restoreRow', { rp: formatNumber(s.rp) }), upgradesRowText(s)];
   if (buff) globalRows.push(buff);
   const globalUpgrades: GlobalUpgradesSection = {
-    rect: { x, y, w, h: infoSectionHeight(globalRows.length) },
+    rect: { x, y, w, h: infoSectionHeight(globalRows.length) + 2 * (linkH - spacing.line) },
     title: t('hud.globalUpgradesTitle'),
     rows: globalRows,
-    restore: { x: x + 2, y: rowY(0), w: w - 4, h: SECTION_ROW_H },
-    upgrades: { x: x + 2, y: rowY(1), w: w - 4, h: SECTION_ROW_H },
-    buff: buff ? { x: x + 2, y: rowY(2), w: w - 4, h: SECTION_ROW_H } : null,
+    restore: { x: x + 2, y: rowY(0), w: w - 4, h: linkH },
+    upgrades: { x: x + 2, y: rowY(1), w: w - 4, h: linkH },
+    buff: buff ? { x: x + 2, y: rowY(2), w: w - 4, h: spacing.line } : null,
   };
 
-  return { nextWave, kills, pointer, globalUpgrades };
+  return { nextWave, kills, pointer, globalUpgrades, spacing };
 }
 
 /** Split a row at its ` · ` separators so no line is wider than `maxWidth`; never breaks a part. */
@@ -497,7 +504,7 @@ export function wrapRowText(text: string, maxWidth: number, size: number): strin
   return out;
 }
 
-function computePointerSection(s: RunState, x: number, y: number, w: number): PointerSection {
+function computePointerSection(s: RunState, x: number, y: number, w: number, touch: boolean, spacing: Spacing): PointerSection {
   const name = pointerName(s.pointer.stage);
   const dmg = fmtClickDamage(clickDamage(s.pointer));
   const stage = s.pointer.stage;
@@ -519,18 +526,20 @@ function computePointerSection(s: RunState, x: number, y: number, w: number): Po
   const hasOverride = stage >= 2;
   const innerX = x + 4;
   const innerW = w - 8;
+  const upgradeH = touch ? 48 : 24;
+  const overrideH = touch ? 48 : 22;
   const h =
-    SECTION_PAD_TOP + SECTION_TITLE_H + rows.length * SECTION_ROW_H + 24 + (hasOverride ? 22 : 0) + SECTION_PAD_BOTTOM;
+    spacing.pad + spacing.line + rows.length * spacing.line + upgradeH + (hasOverride ? overrideH : 0) + spacing.pad;
   const rect: Rect = { x, y, w, h };
 
   const rowRects = rows.map((text, i) => ({
-    rect: { x: x + 6, y: y + SECTION_PAD_TOP + SECTION_TITLE_H + i * SECTION_ROW_H, w: w - 12, h: SECTION_ROW_H },
+    rect: { x: x + 6, y: y + spacing.pad + spacing.line + i * spacing.line, w: w - 12, h: spacing.line },
     text,
   }));
 
-  const upgradeY = y + SECTION_PAD_TOP + SECTION_TITLE_H + rows.length * SECTION_ROW_H;
-  const upgrade: Rect = { x: innerX, y: upgradeY, w: innerW, h: 24 };
-  const override: Rect | null = hasOverride ? { x: innerX, y: upgradeY + 24, w: innerW, h: 22 } : null;
+  const upgradeY = y + spacing.pad + spacing.line + rows.length * spacing.line;
+  const upgrade: Rect = { x: innerX, y: upgradeY, w: innerW, h: upgradeH };
+  const override: Rect | null = hasOverride ? { x: innerX, y: upgradeY + upgradeH, w: innerW, h: overrideH } : null;
 
   const state = pointerUpgradeState(s.wave, overclockCap(s), s.pointer);
   const cost = state.cost;
@@ -576,7 +585,7 @@ export function hudControlAt(l: Layout, s: RunState, px: number, py: number): Hu
     }
     if (pointInRect(right.globalUpgrades.upgrades, px, py)) return { action: 'upgrades', enabled: true };
     if (right.globalUpgrades.buff && pointInRect(right.globalUpgrades.buff, px, py)) return null;
-    if (pointInRect(right.globalUpgrades.rect, px, py)) return { action: 'restore', enabled: true };
+    if (pointInRect(right.globalUpgrades.restore, px, py)) return { action: 'restore', enabled: true };
     return null;
   }
   if (!pointInRect(l.leftPanel, px, py)) return null;
@@ -631,7 +640,7 @@ export function hudButtonAt(l: Layout, s: RunState, px: number, py: number): Hud
 
 export function modalRect(l: Layout): Rect {
   const w = 300;
-  const h = 132;
+  const h = l.touch ? 154 : 132;
   return {
     x: l.client.x + Math.floor((l.client.w - w) / 2),
     y: l.client.y + Math.floor((l.client.h - h) / 2),
@@ -640,9 +649,9 @@ export function modalRect(l: Layout): Rect {
   };
 }
 
-function restartRect(m: Rect): Rect {
+function restartRect(m: Rect, touch = false): Rect {
   const w = 128;
-  const h = 26;
+  const h = touch ? 48 : 26;
   return { x: m.x + Math.floor((m.w - w) / 2), y: m.y + m.h - h - 10, w, h };
 }
 
@@ -655,12 +664,12 @@ export function defeatMessage(s: RunState): string {
 
 export function modalMenuAt(l: Layout, s: RunState, px: number, py: number): boolean {
   if (s.phase !== 'halted') return false;
-  return pointInRect(restartRect(modalRect(l)), px, py);
+  return pointInRect(restartRect(modalRect(l), l.touch), px, py);
 }
 
 export function victoryModalRect(l: Layout): Rect {
   const w = 320;
-  const h = 172;
+  const h = l.touch ? 194 : 172;
   return {
     x: l.client.x + Math.floor((l.client.w - w) / 2),
     y: l.client.y + Math.floor((l.client.h - h) / 2),
@@ -682,8 +691,8 @@ export interface VictoryButtons {
   restart: Rect;
 }
 
-export function victoryButtons(m: Rect): VictoryButtons {
-  const bh = 26;
+export function victoryButtons(m: Rect, touch = false): VictoryButtons {
+  const bh = touch ? 48 : 26;
   const pad = 10;
   const gap = 6;
   const restartW = 142;
@@ -698,7 +707,7 @@ export type VictoryAction = 'endless' | 'restart';
 
 export function victoryButtonAt(l: Layout, s: RunState, px: number, py: number): VictoryAction | null {
   if (s.phase !== 'victory') return null;
-  const b = victoryButtons(victoryModalRect(l));
+  const b = victoryButtons(victoryModalRect(l), l.touch);
   if (s.daily === null && pointInRect(b.endless, px, py)) return 'endless';
   if (pointInRect(b.restart, px, py)) return 'restart';
   return null;
@@ -975,6 +984,7 @@ export class HudView {
 
     if (h.map) {
       const name = s.level.name;
+      const mapLabel = (name: string) => l.touch ? name : t('hud.mapLabel', { name });
       drawButton(g, h.map.next, true, hoverHud === 'map');
       this.mapNext.text = t('hud.mapNext');
       this.mapNext.style.fill = PAL.text;
@@ -983,10 +993,12 @@ export class HudView {
       // button is cut and ends in an ellipsis, so it never runs under the button.
       const labelMaxW = h.map.row.w - h.map.next.w - 10;
       let shown = name;
-      while (shown.length > 1 && textWidth(t('hud.mapLabel', { name: shown === name ? name : `${shown}…` }), FONT_SIZE.body) > labelMaxW) {
+      let label = mapLabel(name);
+      while (shown.length > 1 && textWidth(label, FONT_SIZE.body) > labelMaxW) {
         shown = shown.slice(0, -1).trimEnd();
+        label = mapLabel(shown + '…');
       }
-      this.mapLabel.text = t('hud.mapLabel', { name: shown === name ? name : `${shown}…` });
+      this.mapLabel.text = label;
       const mp = textX(h.map.row, 'start');
       this.mapLabel.anchor.x = mp.anchor;
       this.mapLabel.position.set(mp.x, h.map.row.y + Math.floor(h.map.row.h / 2));
@@ -1007,7 +1019,7 @@ export class HudView {
         drawButton(g, h.speed, canSpeed, hoverHud === 'speed');
         this.touchSpeed.visible = true;
         this.touchSpeed.text = speedStatusText(s.speed);
-        this.touchSpeed.style.fill = canSpeed ? PAL.text : lunaDisabledText();
+        this.touchSpeed.style.fill = canSpeed ? PAL.text : disabledControlInk();
         this.touchSpeed.anchor.set(0.5);
         this.touchSpeed.position.set(h.speed.x + h.speed.w / 2, h.speed.y + h.speed.h / 2);
       }
@@ -1017,7 +1029,7 @@ export class HudView {
         s.phase === 'build'
           ? t('hud.startWave', { wave: s.wave + 1 })
           : t('hud.callWave', { wave: s.wave + 1, bonus: earlyCallBonus(s.waveTick, s.wave + 1) });
-      this.waveButton.style.fill = enabled ? PAL.text : lunaDisabledText();
+      this.waveButton.style.fill = enabled ? PAL.text : disabledControlInk();
       const wv = textX(h.wave, 'start');
       this.waveButton.anchor.x = wv.anchor;
       this.waveButton.position.set(wv.x, h.wave.y + Math.floor(h.wave.h / 2));
@@ -1074,6 +1086,7 @@ export class HudView {
       for (const text of this.branchButtons) text.visible = true;
 
       this.towerName.text = t('hud.towerName', { name: towerName(tower.kind), tier: tower.tier }) + (isOffline(tower) ? t('hud.towerOffline') : '');
+      this.towerName.scale.x = Math.min(1, (d.name.w - d.close.w - 8) / Math.max(1, textWidth(this.towerName.text, FONT_SIZE.body, { bold: true })));
       const tn = textX(d.name, 'start');
       this.towerName.anchor.x = tn.anchor;
       this.towerName.position.set(tn.x, d.name.y + Math.floor(d.name.h / 2));
@@ -1149,12 +1162,12 @@ export class HudView {
         const fixed = frozen || TOWER_STATS[tower.kind].targetLock !== null || tower.kind === 'cursor';
         drawButton(g, d.target, !fixed, hoverHud === 'target' && !fixed);
         this.targetButton.text = t('hud.target');
-        this.targetButton.style.fill = fixed ? lunaDisabledText() : PAL.text;
+        this.targetButton.style.fill = fixed ? disabledControlInk() : PAL.text;
         const tgb = textX(d.target, 'start');
         this.targetButton.anchor.x = tgb.anchor;
         this.targetButton.position.set(tgb.x, d.target.y + Math.floor(d.target.h / 2));
         this.targetValue.text = targetModeDisplay(tower);
-        this.targetValue.style.fill = fixed ? lunaDisabledText() : PAL.text;
+        this.targetValue.style.fill = fixed ? disabledControlInk() : PAL.text;
         const tgv = textX(d.target, 'end');
         this.targetValue.anchor.x = tgv.anchor;
         this.targetValue.position.set(tgv.x, d.target.y + Math.floor(d.target.h / 2));
@@ -1168,7 +1181,7 @@ export class HudView {
         const enabled = !frozen && canAfford(s.economy, price);
         drawButton(g, d.upgrade, enabled, hoverHud === 'upgrade');
         this.upgradeButton.text = t('hud.upgrade', { cost: formatNumber(price) });
-        this.upgradeButton.style.fill = enabled ? PAL.text : lunaDisabledText();
+        this.upgradeButton.style.fill = enabled ? PAL.text : disabledControlInk();
         const up = textX(d.upgrade, 'start');
         this.upgradeButton.anchor.x = up.anchor;
         this.upgradeButton.position.set(up.x, d.upgrade.y + Math.floor(d.upgrade.h / 2));
@@ -1191,7 +1204,7 @@ export class HudView {
           hoverHud === (b.branch === BRANCHES[0] ? 'branchA' : b.branch === BRANCHES[1] ? 'branchB' : 'branchC'),
         );
         text.text = b.label;
-        text.style.fill = enabled ? PAL.text : lunaDisabledText();
+        text.style.fill = enabled ? PAL.text : disabledControlInk();
         text.position.set(b.rect.x + b.rect.w / 2, b.rect.y + Math.floor(b.rect.h / 2));
       }
 
@@ -1206,7 +1219,7 @@ export class HudView {
           : hp <= 0
             ? t('hud.noDamage')
             : t('hud.repair', { hp: Math.ceil(hp), cost: formatNumber(cost) });
-        this.repairButton.style.fill = enabled ? PAL.text : lunaDisabledText();
+        this.repairButton.style.fill = enabled ? PAL.text : disabledControlInk();
         const rp = textX(d.repair, 'start');
         this.repairButton.anchor.x = rp.anchor;
         this.repairButton.position.set(rp.x, d.repair.y + Math.floor(d.repair.h / 2));
@@ -1216,7 +1229,7 @@ export class HudView {
 
       drawButton(g, d.sell, !frozen, hoverHud === 'sell');
       this.sellButton.text = t('hud.sell', { amount: formatNumber(sellValue(tower, s.treeEffects.sellRefund)) });
-      this.sellButton.style.fill = frozen ? lunaDisabledText() : PAL.text;
+      this.sellButton.style.fill = frozen ? disabledControlInk() : PAL.text;
       const sl = textX(d.sell, 'start');
       this.sellButton.anchor.x = sl.anchor;
       this.sellButton.position.set(sl.x, d.sell.y + Math.floor(d.sell.h / 2));
@@ -1277,10 +1290,14 @@ export class HudView {
         this.palette.rect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2).stroke({ width: 2, color: SKIN.textColor('accent') });
       }
       const btn = this.towerButtons[i];
-      btn.scale.set(rect.w > 180 ? 1.2 : 1);
       btn.text = t('hud.towerButton', { name: towerName(kind), cost: formatNumber(this.paletteCosts[i]) });
-      btn.style.fill = enabled ? (armed ? SKIN.textColor('accent') : PAL.text) : lunaDisabledText();
-      const bp = textX(rect, 'start');
+      const paired = rect.w < 120;
+      if (paired) btn.text = btn.text.replace('  ', '\n');
+      const labelW = Math.max(1, ...btn.text.split('\n').map(line => textWidth(line, FONT_SIZE.body)));
+      btn.scale.set(Math.min(paired ? 1.35 : h.pause ? 1.2 : 1, (rect.w - 10) / labelW));
+      btn.style.align = paired ? 'center' : 'left';
+      btn.style.fill = enabled ? (armed ? SKIN.textColor('accent') : PAL.text) : disabledControlInk();
+      const bp = textX(rect, paired ? 'center' : 'start');
       btn.anchor.x = bp.anchor;
       btn.position.set(bp.x, rect.y + Math.floor(rect.h / 2));
     }
@@ -1289,6 +1306,7 @@ export class HudView {
   private drawRightPanel(s: RunState, l: Layout, hoverHud: HudAction | null): void {
     const g = this.g;
     const rp = computeRightPanel(l, s);
+    const { spacing } = rp;
 
     // Combo readout: visible while the multiplier is above x1, so the timer ticking down is legible.
     const mult = comboMultiplier(s.pointer);
@@ -1303,9 +1321,16 @@ export class HudView {
       this.comboText.visible = false;
     }
 
-    this.drawInfoSection(g, this.nextWaveTitle, this.nextWaveRows, rp.nextWave);
-    this.drawSurgeIcon(rp.nextWave);
-    this.drawInfoSection(g, this.killsTitle, this.killsRows, rp.kills);
+    // Bosses and modifiers add lines beyond the ordinary five enemy groups.
+    while (this.nextWaveRows.length < rp.nextWave.rows.length) {
+      const row = makeText('');
+      row.anchor.set(0, 0.5);
+      this.nextWaveRows.push(row);
+      this.root.addChildAt(row, this.root.getChildIndex(this.nextWaveTitle) + 1);
+    }
+    this.drawInfoSection(g, this.nextWaveTitle, this.nextWaveRows, rp.nextWave, spacing);
+    this.drawSurgeIcon(rp.nextWave, spacing);
+    this.drawInfoSection(g, this.killsTitle, this.killsRows, rp.kills, spacing);
 
     // POINTER: the pointer's home — stage, click damage, overclock, crits, the upgrade and Override.
     SKIN.surface(g, rp.pointer.rect, 'group');
@@ -1314,7 +1339,7 @@ export class HudView {
     this.pointerTitle.anchor.x = pt.anchor;
     this.pointerTitle.position.set(
       pt.x,
-      rp.pointer.rect.y + SECTION_PAD_TOP + SECTION_TITLE_H / 2,
+      rp.pointer.rect.y + spacing.pad + spacing.line / 2,
     );
     for (let i = 0; i < this.pointerRows.length; i++) {
       const row = rp.pointer.rows[i];
@@ -1330,7 +1355,7 @@ export class HudView {
     }
     drawButton(g, rp.pointer.upgrade, rp.pointer.upgradeEnabled, hoverHud === 'pointer');
     this.pointerButton.text = rp.pointer.upgradeText;
-    this.pointerButton.style.fill = rp.pointer.upgradeEnabled ? PAL.text : lunaDisabledText();
+    this.pointerButton.style.fill = rp.pointer.upgradeEnabled ? PAL.text : disabledControlInk();
     const pb = textX(rp.pointer.upgrade, 'start');
     this.pointerButton.anchor.x = pb.anchor;
     this.pointerButton.position.set(
@@ -1352,19 +1377,27 @@ export class HudView {
     }
 
     // GLOBAL UPGRADES: the Restore row and the Upgrades row, each a link to its dialog.
-    this.drawInfoSection(g, this.globalTitle, this.globalRows, rp.globalUpgrades);
+    this.drawInfoSection(g, this.globalTitle, this.globalRows, rp.globalUpgrades, spacing);
+    if (l.touch) {
+      const links = rp.globalUpgrades;
+      drawButton(g, links.restore, true, hoverHud === 'restore');
+      drawButton(g, links.upgrades, true, hoverHud === 'upgrades');
+      this.globalRows[0].y = links.restore.y + links.restore.h / 2;
+      this.globalRows[1].y = links.upgrades.y + links.upgrades.h / 2;
+      if (links.buff) this.globalRows[2].y = links.buff.y + links.buff.h / 2;
+    }
     this.globalRows[0].style.fill = SKIN.textColor('accent');
     this.globalRows[1].style.fill = upgradesNewCount(s) > 0 ? SKIN.textColor('accent') : PAL.text;
     this.globalRows[2].style.fill = PAL.text;
   }
 
-  private drawInfoSection(g: Graphics, title: Text, rows: Text[], section: InfoSection): void {
+  private drawInfoSection(g: Graphics, title: Text, rows: Text[], section: InfoSection, spacing: Spacing): void {
     const rect = section.rect;
     SKIN.surface(g, rect, 'group');
     title.text = section.title;
     const tp = textX(rect, 'start');
     title.anchor.x = tp.anchor;
-    title.position.set(tp.x, rect.y + SECTION_PAD_TOP + SECTION_TITLE_H / 2);
+    title.position.set(tp.x, rect.y + spacing.pad + spacing.line / 2);
     for (let i = 0; i < rows.length; i++) {
       rows[i].text = i < section.rows.length ? section.rows[i] : '';
       // The surge row is indented past its enemy icon so the name never overprints the art.
@@ -1377,13 +1410,13 @@ export class HudView {
       rows[i].anchor.x = rp.anchor;
       rows[i].position.set(
         rp.x,
-        rect.y + SECTION_PAD_TOP + SECTION_TITLE_H + i * SECTION_ROW_H + SECTION_ROW_H / 2,
+        rect.y + spacing.pad + spacing.line + i * spacing.line + spacing.line / 2,
       );
     }
   }
 
   /** The surge theme's enemy icon, at the leading edge of its preview row (docs/THEMED-WAVES.md). */
-  private drawSurgeIcon(section: InfoSection): void {
+  private drawSurgeIcon(section: InfoSection, spacing: Spacing): void {
     if (!section.icon) {
       this.surgeIcon.visible = false;
       return;
@@ -1391,7 +1424,7 @@ export class HudView {
     const tex = getArtTexture(section.icon.kind, SURGE_ICON_PX);
     this.surgeIcon.texture = tex ?? Texture.EMPTY;
     this.surgeIcon.visible = true;
-    const cy = section.rect.y + SECTION_PAD_TOP + SECTION_TITLE_H + section.icon.row * SECTION_ROW_H + SECTION_ROW_H / 2;
+    const cy = section.rect.y + spacing.pad + spacing.line + section.icon.row * spacing.line + spacing.line / 2;
     // The icon sits at the leading edge (6 px in), mirrored with the writing direction.
     const iconX = isRtl() ? section.rect.x + section.rect.w - 6 - SURGE_ICON_PX / 2 : section.rect.x + 6 + SURGE_ICON_PX / 2;
     this.surgeIcon.position.set(iconX, cy);
@@ -1420,7 +1453,7 @@ export class HudView {
     this.modalMessage.position.set(m.x + 12, modalMessageTop(m));
     this.modalButton2.text = '';
 
-    const r = restartRect(m);
+    const r = restartRect(m, l.touch);
     SKIN.push(g, r, pointInRect(r, px, py) ? 'hot' : 'normal');
     this.modalMenu.text = t('hud.mainMenu');
     this.modalMenu.position.set(r.x + r.w / 2, r.y + r.h / 2);
@@ -1447,7 +1480,7 @@ export class HudView {
     this.modalMessage.style.wordWrapWidth = m.w - 24;
     this.modalMessage.position.set(m.x + 12, modalMessageTop(m));
 
-    const b = victoryButtons(m);
+    const b = victoryButtons(m, l.touch);
     if (s.daily === null) {
       SKIN.push(g, b.endless, pointInRect(b.endless, px, py) ? 'hot' : 'normal');
       this.modalButton2.text = t('hud.endless');
@@ -1465,4 +1498,9 @@ export class HudView {
 function drawButton(g: Graphics, r: Rect, enabled: boolean, hovered: boolean, pressed = false): void {
   const state = !enabled ? 'disabled' : pressed ? 'pressed' : hovered ? 'hot' : 'normal';
   SKIN.push(g, r, state);
+  // A broken underline also identifies disabled actions without relying on a hue change.
+  if (!enabled && r.h >= 32) {
+    const cx = r.x + Math.floor(r.w / 2);
+    g.rect(cx - 9, r.y + r.h - 6, 7, 2).rect(cx + 2, r.y + r.h - 6, 7, 2).fill(disabledControlInk());
+  }
 }

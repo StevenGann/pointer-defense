@@ -17,7 +17,7 @@ A new `maps` screen between the main menu and a run.
   order.
 - Each card: a thumbnail, the map's name through `t('level.<id>.name')`, and one line of history from
   the profile — best wave reached on this map, or `Not played` when there is none.
-- Click or `Enter` starts the chosen map with `startRun(level, 'play')`. `Esc` returns to the menu.
+- Click or `Enter` starts the chosen map with `startRun(level, 'play')`. Use Main Menu or `Esc` to return to the menu.
 - Arrow keys move focus by grid position; `Home`/`End` jump to the first and last card.
 
 ## Thumbnails are generated from the map data

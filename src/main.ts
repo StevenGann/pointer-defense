@@ -40,7 +40,7 @@ import { readRememberedMap, rememberMap } from './core/mapSave.ts';
 import { buyNode, effectsFor, treeNodeById } from './core/tree.ts';
 import { achievementName } from './core/achievements.ts';
 import { unlockAchievement } from './steam.ts';
-import { ChromeView, computeLayout, devicePointToLogical, FONT, onThemeFontReady, PAL, pointInRect, scrollArrowLen, scrollbarHitAt, scrollFromThumbY, setSkinRenderer, setTheme, SKIN, type Layout, type MenuName, type Rect, type ThemeId } from './view/chrome.ts';
+import { ChromeView, computeLayout, devicePointToLogical, galleryBackRect, FONT, onThemeFontReady, PAL, pointInRect, scrollArrowLen, scrollbarHitAt, scrollFromThumbY, setSkinRenderer, setTheme, SKIN, type Layout, type MenuName, type Rect, type ThemeId } from './view/chrome.ts';
 import { BoardView } from './view/board.ts';
 import { HudView, hudControlAt, paletteTowerAt, type HudAction } from './view/hud.ts';
 import { SurgeBannerView, surgeBannerPlan, surgeBannerVariant } from './view/surgeBanner.ts';
@@ -288,8 +288,11 @@ function applyOverlayRect(input: HTMLInputElement, r: Rect, fontSize: number, pa
   input.style.padding = '0 ' + padX * s + 'px';
 }
 
+// Steam Input may present the Deck touchscreen as a mouse. Keep its controls available
+// when the platform identifies itself even if Chromium reports zero touch points.
+const touchLayout = navigator.maxTouchPoints > 0 || new URLSearchParams(window.location.search).has('touch');
 function screenLayout(scale: number): Layout {
-  return computeLayout(app.screen.width / scale, app.screen.height / scale, navigator.maxTouchPoints > 0);
+  return computeLayout(app.screen.width / scale, app.screen.height / scale, touchLayout);
 }
 
 let layout = screenLayout(effectiveScale());
@@ -2321,6 +2324,7 @@ app.canvas.addEventListener('pointerdown', (e) => {
   const { x, y } = canvasPoint(e);
   if (screen === 'maps') {
     if (e.button !== 0) return;
+    if (pointInRect(galleryBackRect(layout), x, y)) return closeMaps();
     const grid = computeMapGrid(layout.client, ROSTER.length, mapsScroll);
     if (grid.overflow) {
       if (pointInRect(grid.thumb, x, y)) {

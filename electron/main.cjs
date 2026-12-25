@@ -121,7 +121,8 @@ function createWindow() {
     },
   });
 
-  win.loadFile(path.join(app.getAppPath(), 'dist', 'index.html'));
+  const query = process.env.SteamDeck === '1' ? { touch: '1' } : {};
+  win.loadFile(path.join(app.getAppPath(), 'dist', 'index.html'), { query });
 }
 
 app.whenReady().then(() => {

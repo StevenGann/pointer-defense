@@ -8,6 +8,7 @@ import {
   computeTitleControls,
   CONTROL_BOX_H,
   CONTROL_BOX_W,
+  disabledControlInk,
   drawRuleTitlePlate,
   drawStatusBar,
   drawWindowChrome,
@@ -130,7 +131,9 @@ export function computeMenuScreen(l: Layout, continueLabel: string | null = null
   );
   // The button block is centred in the space under the marquee, so five buttons (no save) and
   // six (Continue) both sit with room above and below instead of crowding the tip strip.
-  const blockH = labels.length * BUTTON_H + (labels.length - 1) * BUTTON_GAP;
+  const buttonH = l.touch ? 48 : BUTTON_H;
+  const gap = l.touch ? 6 : BUTTON_GAP;
+  const blockH = labels.length * buttonH + (labels.length - 1) * gap;
   const regionTop = win.client.y + 71;
   const regionBottom = win.client.y + MENU_CLIENT_H - 16;
   const firstY = regionTop + Math.max(0, Math.floor((regionBottom - regionTop - blockH) / 2));
@@ -140,9 +143,9 @@ export function computeMenuScreen(l: Layout, continueLabel: string | null = null
     shortcut,
     rect: {
       x: win.client.x + Math.floor((MENU_CLIENT_W - BUTTON_W) / 2),
-      y: firstY + i * (BUTTON_H + BUTTON_GAP),
+      y: firstY + i * (buttonH + gap),
       w: BUTTON_W,
-      h: BUTTON_H,
+      h: buttonH,
     },
     ...(id === 'daily' && daily?.disabled ? { disabled: true } : {}),
   }));
@@ -418,7 +421,8 @@ export interface LoadDialogLayout {
 }
 
 export function computeLoadDialog(l: Layout): LoadDialogLayout {
-  const h = DLG_TITLE_H + DLG_PAD + DLG_ROW_H + DLG_FIELD_H + DLG_ROW_H + DLG_PAD + DLG_BUTTON_H + DLG_PAD;
+  const buttonH = l.touch ? 48 : DLG_BUTTON_H;
+  const h = DLG_TITLE_H + DLG_PAD + DLG_ROW_H + DLG_FIELD_H + DLG_ROW_H + DLG_PAD + buttonH + DLG_PAD;
   const w = Math.min(DLG_W, l.client.w - 40);
   const rect: Rect = {
     x: l.client.x + Math.floor((l.client.w - w) / 2),
@@ -428,8 +432,8 @@ export function computeLoadDialog(l: Layout): LoadDialogLayout {
   };
   const field: Rect = { x: rect.x + DLG_PAD, y: rect.y + DLG_TITLE_H + DLG_PAD + DLG_ROW_H, w: w - DLG_PAD * 2, h: DLG_FIELD_H };
   const status: Rect = { x: rect.x + DLG_PAD, y: field.y + field.h + 2, w: w - DLG_PAD * 2, h: DLG_ROW_H };
-  const ok: Rect = { x: rect.x + w - DLG_PAD - DLG_BUTTON_W * 2 - 6, y: rect.y + h - DLG_PAD - DLG_BUTTON_H, w: DLG_BUTTON_W, h: DLG_BUTTON_H };
-  const cancel: Rect = { x: ok.x + DLG_BUTTON_W + 6, y: ok.y, w: DLG_BUTTON_W, h: DLG_BUTTON_H };
+  const ok: Rect = { x: rect.x + w - DLG_PAD - DLG_BUTTON_W * 2 - 6, y: rect.y + h - DLG_PAD - buttonH, w: DLG_BUTTON_W, h: buttonH };
+  const cancel: Rect = { x: ok.x + DLG_BUTTON_W + 6, y: ok.y, w: DLG_BUTTON_W, h: buttonH };
   return { rect, field, status, ok: mirrorIfRtl(ok, rect), cancel: mirrorIfRtl(cancel, rect) };
 }
 
@@ -746,8 +750,8 @@ export class MenuScreenView {
       if (!dos) drawButtonGlyph(g, b.id, b.rect.x + 16, b.rect.y + Math.floor(b.rect.h / 2), glyphColor);
       t.text = dos ? ((hover === b.id || focused) && !b.disabled ? '> ' : '  ') + b.label : b.label;
       if (dos) {
-        t.style.fill = b.disabled ? PAL.shadow : hover === b.id ? PAL.accent : focused ? PAL.amber : PAL.text;
-        s.style.fill = b.disabled ? PAL.shadow : PAL.light;
+        t.style.fill = b.disabled ? disabledControlInk() : hover === b.id ? PAL.accent : focused ? PAL.amber : PAL.text;
+        s.style.fill = b.disabled ? disabledControlInk() : PAL.light;
       }
       t.position.set(b.rect.x + (dos ? 10 : 40), b.rect.y + Math.floor(b.rect.h / 2));
       s.text = b.shortcut;

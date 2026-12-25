@@ -269,6 +269,12 @@ export let CAPTION_SHADOW: number | null = null;
 
 export let TITLE_H = 22;
 let MENU_H = 22;
+const TOUCH_MENU_HEIGHT = 48;
+
+/** Keep inactive labels legible against the button face, including the black DOS surface. */
+export function disabledControlInk(): number {
+  return SKIN.id === 'dos' ? 0xaaaaaa : 0x424242;
+}
 let STATUS_H = 22;
 let WINDOW_MARGIN = 24;
 
@@ -431,18 +437,21 @@ export function computeLayout(vw: number, vh: number, touch = false): Layout {
   // System 7 keeps its menu bar at the top of the screen, not in the window (docs/THEMES-6.md). The
   // window starts below the bar and has no menu band of its own.
   const topMenu = CHROME === 'rule';
-  const screenMenuH = topMenu ? MENU_H : 0;
-  const windowMenuH = topMenu ? 0 : MENU_H;
+  // Reclaim vertical desktop space on touch screens to make room for the taller menu.
+  const marginY = touch ? Math.min(8, WINDOW_MARGIN) : WINDOW_MARGIN;
+  const menuH = touch ? TOUCH_MENU_HEIGHT : MENU_H;
+  const screenMenuH = topMenu ? menuH : 0;
+  const windowMenuH = topMenu ? 0 : menuH;
   const win: Rect = {
     x: WINDOW_MARGIN,
-    y: WINDOW_MARGIN + screenMenuH,
+    y: marginY + screenMenuH,
     w: vw - WINDOW_MARGIN * 2,
-    h: vh - WINDOW_MARGIN * 2 - screenMenuH,
+    h: vh - marginY * 2 - screenMenuH,
   };
   const title: Rect = { x: win.x + inset, y: win.y + inset, w: win.w - inset * 2, h: TITLE_H };
   const menu: Rect = topMenu
-    ? { x: 0, y: 0, w: vw, h: MENU_H }
-    : { x: win.x + inset, y: win.y + inset + TITLE_H, w: win.w - inset * 2, h: MENU_H };
+    ? { x: 0, y: 0, w: vw, h: menuH }
+    : { x: win.x + inset, y: win.y + inset + TITLE_H, w: win.w - inset * 2, h: menuH };
   // The client area ends at the top of the status bar. The bevel/box/rule chrome keeps a one-inset
   // gap there because its frame fills that band with the face colour, so the client's bottom edge
   // must stop short of it. The painted styles (Luna, Aero) draw their own body edge, so their client
@@ -569,6 +578,15 @@ export function menuItems(): readonly MenuItem[] {
 export function menuWordRects(menu: Rect): Rect[] {
   const out: Rect[] = [];
   const items = menuItems();
+  if (menu.h === TOUCH_MENU_HEIGHT) {
+    let x = menu.x + 4;
+    return items.map(item => {
+      const w = Math.max(84, Math.ceil(textWidth(item.label, FONT_SIZE.body) * 1.25) + 24);
+      const rect = { x, y: menu.y, w, h: menu.h };
+      x += w;
+      return isRtl() ? mirrorX(rect, menu) : rect;
+    });
+  }
   const luna = paintedChrome();
   // System 7: each word is padded 8 px a side, the words touch, and the first starts 10 px in from
   // the rounded corner of the screen (docs/THEMES-6.md).
@@ -596,6 +614,12 @@ export function menuWordRects(menu: Rect): Rect[] {
     x += width + gap;
   }
   return out;
+}
+
+/** The map gallery has no run menus. Give pointer users the same exit as Escape. */
+export function galleryBackRect(l: Layout): Rect {
+  const w = l.touch ? 156 : 120;
+  return { x: isRtl() ? l.menu.x + l.menu.w - w : l.menu.x, y: l.menu.y, w, h: l.menu.h };
 }
 
 export function menuItemAt(menu: Rect, px: number, py: number): number {
@@ -1017,7 +1041,13 @@ export class ChromeView {
     // Menu bar.
     SKIN.menuBar(g, l.menu);
     this.syncMenuTexts();
-    const rects = menuWordRects(l.menu);
+    const words = menuItems();
+    const rects = gallery ? [galleryBackRect(l)] : menuWordRects(l.menu);
+    for (let i = 0; i < this.menuTexts.length; i++) {
+      this.menuTexts[i].visible = i < rects.length;
+      this.menuTexts[i].text = gallery ? t('hud.mainMenu') : words[i].label;
+    }
+    if (gallery) SKIN.push(g, rects[0], 'normal');
     const lunaMenu = paintedChrome();
     for (let i = 0; i < rects.length; i++) {
       const r = rects[i];
@@ -1029,7 +1059,10 @@ export class ChromeView {
       }
       this.menuTexts[i].style.fill = hovered ? SKIN.textColor('inverse') : PAL.text;
       const leftPad = lunaMenu ? (i === 0 && !isRtl() ? 0 : 7) : rule ? 8 : 0;
-      this.menuTexts[i].position.set(r.x + leftPad, r.y + Math.floor(r.h / 2));
+      const label = this.menuTexts[i];
+      label.scale.set(l.touch ? 1.25 : 1);
+      label.anchor.x = l.touch || gallery ? 0.5 : 0;
+      label.position.set(r.x + (l.touch || gallery ? r.w / 2 : leftPad), r.y + Math.floor(r.h / 2));
     }
     // The menu bar spans the screen, so its two top corners are the screen's rounded corners.
     if (rule) drawSystem7ScreenCorners(g, l.menu.w);

@@ -171,7 +171,7 @@ import { drawTower, clearTowerSprites, BoardView, BOARD_LAYER_ORDER, SHADOW_ALPH
 import { branchMarkSpec, healthBarRect, pipRect, pipUsesBottomCorner } from '../src/view/branchMarks.ts';
 import { fields } from '../src/view/skins/playfield.ts';
 import { VGA } from '../src/view/skins/dos.ts';
-import { computeLayout, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin, aero7Skin, paintedChrome, drawWindowChrome, selColor, computeScrollThumb, SCROLL_THUMB_MIN, scrollbarHitAt, scrollFromThumbY } from '../src/view/chrome.ts';
+import { computeLayout, disabledControlInk, galleryBackRect, computeWindowChromeGeom, computeTitleControls, devicePointToLogical, pixelToWorld, worldToPixel, PAL, setTheme, THEMES, THEME_ORDER, TITLE_H, CONTROL_BOX_W, CONTROL_BOX_H, LIST_SCROLL_W, FONT, FONT_SIZE, menuItems, menuNameAt, menuWordRects, frame, frameKind, lunaCaptionColor, CHROME, CAPTION, SKIN, WINDOW_INSET, bevel95Skin, lunaSkin, aero7Skin, paintedChrome, drawWindowChrome, selColor, computeScrollThumb, SCROLL_THUMB_MIN, scrollbarHitAt, scrollFromThumbY } from '../src/view/chrome.ts';
 import { computeHud, computeRightPanel, hudControlAt, hudButtonAt, textWidth, HudView, speedStatusText, statusPerfText, READOUT_FONT_SIZE, salvageReadoutText, waveLabel, victoryButtonAt, victoryButtons, victoryModalRect, modalRect, modalMenuAt, modalMessageTop, defeatMessage } from '../src/view/hud.ts';
 import { FloatingNumbersView, MERGE_TICKS, REFRESH_TICKS, mergesInto } from '../src/view/numbers.ts';
 import { nextQuality } from '../src/core/quality.ts';
@@ -16203,6 +16203,72 @@ const pageText = (id) => pageById(id).body.join('\n');
   const leftover = HELP_PAGES.filter((p) => p.body.some((line) => /\{[a-zA-Z0-9_]+\}/.test(line)));
   check(leftover.length === 0,
     `every rendered help line has every placeholder filled (leftover: ${leftover.map((p) => p.id).join(', ') || 'none'})`);
+}
+
+// Touch targets are measured after the board scale is applied, in CSS pixels.
+{
+  const centre = r => [r.x + r.w / 2, r.y + r.h / 2];
+  const bottom = r => r.y + r.h;
+  const luminance = color => {
+    const [r, g, b] = [16, 8, 0].map(shift => {
+      const v = ((color >> shift) & 255) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const theme of THEME_ORDER) {
+    setTheme(theme);
+    const ink = luminance(disabledControlInk());
+    const face = luminance(PAL.face);
+    check((Math.max(ink, face) + 0.05) / (Math.min(ink, face) + 0.05) >= 4.5,
+      'disabled labels contrast with the panel face ' + theme);
+    for (const [w, h] of [[667, 375], [800, 360], [844, 390], [915, 412], [1280, 800]]) {
+      const tag = `${theme} ${w}x${h}`;
+      const scale = Math.min(1, w / 1280, h / 720);
+      const l = computeLayout(w / scale, h / scale, true);
+      const s = createRunState();
+      const hud = computeHud(l, s);
+      const right = computeRightPanel(l, s);
+      const targets = [...hud.towers.map(b => b.rect), hud.wave, hud.pause, hud.speed, hud.autoWave,
+        hud.map.next, right.pointer.upgrade, right.globalUpgrades.restore, right.globalUpgrades.upgrades,
+        ...menuWordRects(l.menu), galleryBackRect(l), ...computeMenuScreen(l, 'Continue').buttons.map(b => b.rect)];
+      check(targets.every(r => Math.min(r.w, r.h) * scale >= 24 && bottom(r) <= bottom(l.client)),
+        'handheld controls fit and meet the 24 CSS pixel minimum ' + tag);
+      check(hud.towers.every(b => hudControlAt(l, s, ...centre(b.rect))?.action === b.kind) &&
+        hudButtonAt(l, s, ...centre(hud.speed)) === null &&
+        hudButtonAt(l, s, ...centre(hud.pause)) === 'pause', 'palette and pause hit areas agree with the art ' + tag);
+      const view = { name: 'view', entries: Array.from({ length: 12 }, (_, i) => ({ id: String(i), label: String(i) })), submenuParentId: null };
+      const dropdown = computeMenu(l, view);
+      check(bottom(dropdown.rect) <= bottom(l.window) && dropdown.items.every(item =>
+        item.rect.h * scale >= 24 && menuEntryAt(l, view, ...centre(item.rect)) === item.id),
+        'touch dropdown fits and resolves every row ' + tag);
+      s.wave = 50;
+      s.pointer.stage = 2;
+      s.pointer.combo = 30;
+      s.buff = { kind: 'turbo', until: 500 };
+      const late = computeRightPanel(l, s);
+      check(bottom(late.globalUpgrades.rect) <= bottom(l.client) &&
+        hudButtonAt(l, s, ...centre(late.pointer.override)) === 'override' &&
+        hudButtonAt(l, s, ...centre(late.globalUpgrades.upgrades)) === 'upgrades' &&
+        hudControlAt(l, s, ...centre(late.globalUpgrades.buff)) === null, 'crowded right panel keeps each action reachable ' + tag);
+      const cursor = createTower(1, 'cursor', 2, 2);
+      cursor.tier = 2;
+      s.towers.push(cursor);
+      s.selectedTowerId = cursor.id;
+      const detail = computeHud(l, s);
+      check(detail.detail.branches.length === 3 && bottom(detail.autoWave) <= bottom(l.client) &&
+        hudButtonAt(l, s, ...centre(detail.detail.close)) === 'closeTower', 'three-branch detail and close fit ' + tag);
+    }
+  }
+  setTheme('win95');
+  const s = createRunState();
+  s.wave = 50;
+  const layout = computeLayout(1280, 720, true);
+  const panel = new HudView();
+  panel.draw(s, layout, null);
+  const preview = computeRightPanel(layout, s).nextWave.rows;
+  check(preview.length > 5 && preview.every((line, i) => panel.nextWaveRows[i]?.text === line),
+    'long wave preview draws every group, modifier and boss');
 }
 
 // --- 49. UI scale (docs/UI-SCALE.md) -----------------------------------------------------------

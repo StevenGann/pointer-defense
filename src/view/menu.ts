@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { CHROME, SKIN, FONT, FONT_SIZE, menuIndex, menuWordRects, PAL, pointInRect, THEME_ORDER, type Layout, type MenuName, type Rect, type ThemeId } from './chrome.ts';
+import { CHROME, disabledControlInk, SKIN, FONT, FONT_SIZE, menuIndex, menuWordRects, PAL, pointInRect, THEME_ORDER, type Layout, type MenuName, type Rect, type ThemeId } from './chrome.ts';
 import { getArtTexture } from './art.ts';
 import { textWidth } from './hud.ts';
 import { isRtl } from './direction.ts';
@@ -122,23 +122,23 @@ function hasSubmenu(e: MenuEntry): boolean {
   return e.submenu !== undefined && e.submenu.length > 0;
 }
 
-function columnWidth(entries: MenuEntry[]): number {
+function columnWidth(entries: MenuEntry[], touch = false): number {
   return Math.max(
-    144,
-    ...entries.map((e) => Math.ceil(textWidth(e.label, FONT_SIZE.body)) + 30 + (e.checked ? 14 : 0) + (hasSubmenu(e) ? CHEVRON_W : 0)),
+    touch ? 200 : 144,
+    ...entries.map((e) => Math.ceil(textWidth(e.label, FONT_SIZE.body) * (touch ? 1.35 : 1)) + 30 + (e.checked ? 14 : 0) + (hasSubmenu(e) ? CHEVRON_W : 0)),
   );
 }
 
-function columnHeight(entries: MenuEntry[]): number {
+function columnHeight(entries: MenuEntry[], itemH: number): number {
   let h = PAD * 2;
-  for (const e of entries) h += e.separator ? SEP_H : ITEM_H;
+  for (const e of entries) h += e.separator ? SEP_H : itemH;
   return h;
 }
 
-function layoutColumn(entries: MenuEntry[], x: number, y: number, width: number, height: number): MenuColumn {
+function layoutColumn(entries: MenuEntry[], x: number, y: number, width: number, height: number, itemH: number): MenuColumn {
   let cy = y + PAD;
   const items = entries.map((e) => {
-    const itemRect: Rect = { x, y: cy, w: width, h: e.separator ? SEP_H : ITEM_H };
+    const itemRect: Rect = { x, y: cy, w: width, h: e.separator ? SEP_H : itemH };
     cy += itemRect.h;
     return {
       id: e.id,
@@ -163,13 +163,15 @@ function computeFlyout(
 ): { rect: Rect; items: MenuItemLayout[]; parentId: string } {
   const window = layout.window;
   const rtl = isRtl();
-  const w = columnWidth(entries);
-  const h = columnHeight(entries);
+  const w = columnWidth(entries, layout.touch);
+  const itemH = layout.touch ? 48 : ITEM_H;
+  const h = columnHeight(entries, itemH);
 
   // Open on the parent menu's far edge, mirrored under RTL; flip to the near side at the window edge.
-  let fx = rtl ? parentRect.x - w : parentRect.x + parentRect.w;
-  const crosses = rtl ? fx < window.x : fx + w > window.x + window.w;
-  if (crosses) fx = rtl ? parentRect.x + parentRect.w : parentRect.x - w;
+  const flyoutW = h > layout.client.h ? w * 2 : w;
+  let fx = rtl ? parentRect.x - flyoutW : parentRect.x + parentRect.w;
+  const crosses = rtl ? fx < window.x : fx + flyoutW > window.x + window.w;
+  if (crosses) fx = rtl ? parentRect.x + parentRect.w : parentRect.x - flyoutW;
 
   // Top-aligned with the parent row, clamped up inside the window, never above the menu bar.
   let fy = parentItemRect.y;
@@ -183,25 +185,26 @@ function computeFlyout(
     const leftCount = Math.ceil(entries.length / 2);
     const left = entries.slice(0, leftCount);
     const right = entries.slice(leftCount);
-    const splitH = Math.max(columnHeight(left), columnHeight(right));
-    const leftColumn = layoutColumn(left, fx, fy, w, splitH);
-    const rightColumn = layoutColumn(right, fx + w, fy, w, splitH);
+    const splitH = Math.max(columnHeight(left, itemH), columnHeight(right, itemH));
+    const leftColumn = layoutColumn(left, fx, fy, w, splitH, itemH);
+    const rightColumn = layoutColumn(right, fx + w, fy, w, splitH, itemH);
     return { rect: { x: fx, y: fy, w: w * 2, h: splitH }, items: [...leftColumn.items, ...rightColumn.items], parentId };
   }
 
-  const column = layoutColumn(entries, fx, fy, w, h);
+  const column = layoutColumn(entries, fx, fy, w, h, itemH);
   return { rect: { x: fx, y: fy, w, h }, items: column.items, parentId };
 }
 
 export function computeMenu(layout: Layout, open: OpenMenu): MenuLayout {
   const menu = layout.menu;
   const word = menuWordRects(menu)[menuIndex(open.name)];
-  const width = columnWidth(open.entries);
-  const height = columnHeight(open.entries);
+  const width = columnWidth(open.entries, layout.touch);
+  const itemH = layout.touch ? 48 : ITEM_H;
+  const height = columnHeight(open.entries, itemH);
   // RTL aligns the dropdown's right edge with the word's right edge (docs/RTL.md).
   const x = isRtl() ? word.x + word.w - width : word.x;
   const rect: Rect = { x, y: menu.y + menu.h - 1, w: width, h: height };
-  const column = layoutColumn(open.entries, rect.x, rect.y, width, height);
+  const column = layoutColumn(open.entries, rect.x, rect.y, width, height, itemH);
 
   let submenu: MenuLayout['submenu'] = null;
   if (open.submenuParentId !== null) {
@@ -354,13 +357,18 @@ export class MenuView {
       if (highlighted) {
         SKIN.menuItem(g, { x: item.rect.x + 2, y: item.rect.y, w: item.rect.w - 4, h: item.rect.h }, 'hot');
       }
-      const textColor = item.disabled ? PAL.shadow : highlighted ? SKIN.textColor('inverse') : PAL.text;
+      const textColor = item.disabled ? disabledControlInk() : highlighted ? SKIN.textColor('inverse') : PAL.text;
       if (item.checked) {
         const cx = rtl ? item.rect.x + item.rect.w - 5 - 12 : item.rect.x + 5;
         this.drawCheck(cx, item.rect.y + Math.floor(item.rect.h / 2), textColor);
       }
       t.text = item.label;
+      t.scale.set(item.rect.h > ITEM_H ? 1.35 : 1);
       t.style.fill = textColor;
+      if (item.disabled) {
+        const edge = rtl ? item.rect.x + 5 : item.rect.x + item.rect.w - 13;
+        g.rect(edge, item.rect.y + item.rect.h / 2 - 1, 8, 2).fill(textColor);
+      }
       if (rtl) {
         t.anchor.x = 1;
         t.position.set(item.rect.x + item.rect.w - 6 - (item.checked ? 14 : 0), item.rect.y + Math.floor(item.rect.h / 2));
@@ -368,7 +376,7 @@ export class MenuView {
         t.anchor.x = 0;
         t.position.set(item.rect.x + 6 + (item.checked ? 14 : 0), item.rect.y + Math.floor(item.rect.h / 2));
       }
-      if (item.hasSubmenu) this.drawChevron(item, item.disabled ? PAL.shadow : PAL.text);
+      if (item.hasSubmenu) this.drawChevron(item, item.disabled ? disabledControlInk() : PAL.text);
     }
   }
 

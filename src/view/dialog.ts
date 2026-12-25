@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text } from 'pixi.js';
-import { SKIN, applySkinCaptionStyle, computeScrollThumb, drawScrollArrows, plainScrollW, scrollArrowLen, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
+import { disabledControlInk, SKIN, applySkinCaptionStyle, computeScrollThumb, drawScrollArrows, plainScrollW, scrollArrowLen, FONT, FONT_SIZE, PAL, pointInRect, type Layout, type Rect } from './chrome.ts';
 import { t } from '../i18n/index.ts';
 import { ACHIEVEMENTS } from '../core/achievements.ts';
 import { getArtTexture } from './art.ts';
@@ -42,11 +42,12 @@ const BUTTON_H = 28;
 const BUTTON_GAP = 6;
 
 export function computeDialog(l: Layout, model: DialogModel): DialogLayout {
+  const buttonH = l.touch ? 48 : BUTTON_H;
   const titleW = textWidth(model.title, FONT_SIZE.body, { bold: true }) + 24;
   const buttonsW = model.buttons.length * BUTTON_W + Math.max(0, model.buttons.length - 1) * BUTTON_GAP;
   const bodyW = Math.max(titleW, 180, ...model.rows.map((r) => textWidth(r.text, FONT_SIZE.body) + 20), buttonsW + 8);
   const w = Math.min(bodyW, l.client.w - 40);
-  const h = TITLE_H + PAD + model.rows.length * ROW_H + PAD + BUTTON_H + PAD;
+  const h = TITLE_H + PAD + model.rows.length * ROW_H + PAD + buttonH + PAD;
   const rect: Rect = {
     x: l.client.x + Math.floor((l.client.w - w) / 2),
     y: l.client.y + Math.floor((l.client.h - h) / 2),
@@ -58,7 +59,7 @@ export function computeDialog(l: Layout, model: DialogModel): DialogLayout {
   const buttons: { id: string; rect: Rect }[] = [];
   for (let i = model.buttons.length - 1; i >= 0; i--) {
     bx -= BUTTON_W;
-    buttons.unshift({ id: model.buttons[i].id, rect: { x: bx, y: rect.y + rect.h - PAD - BUTTON_H, w: BUTTON_W, h: BUTTON_H } });
+    buttons.unshift({ id: model.buttons[i].id, rect: { x: bx, y: rect.y + rect.h - PAD - buttonH, w: BUTTON_W, h: buttonH } });
     bx -= BUTTON_GAP;
   }
   // RTL reverses the buttons left-to-right, keeping the default button first in reading order.
@@ -135,7 +136,7 @@ export class DialogView {
         continue;
       }
       t.text = row.text;
-      t.style.fill = row.greyed ? PAL.shadow : PAL.text;
+      t.style.fill = row.greyed ? disabledControlInk() : PAL.text;
       const rx = textX(d.rect, 'start', 12);
       t.anchor.x = rx.anchor;
       t.position.set(rx.x, d.rect.y + 2 + TITLE_H + PAD + i * ROW_H + ROW_H / 2);
@@ -494,7 +495,7 @@ export class AchievementGridView {
       // Every tab is a button; the active one is pressed in, the way a Win95 control shows state.
       SKIN.push(g, f.rect, model.filter === f.value ? 'selected' : pointInRect(f.rect, px, py) ? 'hot' : 'normal');
       const t = this.filterTexts[i];
-      t.style.fill = model.filter === f.value ? PAL.text : PAL.shadow;
+      t.style.fill = model.filter === f.value ? PAL.text : disabledControlInk();
       t.position.set(f.rect.x + f.rect.w / 2, f.rect.y + f.rect.h / 2);
       t.visible = true;
     }

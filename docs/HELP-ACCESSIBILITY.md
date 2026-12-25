@@ -23,6 +23,23 @@ below are in CSS pixels.
 5. In Chromium's Rendering panel, emulate protanopia, deuteranopia, tritanopia and achromatopsia.
    Check that the dashed route remains visible and that costs and shortages are expressed in text.
 
+## Handheld controls
+
+At each viewport above, open Play and use Main Menu to return without a keyboard.
+Reopen Play, choose The Corridor, place a Gun and tap it to inspect the tower. Close the
+details, start a wave, pause and change speed. Check that a disabled purchase stays inert
+and that the last language in View remains reachable.
+
+Repeat at 1280×800 with touch detection disabled and `?touch=1` in the URL. The Electron
+launcher supplies this flag when `SteamDeck=1` because Steam Input can report a mouse.
+This checks the layout only. Verify controller mapping and touch behavior on hardware.
+
+The smoke suite measures the shorter side of primary menu, tower, wave and upgrade
+targets after scaling. The minimum for the tested landscape sizes is 24 CSS pixels.
+This is a lower bound. On short screens the tower palette uses two columns to make
+room for the wave controls. Check the right panel with a long wave preview, an active
+combo and a buff, since these rows compete for space.
+
 ## Scope and remaining gaps
 
 The default Win95 palette gives black map labels on silver a contrast ratio of 11.54 to 1.
@@ -30,8 +47,12 @@ The old gray labels measured 2.17 to 1. Black text on the tooltip background mea
 to 1, and the teal upgrade value measures 4.69 to 1. These are ratios for the specified colors
 before rasterization. Small text can still be hard to read on a scaled canvas.
 
+Disabled Win95 labels in the tower palette use #424242 on #C0C0C0 (5.52 to 1).
+A broken underline also marks unavailable purchases. Smoke tests check the disabled
+ink against the panel face in every theme at a minimum ratio of 4.5 to 1.
+
 The native reader exposes headings, a topic selector, tables and a Close button to accessibility
-APIs. The board and most controls still use canvas rendering. Small menu targets, muted disabled
-controls and mouse-dependent hover hints remain concerns. Test with physical devices, assistive
+APIs. The board and most controls still use canvas rendering. Small title-bar icons, dense Help
+navigation and mouse-dependent hover hints remain concerns. Test with physical devices, assistive
 technology and people with color vision deficiencies before drawing conclusions about usability
 during crowded waves. Browser emulation alone cannot establish accessibility conformance.
